@@ -15,6 +15,12 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - API theo REST, danh từ số nhiều: `/api/classes`, `/api/class-memberships`, `/api/auth/sessions`. Trả về qua helper ở `server/src/utils/response.ts`, controller bọc `asyncHandler`, body kiểm bằng Zod (`server/src/schemas`).
 - Server kiểm quyền ở MỌI route. Giáo viên chỉ đụng lớp của mình; học sinh chỉ đụng dữ liệu của mình. Mỗi quy tắc quyền mới cần có ca test tích hợp trong `server/src/api.int.test.ts`.
 
+## Học & ôn (đợt 3)
+- Lịch ôn CHỈ do server tính (`server/src/utils/srsRules.ts`, có test): máy chỉ báo đúng/sai. Đúng nhiều lần trong 1 ngày chỉ lên 1 hộp; sai luôn về hộp 1. `MASTERED_BOX` = 4 là "đã thuộc" — đợt 4 (hộp mù) và đợt 5 (giám sát) dựa vào định nghĩa này, đổi thì đổi cả 2.
+- Ngày "hôm nay" ở server theo giờ Việt Nam (`dayInZone`), KHÔNG theo UTC.
+- Mỗi câu trả lời có `answerId` riêng; server ghi `ReviewLog` (khóa duy nhất) TRƯỚC rồi mới cập nhật hộp → gửi lại / gửi trùng không bị tính 2 lần. Máy giữ câu chưa gửi ở `localStorage` (`src/lib/reviewQueue.ts`) tới khi server xác nhận. Dòng "đang chờ lưu" chỉ hiện khi gửi bị kẹt, không nhấp nháy mỗi câu.
+- Từ cô ghi vào sổ học sinh: học sinh chỉ xem (`canWriteVocab` + `createdBy`).
+
 ## Bảo mật / trẻ em
 - Mật khẩu: bcrypt, `select: false`, không ai xem được, chỉ đặt lại (giáo viên đặt lại cho học sinh trong lớp).
 - Học sinh không cần email. Không thu thập thêm thông tin cá nhân của trẻ nếu không thật cần.

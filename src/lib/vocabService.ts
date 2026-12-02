@@ -15,6 +15,8 @@ export interface VocabWord {
   createdAt: string
   studentId?: string
   studentName?: string
+  /** Notebook word the teacher added — read-only for the student. */
+  addedByTeacher?: boolean
 }
 
 export interface SaveResult {

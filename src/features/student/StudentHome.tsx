@@ -5,6 +5,7 @@ import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { classService } from '@/lib/services'
+import { studyService } from '@/lib/studyService'
 import { useSubmit } from '@/lib/useSubmit'
 import { useAuthStore } from '@/store/authStore'
 
@@ -48,19 +49,31 @@ export function StudentHome() {
         {classes.isError && <Alert>{errorMessage(classes.error)}</Alert>}
         {classes.data?.length === 0 && <p style={{ color: C.muted }}>Em chưa ở lớp nào. Nhập mã lớp bên dưới nhé.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
-          {classes.data?.map((c) => (
-            <Link key={c.id} to={`/app/classes/${c.id}`} className="block transition hover:-translate-y-0.5">
-              <Card>
-                <div className="text-lg font-black" style={{ color: C.ink }}>{c.name}</div>
-                <div className="font-semibold" style={{ color: C.muted }}>{c.teacherName}</div>
-                <div className="mt-2 text-sm font-extrabold" style={{ color: C.brand }}>Mở sổ từ →</div>
-              </Card>
-            </Link>
-          ))}
+          {classes.data?.map((c) => <ClassCard key={c.id} id={c.id} name={c.name} teacherName={c.teacherName} />)}
         </div>
         <JoinAnotherClass />
       </section>
     </div>
+  )
+}
+
+function ClassCard({ id, name, teacherName }: { id: string; name: string; teacherName: string }) {
+  const progress = useQuery({ queryKey: ['my-progress', id], queryFn: () => studyService.myProgress(id) })
+  const s = progress.data?.summary
+  const todo = s ? s.dueToday + Math.min(s.new, 10) : 0
+  return (
+    <Link to={`/app/classes/${id}`} className="block transition hover:-translate-y-0.5">
+      <Card>
+        <div className="text-lg font-black" style={{ color: C.ink }}>{name}</div>
+        <div className="font-semibold" style={{ color: C.muted }}>{teacherName}</div>
+        {s && s.total > 0 && (
+          <div className="mt-1 text-sm font-bold" style={{ color: C.muted }}>🟢 Đã thuộc {s.mastered}/{s.total} từ</div>
+        )}
+        <div className="mt-2 text-sm font-extrabold" style={{ color: todo ? C.coral : C.brand }}>
+          {todo ? `🎯 ${todo} từ cần ôn hôm nay →` : 'Mở sổ từ →'}
+        </div>
+      </Card>
+    </Link>
   )
 }
 

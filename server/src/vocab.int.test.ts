@@ -84,6 +84,18 @@ describe('vocabulary by lesson day', () => {
     expect(res.body.data.added[0].studentId).toBe(binh.id)
   })
 
+  it('a word the teacher put into a notebook is read-only for that student', async () => {
+    const words = (await day(binh.token, '2026-11-28')).body.data as { id: string; word: string; addedByTeacher?: boolean }[]
+    const grape = words.find((w) => w.word === 'grape')!
+    expect(grape.addedByTeacher).toBe(true)
+    const del = await request(app).delete(`/api/vocab-words/${grape.id}`).set(bearer(binh.token))
+    expect(del.status).toBe(403)
+    expect(del.body.message).toMatch(/cô ghi/)
+    expect((await request(app).put(`/api/vocab-words/${grape.id}`).set(bearer(binh.token)).send({ meaning: 'x' })).status).toBe(403)
+    const own = (await day(an.token, '2026-11-28')).body.data.find((w: { word: string; scope: string }) => w.word === 'cherry' && w.scope === 'student')
+    expect(own.addedByTeacher).toBe(false)
+  })
+
   it('kind must match the list', async () => {
     expect((await post(teacher, { classId, date: '2026-11-28', scope: 'class', kind: 'assigned', items: [{ word: 'a1' }] })).status).toBe(400)
     expect((await post(an.token, { classId, date: '2026-11-28', scope: 'student', kind: 'lesson', items: [{ word: 'a1' }] })).status).toBe(400)

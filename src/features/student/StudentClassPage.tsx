@@ -1,28 +1,36 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Card, Spinner } from '@/components/ui'
+import { Alert, Btn, Card, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { classService } from '@/lib/services'
-import { KIND_INFO, STUDENT_KINDS, vocabService, type StudentVocabKind } from '@/lib/vocabService'
+import { studyService, type MyProgress, type WordStatus } from '@/lib/studyService'
+import { KIND_INFO, STUDENT_KINDS, vocabService, type StudentVocabKind, type VocabWord } from '@/lib/vocabService'
 import { AddWordsPanel } from '@/features/vocab/AddWordsPanel'
 import { DayPicker } from '@/features/vocab/DayPicker'
 import { WordList } from '@/features/vocab/WordList'
 import { useVocabDay } from '@/features/vocab/useVocabDay'
 
-/** Student: the teacher's words of each lesson day + their own notebook. */
+/** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
 export function StudentClassPage() {
   const { id = '' } = useParams()
   const cls = useQuery({ queryKey: ['class', id], queryFn: () => classService.getForStudent(id) })
-  const { today, date, setDate, days, words, refresh } = useVocabDay(id)
+  const progress = useQuery({ queryKey: ['my-progress', id], queryFn: () => studyService.myProgress(id) })
+  const { today, date, setDate, days, words, refresh: refreshWords } = useVocabDay(id)
   const [kind, setKind] = useState<StudentVocabKind>('assigned')
   const classWords = useMemo(() => (words.data ?? []).filter((w) => w.scope === 'class'), [words.data])
   const mine = useMemo(() => (words.data ?? []).filter((w) => w.scope === 'student'), [words.data])
+  const statusById = useMemo(() => new Map((progress.data?.words ?? []).map((w) => [w.wordId, w.status])), [progress.data])
+  const statusOf = (w: VocabWord): WordStatus => statusById.get(w.id) ?? 'new'
+  const refresh = () => Promise.all([refreshWords(), progress.refetch()])
 
   if (cls.isLoading || days.isLoading) return <Spinner />
   if (cls.isError) return <Alert>{errorMessage(cls.error, 'Không mở được lớp này.')}</Alert>
   if (days.isError) return <Alert>{errorMessage(days.error)}</Alert>
+
+  const dayTotal = classWords.length + mine.length
+  const dayStats = progress.data?.byDate.find((d) => d.date === date)
 
   return (
     <div className="space-y-5">
@@ -32,20 +40,29 @@ export function StudentClassPage() {
         <p className="font-semibold" style={{ color: C.muted }}>{cls.data?.teacherName}</p>
       </div>
 
+      <ReviewCard classId={id} data={progress.data} error={progress.isError ? errorMessage(progress.error) : null} />
+
       <DayPicker days={days.data ?? []} selected={date} today={today} onSelect={setDate} countOf={(d) => d.classCount + d.notebookCount} />
       {words.isError && <Alert>{errorMessage(words.error)}</Alert>}
+
+      {dayTotal > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to={`/app/classes/${id}/study?date=${date}`}><Btn size="lg">▶ Học {dayTotal} từ của ngày này</Btn></Link>
+          {dayStats && <span className="font-bold" style={{ color: C.muted }}>🟢 Đã thuộc {dayStats.mastered}/{dayStats.total}</span>}
+        </div>
+      )}
 
       <Card className="space-y-2">
         <h2 className="text-xl font-black" style={{ color: C.ink }}>📚 Từ cô dạy ({classWords.length})</h2>
         {words.isLoading ? <Spinner /> : (
-          <WordList words={classWords} canEdit={() => false} onChanged={refresh} emptyText="Cô chưa đưa từ của buổi này lên." />
+          <WordList words={classWords} canEdit={() => false} onChanged={refresh} statusOf={statusOf} emptyText="Cô chưa đưa từ của buổi này lên." />
         )}
       </Card>
 
       <Card className="space-y-4">
         <div>
           <h2 className="text-xl font-black" style={{ color: C.ink }}>📒 Sổ từ của em ({mine.length})</h2>
-          <p className="text-sm" style={{ color: C.muted }}>Ghi lại những từ em cần học thêm của buổi này.</p>
+          <p className="text-sm" style={{ color: C.muted }}>Ghi lại những từ em cần học thêm của buổi này. Từ có nhãn "Cô ghi" là cô thêm cho em.</p>
         </div>
         {STUDENT_KINDS.map((k) => {
           const list = mine.filter((w) => w.kind === k)
@@ -53,7 +70,8 @@ export function StudentClassPage() {
           return (
             <section key={k}>
               <h3 className="font-extrabold" style={{ color: C.brand }}>{KIND_INFO[k].emoji} {KIND_INFO[k].studentLabel} ({list.length})</h3>
-              <WordList words={list} canEdit={() => true} onChanged={refresh} emptyText="" />
+              {/* Words the teacher put into the notebook are read-only for the student. */}
+              <WordList words={list} canEdit={(w) => !w.addedByTeacher} onChanged={refresh} statusOf={statusOf} emptyText="" />
             </section>
           )
         })}
@@ -82,5 +100,28 @@ export function StudentClassPage() {
         </div>
       </Card>
     </div>
+  )
+}
+
+function ReviewCard({ classId, data, error }: { classId: string; data?: MyProgress; error: string | null }) {
+  if (error) return <Alert>{error}</Alert>
+  if (!data) return null
+  const { summary } = data
+  if (!summary.total) return null
+  const fresh = Math.min(summary.new, 10)
+  const todo = summary.dueToday + fresh
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-4" >
+      <div>
+        <div className="text-xl font-black" style={{ color: C.ink }}>🎯 Ôn tập hôm nay</div>
+        <p className="font-semibold" style={{ color: C.muted }}>
+          {todo ? `${summary.dueToday} từ đến hạn ôn${fresh ? `, ${fresh} từ mới` : ''}.` : 'Em đã ôn xong hôm nay! 🎉'}
+        </p>
+        <p className="text-sm font-bold" style={{ color: C.muted }}>
+          🟢 Đã thuộc {summary.mastered} · 🟡 Đang học {summary.learning} · ⚪ Mới {summary.new} (tổng {summary.total} từ)
+        </p>
+      </div>
+      {todo > 0 && <Link to={`/app/classes/${classId}/study`}><Btn size="lg">Bắt đầu ôn</Btn></Link>}
+    </Card>
   )
 }

@@ -3,6 +3,7 @@ import { Types } from 'mongoose'
 import { VocabWord, type IVocabWord } from '../models/VocabWord.js'
 import { ClassModel } from '../models/Class.js'
 import { User } from '../models/User.js'
+import { WordProgress } from '../models/Study.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, forbidden, notFound, conflict } from '../utils/response.js'
 import {
@@ -33,12 +34,12 @@ function visibleFilter(classId: string, owner: string | undefined) {
     : base
 }
 
-function view(w: Pick<IVocabWord, 'date' | 'scope' | 'kind' | 'word' | 'meaning' | 'example' | 'createdAt'> & { _id: unknown; studentId?: unknown }, names?: Map<string, string>) {
+function view(w: Pick<IVocabWord, 'date' | 'scope' | 'kind' | 'word' | 'meaning' | 'example' | 'createdAt'> & { _id: unknown; studentId?: unknown; createdBy: unknown }, names?: Map<string, string>) {
   const studentId = w.studentId ? String(w.studentId) : undefined
   return {
     id: String(w._id), date: w.date, scope: w.scope, kind: w.kind,
     word: w.word, meaning: w.meaning, example: w.example, createdAt: w.createdAt,
-    ...(studentId ? { studentId, studentName: names?.get(studentId) ?? '' } : {}),
+    ...(studentId ? { studentId, studentName: names?.get(studentId) ?? '', addedByTeacher: String(w.createdBy) !== studentId } : {}),
   }
 }
 
@@ -125,8 +126,8 @@ async function loadForWrite(req: Request, res: Response) {
   const doc = await VocabWord.findById(req.params.id).lean()
   if (!doc) { notFound(res, 'Không tìm thấy từ này (có thể đã bị xóa).'); return null }
   const ctx = await actorFor(req, String(doc.classId))
-  if (!ctx || !canWriteVocab(ctx.actor, doc.scope, doc.studentId ? String(doc.studentId) : undefined)) {
-    forbidden(res, 'Bạn không sửa được từ này.')
+  if (!ctx || !canWriteVocab(ctx.actor, doc.scope, doc.studentId ? String(doc.studentId) : undefined, String(doc.createdBy))) {
+    forbidden(res, ctx?.actor.role === 'student' && ctx.actor.inClass ? 'Từ này cô ghi vào sổ của em, em không sửa hay xóa được.' : 'Bạn không sửa được từ này.')
     return null
   }
   return doc
@@ -166,5 +167,7 @@ export const deleteVocabWord = asyncHandler(async (req: Request, res: Response) 
   const doc = await loadForWrite(req, res)
   if (!doc) return
   await VocabWord.deleteOne({ _id: doc._id })
+  // Study state of a deleted word is meaningless; answers stay in ReviewLog as history.
+  await WordProgress.deleteMany({ wordId: doc._id })
   ok(res, { id: String(doc._id) })
 })

@@ -97,10 +97,17 @@ export interface VocabActor {
   inClass: boolean
 }
 
-/** Who may add/edit/delete words in a list. `owner` = notebook owner for student lists. */
-export function canWriteVocab(actor: VocabActor, scope: VocabScope, owner?: string): boolean {
+/**
+ * Who may add/edit/delete words in a list. `owner` = notebook owner for student
+ * lists; `createdBy` = who added an EXISTING word (omit when adding new words).
+ * A word the teacher put into a student's notebook (e.g. not memorised at the oral
+ * check) is read-only for the student — otherwise it could quietly disappear from
+ * what the teacher monitors.
+ */
+export function canWriteVocab(actor: VocabActor, scope: VocabScope, owner?: string, createdBy?: string): boolean {
   if (actor.role === 'teacher') return actor.teachesClass
-  return scope === 'student' && actor.inClass && !!owner && owner === actor.userId
+  const ownNotebook = scope === 'student' && actor.inClass && !!owner && owner === actor.userId
+  return ownNotebook && (createdBy === undefined || createdBy === actor.userId)
 }
 
 /** Who may read a class's vocabulary: its teacher, or a student of the class (own notebook only). */

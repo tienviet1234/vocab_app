@@ -28,7 +28,8 @@ Mã mời giáo viên lấy ở `TEACHER_INVITE_CODE` trong `server/.env`.
 ```bash
 npm run verify                            # lint → test + build giao diện → test + build máy chủ
 node scripts/e2e/accounts.mjs <thư mục ảnh>   # kịch bản trình duyệt (Edge): tài khoản + lớp
-node scripts/e2e/vocab.mjs <thư mục ảnh>      # kịch bản trình duyệt: từ vựng theo ngày (cần 3 lệnh dev ở trên đang chạy)
+node scripts/e2e/vocab.mjs <thư mục ảnh>      # kịch bản trình duyệt: từ vựng theo ngày
+node scripts/e2e/study.mjs <thư mục ảnh>      # kịch bản trình duyệt: học + ôn, mất mạng (cần 3 lệnh dev ở trên đang chạy)
 ```
 
 ## Tiến độ
@@ -37,7 +38,7 @@ node scripts/e2e/vocab.mjs <thư mục ảnh>      # kịch bản trình duyệt
 |---|---|---|
 | 1 | Khung app, tài khoản giáo viên (mã mời) / học sinh (tên đăng nhập), lớp + mã lớp | ✅ |
 | 2 | Từ vựng theo ngày học: từ của lớp + sổ riêng học sinh (3 loại), gõ / dán Excel / tải file Excel | ✅ |
-| 3 | Học + ôn theo lịch (thẻ lật, kiểm tra) | ⏳ |
+| 3 | Học + ôn theo lịch: thẻ lật, chọn từ/chọn nghĩa/gõ từ, hộp Leitner 1→3→7→14→30 ngày, lưu cả khi mất mạng | ✅ |
 | 4 | Hộp mù: học đủ mới được hộp, linh vật, bộ sưu tập — không bán bằng tiền | ⏳ |
 | 5 | Màn giám sát cho giáo viên | ⏳ |
 | sau | Phát âm, ai cầm máy (phụ huynh/học sinh) | ⏸️ |

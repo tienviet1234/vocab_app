@@ -5,10 +5,11 @@ import { validate } from '../middleware/validate.js'
 import * as auth from '../controllers/authController.js'
 import * as classes from '../controllers/classController.js'
 import * as vocab from '../controllers/vocabController.js'
+import * as study from '../controllers/studyController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
-  vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody,
+  vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody,
 } from '../schemas/index.js'
 
 // A whole class often signs up from ONE school wifi (one IP): keep the general
@@ -51,3 +52,9 @@ apiRouter.get('/vocab-words', authenticate, validate({ query: vocabListQuery }),
 apiRouter.post('/vocab-words', authenticate, validate({ body: vocabCreateBody }), vocab.createVocabWords)
 apiRouter.put('/vocab-words/:id', authenticate, validate({ params: idParams, body: vocabUpdateBody }), vocab.updateVocabWord)
 apiRouter.delete('/vocab-words/:id', authenticate, validate({ params: idParams }), vocab.deleteVocabWord)
+
+// Study (students only): sessions, answers, own progress. The server schedules
+// reviews (utils/srsRules.ts); the client only reports right/wrong.
+apiRouter.get('/classes/:id/study-items', authenticate, requireRole('student'), validate({ params: idParams, query: studyItemsQuery }), study.studyItems)
+apiRouter.get('/classes/:id/my-progress', authenticate, requireRole('student'), validate({ params: idParams }), study.myProgress)
+apiRouter.post('/reviews', authenticate, requireRole('student'), validate({ body: reviewBody }), study.createReview)

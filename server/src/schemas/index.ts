@@ -60,3 +60,14 @@ export const vocabUpdateBody = z.object({
   example: z.string().max(5000).optional(),
   kind: vocabKind.optional(),
 })
+
+// ─── Study ───────────────────────────────────────────────────────────────────
+export const studyItemsQuery = z.object({ date: lessonDate.optional() })
+export const reviewBody = z.object({
+  answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã câu trả lời không hợp lệ.'),
+  wordId: objectId,
+  // 'flashcard' is only shown, never graded — not accepted here.
+  mode: z.enum(['meaningToWord', 'wordToMeaning', 'typing', 'selfGrade']),
+  correct: z.boolean(),
+  msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
+})

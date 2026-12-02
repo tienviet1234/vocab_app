@@ -1,0 +1,283 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, Btn, Card, Spinner } from '@/components/ui'
+import { C } from '@/constants/colors'
+import { errorMessage } from '@/lib/api'
+import { studyService } from '@/lib/studyService'
+import { enqueueReview, newAnswerId } from '@/lib/reviewQueue'
+import { useReviewQueue } from '@/lib/useReviewQueue'
+import { useAuthStore } from '@/store/authStore'
+import { longDayLabel } from '@/business/lessonDays'
+import { buildQuestion, isTypedCorrect, typingHint, type PoolWord, type Question, type StudyItem } from '@/business/quiz'
+import {
+  answer, currentStep, isFinished, next, progressRatio, showQuestion, startSession, summary, type SessionState,
+} from '@/business/studySession'
+
+/** /app/classes/:id/study[?date=YYYY-MM-DD] — one study session for a student. */
+export function StudyPage() {
+  const { id = '' } = useParams()
+  const [params] = useSearchParams()
+  const date = params.get('date') ?? undefined
+  const set = useQuery({
+    queryKey: ['study-items', id, date ?? 'review'],
+    queryFn: () => studyService.items(id, date),
+    staleTime: Infinity, refetchOnMount: 'always', gcTime: 0,
+  })
+
+  if (set.isLoading) return <Spinner label="Đang chuẩn bị bài học..." />
+  if (set.isError || !set.data) return <Alert>{errorMessage(set.error, 'Không mở được bài học.')}</Alert>
+  const title = date ? `Học từ ${longDayLabel(date)}` : 'Ôn tập hôm nay'
+  return <Session key={`${id}-${date}`} classId={id} title={title} items={set.data.items} pool={set.data.pool} />
+}
+
+function Session({ classId, title, items, pool }: { classId: string; title: string; items: StudyItem[]; pool: PoolWord[] }) {
+  const [state, setState] = useState<SessionState>(() => startSession(items))
+  const userId = useAuthStore((s) => s.user?.id) ?? ''
+  const queue = useReviewQueue()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const step = currentStep(state)
+  const startedAt = useRef(Date.now())
+
+  // One question per step, fixed while the step is on screen: a step object keeps its
+  // identity until the session moves on (answer/next copy the array, not the steps).
+  const question = useMemo<Question | null>(
+    () => (step ? buildQuestion(step.item, pool, Math.random, { retry: step.retry }) : null),
+    [step, pool],
+  )
+  useEffect(() => { if (state.phase === 'question') startedAt.current = Date.now() }, [state.phase, state.index])
+
+  const finished = isFinished(state)
+  useEffect(() => {
+    if (finished) void qc.invalidateQueries({ queryKey: ['my-progress', classId] })
+  }, [finished, qc, classId])
+
+  const submit = (correct: boolean) => {
+    if (!question || state.phase !== 'question') return
+    enqueueReview({
+      answerId: newAnswerId(), userId, wordId: question.item.id,
+      mode: question.kind, correct, msSpent: Date.now() - startedAt.current,
+    })
+    setState((s) => answer(s, correct))
+  }
+
+  const leave = () => {
+    if (!finished && state.index > 0 && !window.confirm('Dừng buổi học? Các câu em đã trả lời vẫn được lưu.')) return
+    navigate(`/app/classes/${classId}`)
+  }
+
+  if (!items.length) {
+    return (
+      <Card className="space-y-3 py-10 text-center">
+        <div className="text-6xl">🎉</div>
+        <h1 className="text-2xl font-black" style={{ color: C.ink }}>Không có từ nào cần học lúc này!</h1>
+        <p style={{ color: C.muted }}>Em đã ôn hết từ đến hạn. Quay lại vào ngày mai nhé.</p>
+        <Link to={`/app/classes/${classId}`}><Btn className="mt-2">Về lớp</Btn></Link>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      <div className="flex items-center gap-3">
+        <Btn kind="ghost" size="sm" onClick={leave}>← Thoát</Btn>
+        <div className="flex-1">
+          <div className="text-sm font-extrabold" style={{ color: C.muted }}>{title}</div>
+          <div className="mt-1 h-3 overflow-hidden rounded-full" style={{ background: C.line }} role="progressbar" aria-valuenow={Math.round(progressRatio(state) * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full transition-all" style={{ width: `${progressRatio(state) * 100}%`, background: C.mint }} />
+          </div>
+        </div>
+      </div>
+      <SaveStatus pending={queue.pending} flushing={queue.flushing} dropped={queue.dropped} onRetry={() => void queue.retry()} />
+
+      {finished ? (
+        <Finished state={state} pending={queue.pending} onAgain={(missed) => setState(startSession(missed.map((m) => ({ ...m, progress: m.progress ?? null }))))} classId={classId} />
+      ) : state.phase === 'card' && step ? (
+        <Flashcard item={step.item} retry={step.retry} onNext={() => setState(showQuestion)} />
+      ) : question ? (
+        <QuestionView key={`${state.index}`} question={question} phase={state.phase} lastCorrect={state.lastCorrect} onAnswer={submit} onNext={() => setState(next)} />
+      ) : null}
+    </div>
+  )
+}
+
+function SaveStatus({ pending, flushing, dropped, onRetry }: { pending: number; flushing: boolean; dropped: number; onRetry: () => void }) {
+  if (dropped) return <Alert>{dropped} câu không lưu được vì từ đã bị xóa hoặc em không còn trong lớp.</Alert>
+  // Only when sending has actually stopped with answers left (offline / server down) —
+  // not for the split second every answer spends on its way, which just looks alarming.
+  if (!pending || flushing) return null
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-2xl px-4 py-2 text-sm font-bold" style={{ background: C.sunSoft, color: C.ink }} role="status">
+      <span>⏳ {pending} câu đang chờ lưu lên máy chủ — đừng lo, máy vẫn giữ.</span>
+      <button type="button" onClick={onRetry} className="underline">Thử lại</button>
+    </div>
+  )
+}
+
+function useEnter(handler: () => void, enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); handler() } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [handler, enabled])
+}
+
+function Flashcard({ item, retry, onNext }: { item: StudyItem; retry: boolean; onNext: () => void }) {
+  useEnter(onNext, true)
+  return (
+    <Card className="space-y-5 py-10 text-center">
+      <div className="text-sm font-extrabold uppercase tracking-wide" style={{ color: retry ? C.coral : C.brand }}>
+        {retry ? 'Xem lại từ này nhé' : '✨ Từ mới'}
+      </div>
+      <div className="text-5xl font-black break-words" style={{ color: C.ink }}>{item.word}</div>
+      {item.meaning && <div className="text-2xl font-bold" style={{ color: C.muted }}>{item.meaning}</div>}
+      {item.example && <div className="italic" style={{ color: C.muted }}>“{item.example}”</div>}
+      <Btn size="lg" onClick={onNext} autoFocus>Em nhớ rồi, kiểm tra thôi →</Btn>
+    </Card>
+  )
+}
+
+function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
+  question: Question; phase: SessionState['phase']; lastCorrect: boolean | null
+  onAnswer: (correct: boolean) => void; onNext: () => void
+}) {
+  const [picked, setPicked] = useState<string | null>(null)
+  const [typed, setTyped] = useState('')
+  const answered = phase === 'feedback'
+  useEnter(onNext, answered)
+
+  // Number keys 1–4 pick an option.
+  useEffect(() => {
+    if (answered || (question.kind !== 'meaningToWord' && question.kind !== 'wordToMeaning')) return
+    const onKey = (e: KeyboardEvent) => {
+      const i = Number(e.key) - 1
+      if (i >= 0 && i < question.options.length) choose(question.options[i])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const choose = (opt: string) => {
+    if (answered || question.kind === 'typing' || question.kind === 'selfGrade') return
+    setPicked(opt)
+    onAnswer(opt === question.answer)
+  }
+  const check = (e: FormEvent) => {
+    e.preventDefault()
+    if (answered || !typed.trim()) return
+    onAnswer(isTypedCorrect(typed, question.item.word))
+  }
+
+  const { item } = question
+  return (
+    <Card className="space-y-5 py-8">
+      {question.kind === 'meaningToWord' && <Prompt label="Từ nào có nghĩa là" big={item.meaning} />}
+      {question.kind === 'wordToMeaning' && <Prompt label="Nghĩa của từ" big={item.word} />}
+      {question.kind === 'typing' && <Prompt label="Gõ từ tiếng Anh có nghĩa là" big={item.meaning} />}
+      {question.kind === 'selfGrade' && <Prompt label="Em có nhớ từ này nghĩa là gì không?" big={item.word} sub={item.example} />}
+
+      {(question.kind === 'meaningToWord' || question.kind === 'wordToMeaning') && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {question.options.map((opt, i) => {
+            const isAnswer = opt === question.answer
+            const style = !answered
+              ? { background: C.white, borderColor: C.line, color: C.ink }
+              : isAnswer
+                ? { background: C.mintSoft, borderColor: C.mint, color: C.mint }
+                : opt === picked
+                  ? { background: C.dangerSoft, borderColor: C.danger, color: C.danger }
+                  : { background: C.white, borderColor: C.line, color: C.muted }
+            return (
+              <button
+                key={opt} type="button" disabled={answered} onClick={() => choose(opt)}
+                className="flex items-center gap-3 rounded-2xl px-4 py-4 text-left text-lg font-extrabold transition hover:brightness-[0.97] disabled:cursor-default"
+                style={{ ...style, borderWidth: 3, borderStyle: 'solid' }}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm" style={{ background: C.bg, color: C.muted }}>{i + 1}</span>
+                <span className="break-words">{opt}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {question.kind === 'typing' && (
+        <form onSubmit={check} className="space-y-3">
+          <div className="text-center font-mono text-xl tracking-widest" style={{ color: C.muted }} aria-label="Gợi ý">{typingHint(item.word)}</div>
+          <input
+            value={typed} onChange={(e) => setTyped(e.target.value)} disabled={answered} autoFocus
+            autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} aria-label="Gõ từ tiếng Anh"
+            className="w-full rounded-2xl px-4 py-4 text-center text-2xl font-black outline-none"
+            style={{ border: `3px solid ${answered ? (lastCorrect ? C.mint : C.danger) : C.line}`, color: C.ink }}
+          />
+          {!answered && (
+            <div className="flex gap-2">
+              <Btn type="submit" size="lg" className="flex-1" disabled={!typed.trim()}>Kiểm tra</Btn>
+              <Btn kind="ghost" size="lg" onClick={() => onAnswer(false)}>Em không nhớ</Btn>
+            </div>
+          )}
+        </form>
+      )}
+
+      {question.kind === 'selfGrade' && !answered && (
+        <div className="grid grid-cols-2 gap-3">
+          <Btn size="lg" kind="soft" onClick={() => onAnswer(true)}>😊 Em nhớ</Btn>
+          <Btn size="lg" kind="ghost" onClick={() => onAnswer(false)}>😕 Chưa nhớ</Btn>
+        </div>
+      )}
+
+      {answered && (
+        <div className="space-y-3 rounded-2xl p-4 text-center" style={{ background: lastCorrect ? C.mintSoft : C.dangerSoft }} role="status">
+          <div className="text-2xl font-black" style={{ color: lastCorrect ? C.mint : C.danger }}>
+            {lastCorrect ? 'Đúng rồi! 🎉' : 'Chưa đúng rồi'}
+          </div>
+          <div className="text-lg" style={{ color: C.ink }}>
+            <b>{item.word}</b>{item.meaning ? ` — ${item.meaning}` : ''}
+          </div>
+          {!lastCorrect && <div className="text-sm font-semibold" style={{ color: C.muted }}>Từ này sẽ quay lại cuối buổi.</div>}
+          <Btn size="lg" onClick={onNext} autoFocus>Tiếp →</Btn>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function Prompt({ label, big, sub }: { label: string; big: string; sub?: string }) {
+  return (
+    <div className="space-y-2 text-center">
+      <div className="font-extrabold" style={{ color: C.muted }}>{label}</div>
+      <div className="text-4xl font-black break-words" style={{ color: C.ink }}>{big}</div>
+      {sub && <div className="italic" style={{ color: C.muted }}>“{sub}”</div>}
+    </div>
+  )
+}
+
+function Finished({ state, pending, onAgain, classId }: {
+  state: SessionState; pending: number; onAgain: (missed: StudyItem[]) => void; classId: string
+}) {
+  const s = summary(state)
+  return (
+    <Card className="space-y-4 py-8 text-center">
+      <div className="text-6xl">{s.rightFirstTime === s.total ? '🏆' : '🌟'}</div>
+      <h1 className="text-3xl font-black" style={{ color: C.ink }}>Xong buổi học!</h1>
+      <p className="text-xl font-bold" style={{ color: C.ink }}>Em đúng ngay lần đầu <span style={{ color: C.mint }}>{s.rightFirstTime}/{s.total}</span> từ</p>
+      <p className="text-sm font-bold" style={{ color: pending ? C.coral : C.mint }}>
+        {pending ? `⏳ Còn ${pending} câu đang lưu...` : '✓ Đã lưu hết kết quả'}
+      </p>
+      {s.missed.length > 0 && (
+        <div className="space-y-2 rounded-2xl p-4 text-left" style={{ background: C.bg }}>
+          <div className="font-extrabold" style={{ color: C.ink }}>Từ cần ôn thêm:</div>
+          <ul className="space-y-1">
+            {s.missed.map((m) => <li key={m.id}><b>{m.word}</b>{m.meaning ? <span style={{ color: C.muted }}> — {m.meaning}</span> : null}</li>)}
+          </ul>
+        </div>
+      )}
+      <div className="flex flex-wrap justify-center gap-2">
+        {s.missed.length > 0 && <Btn onClick={() => onAgain(s.missed)}>Học lại {s.missed.length} từ sai</Btn>}
+        <Link to={`/app/classes/${classId}`}><Btn kind="ghost">Về lớp</Btn></Link>
+      </div>
+    </Card>
+  )
+}

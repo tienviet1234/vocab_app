@@ -77,6 +77,11 @@ describe('permissions', () => {
     expect(canWriteVocab(student, 'class')).toBe(false)
     expect(canWriteVocab({ ...student, inClass: false }, 'student', 's1')).toBe(false)
   })
+  it('words the teacher put into a notebook are read-only for the student, not for the teacher', () => {
+    expect(canWriteVocab(student, 'student', 's1', 's1')).toBe(true)
+    expect(canWriteVocab(student, 'student', 's1', 't1')).toBe(false)
+    expect(canWriteVocab(teacher, 'student', 's1', 's1')).toBe(true)
+  })
   it('student reads only own notebook, whatever id is asked', () => {
     expect(readableOwner(student, 's2')).toEqual({ allowed: true, owner: 's1' })
     expect(readableOwner({ ...student, inClass: false })).toEqual({ allowed: false, owner: 's1' })

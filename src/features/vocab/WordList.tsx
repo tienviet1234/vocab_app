@@ -3,6 +3,7 @@ import { Alert, Btn, Field } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { useSubmit } from '@/lib/useSubmit'
 import { KIND_INFO, STUDENT_KINDS, vocabService, type VocabKind, type VocabWord } from '@/lib/vocabService'
+import { STATUS_INFO, type WordStatus } from '@/lib/studyService'
 
 export function KindBadge({ kind, student = false }: { kind: VocabKind; student?: boolean }) {
   const info = KIND_INFO[kind]
@@ -14,24 +15,26 @@ export function KindBadge({ kind, student = false }: { kind: VocabKind; student?
 }
 
 export function WordList({
-  words, canEdit, showKind = false, onChanged, emptyText,
+  words, canEdit, showKind = false, onChanged, emptyText, statusOf,
 }: {
   words: VocabWord[]
   canEdit: (w: VocabWord) => boolean
   showKind?: boolean
   onChanged: () => Promise<unknown>
   emptyText: string
+  /** Student view: learning status per word (Mới / Đang học / Đã thuộc). */
+  statusOf?: (w: VocabWord) => WordStatus
 }) {
   if (!words.length) return <p className="py-2" style={{ color: C.muted }}>{emptyText}</p>
   return (
     <ul className="divide-y" style={{ borderColor: C.line }}>
-      {words.map((w, i) => <WordRow key={w.id} index={i + 1} word={w} editable={canEdit(w)} showKind={showKind} onChanged={onChanged} />)}
+      {words.map((w, i) => <WordRow key={w.id} index={i + 1} word={w} editable={canEdit(w)} showKind={showKind} onChanged={onChanged} status={statusOf?.(w)} />)}
     </ul>
   )
 }
 
-function WordRow({ word, index, editable, showKind, onChanged }: {
-  word: VocabWord; index: number; editable: boolean; showKind: boolean; onChanged: () => Promise<unknown>
+function WordRow({ word, index, editable, showKind, onChanged, status }: {
+  word: VocabWord; index: number; editable: boolean; showKind: boolean; onChanged: () => Promise<unknown>; status?: WordStatus
 }) {
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ word: word.word, meaning: word.meaning, example: word.example, kind: word.kind })
@@ -88,6 +91,8 @@ function WordRow({ word, index, editable, showKind, onChanged }: {
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-lg font-black" style={{ color: C.ink }}>{word.word}</span>
           {word.meaning && <span className="font-semibold" style={{ color: C.muted }}>{word.meaning}</span>}
+          {status && <span className="text-xs font-bold" style={{ color: C.muted }} title={STATUS_INFO[status].label}>{STATUS_INFO[status].dot} {STATUS_INFO[status].label}</span>}
+          {word.addedByTeacher && <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: C.sunSoft, color: C.ink }}>Cô ghi</span>}
         </div>
         {word.example && <div className="text-sm italic" style={{ color: C.muted }}>“{word.example}”</div>}
         {showKind && <div className="mt-1"><KindBadge kind={word.kind} /></div>}

@@ -1,0 +1,24 @@
+# CLAUDE.md — Sổ Từ (vocab_app)
+
+App học từ vựng **độc lập** (không gắn LMS app_edu — người dùng yêu cầu tách riêng). Xem `README.md` cho cách chạy và bảng tiến độ.
+
+## Giao tiếp
+- Giải thích bằng **tiếng Việt**; code, tên biến, comment bằng **tiếng Anh**. Chữ hiện cho người dùng bằng tiếng Việt.
+- Người dùng chính là học sinh tiểu học: câu chữ ngắn, gọi "em", nút to.
+
+## Quy ước
+- Màu chỉ lấy từ `C` (`src/constants/colors.ts`), không hardcode hex trong component.
+- Dùng `Btn`, `Card`, `Field`, `Alert` ở `src/components/ui.tsx` thay vì tự viết.
+- Nút ghi dữ liệu đi qua `useSubmit()` (`src/lib/useSubmit.ts`): khóa bằng ref, hai cú bấm liền nhau không gửi hai lần. Chỉ báo thành công SAU khi server xác nhận.
+- Mọi chỗ gia hạn đăng nhập đi qua `refreshSession()` (`src/lib/api.ts`). Server chỉ cho dùng mỗi refresh token 1 lần, nên gọi song song là bị văng ra.
+- Quy tắc có nhiều trường hợp biên phải viết thành **hàm thuần có test**: server ở `server/src/utils/*Rules.ts`, máy ở `src/business/*.ts`. Quy tắc dùng chung (VD tên đăng nhập, mã lớp) thì máy import thẳng file của server, không chép thành 2 bản.
+- API theo REST, danh từ số nhiều: `/api/classes`, `/api/class-memberships`, `/api/auth/sessions`. Trả về qua helper ở `server/src/utils/response.ts`, controller bọc `asyncHandler`, body kiểm bằng Zod (`server/src/schemas`).
+- Server kiểm quyền ở MỌI route. Giáo viên chỉ đụng lớp của mình; học sinh chỉ đụng dữ liệu của mình. Mỗi quy tắc quyền mới cần có ca test tích hợp trong `server/src/api.int.test.ts`.
+
+## Bảo mật / trẻ em
+- Mật khẩu: bcrypt, `select: false`, không ai xem được, chỉ đặt lại (giáo viên đặt lại cho học sinh trong lớp).
+- Học sinh không cần email. Không thu thập thêm thông tin cá nhân của trẻ nếu không thật cần.
+- Hộp mù chỉ kiếm được bằng việc học. **Không bao giờ bán hộp/vật phẩm bằng tiền**, không có cơ chế mua may rủi.
+
+## Trước khi báo xong / push
+`npm run verify` (lint + test + build cả 2 phía) và kịch bản trình duyệt `scripts/e2e/*.mjs` phải đạt. Lỗi thì dừng, không push.

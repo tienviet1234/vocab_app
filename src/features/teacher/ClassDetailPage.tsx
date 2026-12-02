@@ -1,0 +1,189 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
+import { C } from '@/constants/colors'
+import { passwordProblem } from '@/business/accountRules'
+import { errorMessage } from '@/lib/api'
+import { classService, type ClassStudent, type TeacherClassDetail } from '@/lib/services'
+import { useSubmit } from '@/lib/useSubmit'
+
+export function ClassDetailPage() {
+  const { id = '' } = useParams()
+  const detail = useQuery({ queryKey: ['class', id], queryFn: () => classService.get(id) })
+
+  if (detail.isLoading) return <Spinner />
+  if (detail.isError || !detail.data) return <Alert>{errorMessage(detail.error, 'Không mở được lớp này.')}</Alert>
+  const cls = detail.data
+
+  return (
+    <div className="space-y-6">
+      <Link to="/app" className="text-sm font-bold" style={{ color: C.muted }}>← Tất cả lớp</Link>
+      <ClassHeader cls={cls} />
+      <JoinCodeCard cls={cls} />
+      <StudentsCard cls={cls} />
+      <Card className="text-center" >
+        <div className="text-3xl">📚</div>
+        <p className="font-extrabold" style={{ color: C.ink }}>Từ vựng theo ngày học</p>
+        <p className="text-sm" style={{ color: C.muted }}>Sắp có ở đợt 2: đưa từ của từng buổi lên, học sinh thêm từ vào sổ riêng.</p>
+      </Card>
+    </div>
+  )
+}
+
+function useRefreshClass(id: string) {
+  const qc = useQueryClient()
+  return () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['class', id] }),
+    qc.invalidateQueries({ queryKey: ['classes'] }),
+  ])
+}
+
+function ClassHeader({ cls }: { cls: TeacherClassDetail }) {
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(cls.name)
+  const { run, busy, error } = useSubmit()
+  const refresh = useRefreshClass(cls.id)
+
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    void run(async () => {
+      await classService.update(cls.id, { name: name.trim() })
+      await refresh()
+      setEditing(false)
+    })
+  }
+  const toggleArchive = () => {
+    const question = cls.archived
+      ? `Mở lại lớp "${cls.name}"? Học sinh lại vào được bằng mã lớp.`
+      : `Đóng lớp "${cls.name}"? Không ai vào thêm được bằng mã lớp. Học sinh đang trong lớp vẫn giữ nguyên.`
+    if (!window.confirm(question)) return
+    void run(async () => {
+      await classService.update(cls.id, { archived: !cls.archived })
+      await refresh()
+    })
+  }
+
+  return (
+    <div className="space-y-2">
+      {editing ? (
+        <form onSubmit={save} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-60 flex-1"><Field label="Tên lớp" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} required /></div>
+          <Btn type="submit" disabled={busy || !name.trim()}>Lưu</Btn>
+          <Btn kind="ghost" onClick={() => { setEditing(false); setName(cls.name) }}>Hủy</Btn>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-black" style={{ color: C.ink }}>{cls.name}</h1>
+          {cls.archived && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: C.line, color: C.muted }}>Đã đóng</span>}
+          <Btn kind="ghost" size="sm" onClick={() => setEditing(true)}>Đổi tên</Btn>
+          <Btn kind="ghost" size="sm" onClick={toggleArchive} disabled={busy}>{cls.archived ? 'Mở lại lớp' : 'Đóng lớp'}</Btn>
+        </div>
+      )}
+      {error && <Alert>{error}</Alert>}
+    </div>
+  )
+}
+
+function JoinCodeCard({ cls }: { cls: TeacherClassDetail }) {
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null)
+  const { run, busy, error } = useSubmit()
+  const refresh = useRefreshClass(cls.id)
+  const link = `${window.location.origin}/join?code=${cls.joinCode}`
+
+  const copy = async (what: 'code' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(what === 'code' ? cls.joinCode : link)
+      setCopied(what)
+      window.setTimeout(() => setCopied(null), 2000)
+    } catch {
+      window.prompt('Chép thủ công:', what === 'code' ? cls.joinCode : link)
+    }
+  }
+  const regenerate = () => {
+    if (!window.confirm(`Đổi mã lớp? Mã cũ ${cls.joinCode} sẽ không dùng được nữa. Học sinh đã vào lớp không bị ảnh hưởng.`)) return
+    void run(async () => { await classService.regenerateCode(cls.id); await refresh() })
+  }
+
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="text-sm font-bold" style={{ color: C.muted }}>Mã lớp, đưa cho học sinh</div>
+          <div className="text-5xl font-black tracking-[0.2em]" style={{ color: C.brand }} data-testid="join-code">{cls.joinCode}</div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Btn kind="soft" onClick={() => void copy('code')}>{copied === 'code' ? '✓ Đã chép mã' : 'Chép mã'}</Btn>
+          <Btn kind="soft" onClick={() => void copy('link')}>{copied === 'link' ? '✓ Đã chép link' : 'Chép link vào lớp'}</Btn>
+          <Btn kind="ghost" onClick={regenerate} disabled={busy}>Đổi mã</Btn>
+        </div>
+      </div>
+      {cls.archived && <Alert kind="info">Lớp đang đóng, mã này tạm không dùng được.</Alert>}
+      {error && <Alert>{error}</Alert>}
+    </Card>
+  )
+}
+
+function StudentsCard({ cls }: { cls: TeacherClassDetail }) {
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-xl font-black" style={{ color: C.ink }}>Học sinh ({cls.students.length})</h2>
+      {cls.students.length === 0 ? (
+        <p style={{ color: C.muted }}>Chưa có em nào. Học sinh mở app, chọn "Vào lớp bằng mã lớp" rồi nhập mã ở trên.</p>
+      ) : (
+        <ul className="divide-y" style={{ borderColor: C.line }}>
+          {cls.students.map((s) => <StudentRow key={s.id} classId={cls.id} student={s} />)}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+function StudentRow({ classId, student }: { classId: string; student: ClassStudent }) {
+  const [resetting, setResetting] = useState(false)
+  const [password, setPassword] = useState('')
+  const [done, setDone] = useState<string | null>(null)
+  const { run, busy, error } = useSubmit()
+  const refresh = useRefreshClass(classId)
+  const pwError = password ? passwordProblem(password, 'student') : null
+
+  const reset = (e: FormEvent) => {
+    e.preventDefault()
+    if (passwordProblem(password, 'student')) return
+    void run(async () => {
+      await classService.resetPassword(classId, student.id, password)
+      setDone(`Mật khẩu mới của ${student.name}: ${password}`)
+      setResetting(false)
+      setPassword('')
+    })
+  }
+  const remove = () => {
+    if (!window.confirm(`Xóa ${student.name} (@${student.username}) khỏi lớp? Tài khoản của em vẫn còn, em có thể vào lại bằng mã lớp.`)) return
+    void run(async () => { await classService.removeStudent(classId, student.id); await refresh() })
+  }
+
+  return (
+    <li className="space-y-2 py-3" style={{ borderColor: C.line }}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-extrabold" style={{ color: C.ink }}>{student.name}</div>
+          <div className="text-sm" style={{ color: C.muted }}>@{student.username}</div>
+        </div>
+        <div className="flex gap-2">
+          <Btn kind="ghost" size="sm" onClick={() => { setResetting((v) => !v); setDone(null) }}>Đặt lại mật khẩu</Btn>
+          <Btn kind="danger" size="sm" onClick={remove} disabled={busy}>Xóa khỏi lớp</Btn>
+        </div>
+      </div>
+      {resetting && (
+        <form onSubmit={reset} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-52 flex-1">
+            <Field label={`Mật khẩu mới cho ${student.name}`} value={password} onChange={(e) => setPassword(e.target.value)} error={pwError} hint="Ít nhất 6 ký tự." autoFocus />
+          </div>
+          <Btn type="submit" disabled={busy || !password || !!pwError}>Lưu mật khẩu</Btn>
+        </form>
+      )}
+      {done && <Alert kind="success">{done}. Em sẽ phải đăng nhập lại trên mọi máy.</Alert>}
+      {error && <Alert>{error}</Alert>}
+    </li>
+  )
+}

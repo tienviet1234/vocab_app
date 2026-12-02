@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+html, body {
+  font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+body { margin: 0; }

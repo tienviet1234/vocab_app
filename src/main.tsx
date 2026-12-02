@@ -1,0 +1,77 @@
+import { StrictMode, useEffect, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import '@fontsource/nunito/400.css'
+import '@fontsource/nunito/700.css'
+import '@fontsource/nunito/800.css'
+import '@fontsource/nunito/900.css'
+import './index.css'
+import { Spinner } from '@/components/ui'
+import { setOnSessionLost } from '@/lib/api'
+import { useAuthStore } from '@/store/authStore'
+import { AppLayout } from '@/features/AppLayout'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { TeacherRegisterPage } from '@/features/auth/TeacherRegisterPage'
+import { JoinPage } from '@/features/auth/JoinPage'
+import { TeacherHome } from '@/features/teacher/TeacherHome'
+import { ClassDetailPage } from '@/features/teacher/ClassDetailPage'
+import { StudentHome } from '@/features/student/StudentHome'
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+})
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const user = useAuthStore((s) => s.user)
+  const location = useLocation()
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
+  return <>{children}</>
+}
+
+function GuestOnly({ children }: { children: ReactNode }) {
+  const user = useAuthStore((s) => s.user)
+  return user ? <Navigate to="/app" replace /> : <>{children}</>
+}
+
+function Home() {
+  const role = useAuthStore((s) => s.user?.role)
+  return role === 'teacher' ? <TeacherHome /> : <StudentHome />
+}
+
+function TeacherOnly({ children }: { children: ReactNode }) {
+  const role = useAuthStore((s) => s.user?.role)
+  return role === 'teacher' ? <>{children}</> : <Navigate to="/app" replace />
+}
+
+function Root() {
+  const { booting, boot, clear } = useAuthStore()
+  useEffect(() => {
+    setOnSessionLost(() => { clear(); queryClient.clear() })
+    void boot()
+  }, [boot, clear])
+  if (booting) return <Spinner label="Đang mở app..." />
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/app" replace />} />
+      <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+      <Route path="/register" element={<GuestOnly><TeacherRegisterPage /></GuestOnly>} />
+      <Route path="/join" element={<JoinPage />} />
+      <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
+        <Route index element={<Home />} />
+        <Route path="classes/:id" element={<TeacherOnly><ClassDetailPage /></TeacherOnly>} />
+      </Route>
+      <Route path="*" element={<Navigate to="/app" replace />} />
+    </Routes>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Root />
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+)

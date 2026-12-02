@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks the push unless lint + tests + builds pass. Enable once per clone:
+#   git config core.hooksPath .githooks
+exec node scripts/verify.mjs

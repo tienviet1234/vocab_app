@@ -1,0 +1,29 @@
+import { Link, Outlet } from 'react-router-dom'
+import { Btn, Logo } from '@/components/ui'
+import { C } from '@/constants/colors'
+import { useAuthStore } from '@/store/authStore'
+
+export function AppLayout() {
+  const { user, signOut } = useAuthStore()
+  return (
+    <div className="min-h-dvh" style={{ background: C.bg }}>
+      <header className="sticky top-0 z-10 border-b" style={{ background: C.white, borderColor: C.line }}>
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+          <Link to="/app" aria-label="Trang chủ"><Logo size={34} /></Link>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <div className="text-sm font-extrabold" style={{ color: C.ink }}>{user?.name}</div>
+              <div className="text-xs font-semibold" style={{ color: C.muted }}>
+                {user?.role === 'teacher' ? 'Giáo viên' : `@${user?.username}`}
+              </div>
+            </div>
+            <Btn kind="ghost" size="sm" onClick={() => void signOut()}>Đăng xuất</Btn>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-16">
+        <Outlet />
+      </main>
+    </div>
+  )
+}

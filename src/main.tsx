@@ -17,6 +17,7 @@ import { JoinPage } from '@/features/auth/JoinPage'
 import { TeacherHome } from '@/features/teacher/TeacherHome'
 import { ClassDetailPage } from '@/features/teacher/ClassDetailPage'
 import { StudentHome } from '@/features/student/StudentHome'
+import { StudentClassPage } from '@/features/student/StudentClassPage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -39,9 +40,10 @@ function Home() {
   return role === 'teacher' ? <TeacherHome /> : <StudentHome />
 }
 
-function TeacherOnly({ children }: { children: ReactNode }) {
+/** Same URL for both roles: the teacher manages the class, a student studies in it. */
+function ClassPage() {
   const role = useAuthStore((s) => s.user?.role)
-  return role === 'teacher' ? <>{children}</> : <Navigate to="/app" replace />
+  return role === 'teacher' ? <ClassDetailPage /> : <StudentClassPage />
 }
 
 function Root() {
@@ -59,7 +61,7 @@ function Root() {
       <Route path="/join" element={<JoinPage />} />
       <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route index element={<Home />} />
-        <Route path="classes/:id" element={<TeacherOnly><ClassDetailPage /></TeacherOnly>} />
+        <Route path="classes/:id" element={<ClassPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>

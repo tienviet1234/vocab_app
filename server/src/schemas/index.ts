@@ -32,3 +32,31 @@ export const classUpdateBody = z.object({
   archived: z.boolean().optional(),
 })
 export const resetPasswordBody = z.object({ password: z.string().max(100) })
+
+// ─── Vocabulary — limits mirror VOCAB_LIMITS (utils/vocabRules.ts) ──────────
+const lessonDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày phải có dạng YYYY-MM-DD.')
+const vocabKind = z.enum(['lesson', 'assigned', 'notMemorized', 'notUnderstood'])
+// Lengths are checked per item by planVocabInsert (an over-long row is reported
+// back as skipped, not a reason to refuse the whole paste) — so only a loose cap here.
+const vocabItem = z.object({
+  word: z.string().max(1000),
+  meaning: z.string().max(3000).optional(),
+  example: z.string().max(5000).optional(),
+})
+
+export const vocabDaysQuery = z.object({ studentId: objectId.optional() })
+export const vocabListQuery = z.object({ classId: objectId, date: lessonDate, studentId: objectId.optional() })
+export const vocabCreateBody = z.object({
+  classId: objectId,
+  date: lessonDate,
+  scope: z.enum(['class', 'student']),
+  studentId: objectId.optional(),
+  kind: vocabKind,
+  items: z.array(vocabItem).min(1).max(200, 'Mỗi lần lưu tối đa 200 từ.'),
+})
+export const vocabUpdateBody = z.object({
+  word: z.string().max(1000).optional(),
+  meaning: z.string().max(3000).optional(),
+  example: z.string().max(5000).optional(),
+  kind: vocabKind.optional(),
+})

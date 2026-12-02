@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
@@ -19,11 +20,21 @@ export function StudentHome() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="space-y-1" >
-          <div className="text-4xl">📖</div>
-          <div className="text-xl font-black" style={{ color: C.ink }}>Từ vựng hôm nay</div>
-          <p className="text-sm" style={{ color: C.muted }}>Sắp có: từ cô đưa lên theo từng buổi học, và sổ từ riêng của em.</p>
-        </Card>
+        {classes.data?.[0] ? (
+          <Link to={`/app/classes/${classes.data[0].id}`} className="block transition hover:-translate-y-0.5">
+            <Card className="h-full space-y-1">
+              <div className="text-4xl">📖</div>
+              <div className="text-xl font-black" style={{ color: C.ink }}>Từ vựng hôm nay</div>
+              <p className="text-sm" style={{ color: C.muted }}>Xem từ cô dạy và ghi từ vào sổ của em{classes.data.length > 1 ? ` (lớp ${classes.data[0].name})` : ''}.</p>
+            </Card>
+          </Link>
+        ) : (
+          <Card className="space-y-1">
+            <div className="text-4xl">📖</div>
+            <div className="text-xl font-black" style={{ color: C.ink }}>Từ vựng hôm nay</div>
+            <p className="text-sm" style={{ color: C.muted }}>Vào lớp bằng mã lớp để xem từ cô dạy.</p>
+          </Card>
+        )}
         <Card className="space-y-1">
           <div className="text-4xl">🎁</div>
           <div className="text-xl font-black" style={{ color: C.ink }}>Hộp mù</div>
@@ -38,10 +49,13 @@ export function StudentHome() {
         {classes.data?.length === 0 && <p style={{ color: C.muted }}>Em chưa ở lớp nào. Nhập mã lớp bên dưới nhé.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           {classes.data?.map((c) => (
-            <Card key={c.id}>
-              <div className="text-lg font-black" style={{ color: C.ink }}>{c.name}</div>
-              <div className="font-semibold" style={{ color: C.muted }}>{c.teacherName}</div>
-            </Card>
+            <Link key={c.id} to={`/app/classes/${c.id}`} className="block transition hover:-translate-y-0.5">
+              <Card>
+                <div className="text-lg font-black" style={{ color: C.ink }}>{c.name}</div>
+                <div className="font-semibold" style={{ color: C.muted }}>{c.teacherName}</div>
+                <div className="mt-2 text-sm font-extrabold" style={{ color: C.brand }}>Mở sổ từ →</div>
+              </Card>
+            </Link>
           ))}
         </div>
         <JoinAnotherClass />

@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { C, APP_NAME } from '@/constants/colors'
 
 type BtnKind = 'primary' | 'ghost' | 'danger' | 'soft'
@@ -36,8 +36,8 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 }
 
 export function Field({
-  label, hint, error, ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null }) {
+  label, hint, error, ref, ...rest
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null; ref?: Ref<HTMLInputElement> }) {
   // Hint/error are linked with aria-describedby, NOT put inside the <label>:
   // inside the label they became part of the field's accessible name.
   const id = useId()
@@ -46,6 +46,7 @@ export function Field({
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-sm font-bold" style={{ color: C.ink }}>{label}</label>
       <input
+        ref={ref}
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? noteId : undefined}

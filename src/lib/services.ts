@@ -27,6 +27,7 @@ export const classService = {
   listForTeacher: () => data<TeacherClass[]>(api.get('/classes')),
   listForStudent: () => data<StudentClass[]>(api.get('/classes')),
   get: (id: string) => data<TeacherClassDetail>(api.get(`/classes/${id}`)),
+  getForStudent: (id: string) => data<StudentClass>(api.get(`/classes/${id}`)),
   create: (name: string) => data<TeacherClass>(api.post('/classes', { name })),
   update: (id: string, body: { name?: string; archived?: boolean }) => data<TeacherClass>(api.put(`/classes/${id}`, body)),
   regenerateCode: (id: string) => data<TeacherClass>(api.post(`/classes/${id}/join-code`)),

@@ -4,9 +4,11 @@ import { authenticate, requireRole } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import * as auth from '../controllers/authController.js'
 import * as classes from '../controllers/classController.js'
+import * as vocab from '../controllers/vocabController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
+  vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody,
 } from '../schemas/index.js'
 
 // A whole class often signs up from ONE school wifi (one IP): keep the general
@@ -41,3 +43,11 @@ apiRouter.put(
   '/classes/:id/students/:studentId/password', authenticate, requireRole('teacher'),
   validate({ params: classStudentParams, body: resetPasswordBody }), classes.resetStudentPassword,
 )
+
+// Vocabulary by lesson day. Who may read/write which list is decided per request
+// (utils/vocabRules.ts): students write only their own notebook.
+apiRouter.get('/classes/:id/vocab-days', authenticate, validate({ params: idParams, query: vocabDaysQuery }), vocab.listVocabDays)
+apiRouter.get('/vocab-words', authenticate, validate({ query: vocabListQuery }), vocab.listVocabWords)
+apiRouter.post('/vocab-words', authenticate, validate({ body: vocabCreateBody }), vocab.createVocabWords)
+apiRouter.put('/vocab-words/:id', authenticate, validate({ params: idParams, body: vocabUpdateBody }), vocab.updateVocabWord)
+apiRouter.delete('/vocab-words/:id', authenticate, validate({ params: idParams }), vocab.deleteVocabWord)

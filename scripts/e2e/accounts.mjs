@@ -57,6 +57,8 @@ try {
   check('E2 still logged in after reload (cookie rotation ok)', true)
 
   await t.getByText('Lớp 3A').first().click()
+  // Class page opens on "Từ vựng"; the join code lives on the students tab (URL keeps ?tab=students).
+  await t.getByRole('tab', { name: /Học sinh & mã lớp/ }).click()
   const code = (await t.getByTestId('join-code').textContent()).trim()
   check('A3 class page shows a 6-char join code', /^[A-Z2-9]{6}$/.test(code), code)
   await t.screenshot({ path: path.join(shots, 'A_class_detail.png'), fullPage: true })
@@ -90,10 +92,13 @@ try {
   await s.getByText('Chào Nguyễn Bảo Anh!').waitFor({ timeout: 5000 })
   check('C1 student stays logged in after F5', true)
 
-  // ── F. Student cannot open the teacher class page ───────────────────
+  // ── F. Same class URL shows the STUDENT view — no code, no classmates ─
   await s.goto(classUrl)
+  await s.getByRole('heading', { name: /Từ cô dạy/ }).waitFor({ timeout: 5000 })
+  check('F1 student on the class URL gets the student view only',
+    !(await s.getByTestId('join-code').count()) && !(await s.getByRole('button', { name: 'Đặt lại mật khẩu' }).count()))
+  await s.goto(`${BASE}/app`)
   await s.getByText('Chào Nguyễn Bảo Anh!').waitFor({ timeout: 5000 })
-  check('F1 student redirected away from teacher class page', !(await s.getByTestId('join-code').count()))
 
   // ── D. Teacher sees the student, resets password ────────────────────
   await t.reload()
@@ -125,6 +130,7 @@ try {
   await t.getByRole('button', { name: 'Tạo lớp', exact: true }).click()
   await t.getByText('Lớp 4B').waitFor()
   await t.getByText('Lớp 4B').click()
+  await t.getByRole('tab', { name: /Học sinh & mã lớp/ }).click()
   const code2 = (await t.getByTestId('join-code').textContent()).trim()
   await s.getByLabel('Vào thêm lớp khác').fill(code2.slice(0, 3) + ' ' + code2.slice(3))
   await s.getByRole('button', { name: 'Vào lớp', exact: true }).click()

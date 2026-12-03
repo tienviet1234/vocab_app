@@ -34,7 +34,8 @@ export function StudentHome() {
           <Card className="space-y-1">
             <div className="text-4xl">📖</div>
             <div className="text-xl font-black" style={{ color: C.ink }}>Từ vựng hôm nay</div>
-            <p className="text-sm" style={{ color: C.muted }}>Vào lớp bằng mã lớp để xem từ cô dạy.</p>
+            {/* While loading, do not tell a student who IS in a class to join one. */}
+            <p className="text-sm" style={{ color: C.muted }}>{classes.isLoading ? 'Đang tải...' : 'Vào lớp bằng mã lớp để xem từ cô dạy.'}</p>
           </Card>
         )}
         <BoxesCard />

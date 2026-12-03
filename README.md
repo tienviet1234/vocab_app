@@ -27,7 +27,7 @@ Mã mời giáo viên lấy ở `TEACHER_INVITE_CODE` trong `server/.env`.
 
 ```bash
 npm run verify          # lint → test + build giao diện → test + build máy chủ
-npm run e2e             # kịch bản trình duyệt (Edge) trên BẢN BUILD THẬT: tài khoản · từ vựng · học + ôn · hộp mù
+npm run e2e             # kịch bản trình duyệt (Edge) trên BẢN BUILD THẬT: tài khoản · từ vựng · học + ôn · hộp mù · theo dõi
 ```
 
 `npm run e2e` tự bật MongoDB trong bộ nhớ + máy chủ (bản đã biên dịch) + giao diện ở cổng riêng
@@ -43,5 +43,5 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 2 | Từ vựng theo ngày học: từ của lớp + sổ riêng học sinh (3 loại), gõ / dán Excel / tải file Excel | ✅ |
 | 3 | Học + ôn theo lịch: thẻ lật, chọn từ/chọn nghĩa/gõ từ, hộp Leitner 1→3→7→14→30 ngày, lưu cả khi mất mạng | ✅ |
 | 4 | Hộp mù: hộp thường khi trả lời đúng hết từ 1 buổi, hộp hiếm mỗi 3 ngày học liền; 17 linh vật, bộ sưu tập, tỉ lệ công khai — không bán bằng tiền | ✅ |
-| 5 | Màn giám sát cho giáo viên | ⏳ |
+| 5 | Theo dõi cho giáo viên: học sinh × ngày học, cần nhắc (≥ 3 ngày chưa ôn), độ đúng, phút học, đã thuộc, đến hạn, sổ riêng, từ cả lớp hay sai; 7/14/30 ngày | ✅ |
 | sau | Phát âm, ai cầm máy (phụ huynh/học sinh) | ⏸️ |

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { TeacherVocabTab } from '@/features/vocab/TeacherVocabTab'
+import { MonitoringTab } from './MonitoringTab'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
@@ -12,7 +13,8 @@ import { useSubmit } from '@/lib/useSubmit'
 export function ClassDetailPage() {
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'students' ? 'students' : 'vocab'
+  const rawTab = params.get('tab')
+  const tab = rawTab === 'students' || rawTab === 'monitoring' ? rawTab : 'vocab'
   const detail = useQuery({ queryKey: ['class', id], queryFn: () => classService.get(id) })
 
   if (detail.isLoading) return <Spinner />
@@ -20,6 +22,7 @@ export function ClassDetailPage() {
   const cls = detail.data
   const tabs = [
     { key: 'vocab', label: '📚 Từ vựng' },
+    { key: 'monitoring', label: '📊 Theo dõi' },
     { key: 'students', label: `👧 Học sinh & mã lớp (${cls.students.length})` },
   ] as const
 
@@ -27,12 +30,12 @@ export function ClassDetailPage() {
     <div className="space-y-6">
       <Link to="/app" className="text-sm font-bold" style={{ color: C.muted }}>← Tất cả lớp</Link>
       <ClassHeader cls={cls} />
-      <div className="flex gap-2 border-b" style={{ borderColor: C.line }} role="tablist">
+      <div className="flex gap-2 overflow-x-auto border-b" style={{ borderColor: C.line }} role="tablist">
         {tabs.map((t) => (
           <button
             key={t.key} type="button" role="tab" aria-selected={tab === t.key}
             onClick={() => setParams(t.key === 'vocab' ? {} : { tab: t.key }, { replace: true })}
-            className="-mb-px border-b-4 px-3 py-2 font-extrabold"
+            className="-mb-px shrink-0 border-b-4 px-3 py-2 font-extrabold"
             style={{ borderColor: tab === t.key ? C.brand : 'transparent', color: tab === t.key ? C.brand : C.muted }}
           >
             {t.label}
@@ -41,6 +44,8 @@ export function ClassDetailPage() {
       </div>
       {tab === 'vocab' ? (
         <TeacherVocabTab classId={cls.id} students={cls.students} />
+      ) : tab === 'monitoring' ? (
+        <MonitoringTab classId={cls.id} />
       ) : (
         <>
           <JoinCodeCard cls={cls} />

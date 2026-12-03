@@ -71,3 +71,6 @@ export const reviewBody = z.object({
   correct: z.boolean(),
   msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
 })
+
+// ─── Monitoring ──────────────────────────────────────────────────────────────
+export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })

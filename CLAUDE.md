@@ -26,6 +26,11 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - Học sinh không cần email. Không thu thập thêm thông tin cá nhân của trẻ nếu không thật cần.
 - Hộp mù chỉ kiếm được bằng việc học. **Không bao giờ bán hộp/vật phẩm bằng tiền**, không có cơ chế mua may rủi.
 
+## Theo dõi (đợt 5)
+- Mọi con số của màn "📊 Theo dõi" tính ở `buildMonitoring` (`server/src/utils/monitoringRules.ts`, có test); controller chỉ gom dữ liệu: nhật ký trả lời được GỘP trong MongoDB theo (em, từ) và (em, ngày) — đừng tải nguyên `ReviewLog` về (lớn dần theo năm).
+- Ô "xong" = cùng định nghĩa phát hộp thường (đúng mọi từ ≥ 1 lần, gồm sổ riêng); "đã thuộc" = `MASTERED_BOX`. Đổi định nghĩa ở 1 nơi thì đổi cả hai.
+- Chỉ tính học sinh ĐANG trong lớp; em đã rời lớp không vào bảng, không vào "từ hay sai".
+
 ## Hộp mù (đợt 4)
 - Quy tắc phát hộp + chọn linh vật CHỈ ở server (`server/src/utils/rewardRules.ts`, có test): hộp thường = mọi từ của 1 ngày học (từ cô + sổ em) đã trả lời ĐÚNG ≥ 1 lần, chỉ ngày CÓ từ của cô (chặn tự tạo ngày 1 từ để lấy hộp); hộp hiếm = mỗi 3 ngày học liền. Mỗi thành tích 1 hộp (khóa duy nhất `studentId + key`); bóc 2 lần ra cùng 1 linh vật.
 - Kiểm tra phát hộp chạy sau mỗi câu trả lời; lỗi ở đó KHÔNG được làm mất câu trả lời (đã lưu trước), câu sau kiểm lại.

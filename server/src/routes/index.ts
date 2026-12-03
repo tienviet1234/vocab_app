@@ -7,10 +7,11 @@ import * as classes from '../controllers/classController.js'
 import * as vocab from '../controllers/vocabController.js'
 import * as study from '../controllers/studyController.js'
 import * as boxes from '../controllers/boxController.js'
+import * as monitoring from '../controllers/monitoringController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
-  vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody,
+  vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 
 // A whole class often signs up from ONE school wifi (one IP): keep the general
@@ -64,3 +65,6 @@ apiRouter.post('/reviews', authenticate, requireRole('student'), validate({ body
 // Blind boxes (students only). Earned by learning only — no purchase route exists.
 apiRouter.get('/boxes', authenticate, requireRole('student'), boxes.listBoxes)
 apiRouter.post('/boxes/:id/opening', authenticate, requireRole('student'), validate({ params: idParams }), boxes.openBox)
+
+// Teacher monitoring (own class only, checked in the controller).
+apiRouter.get('/classes/:id/monitoring', authenticate, requireRole('teacher'), validate({ params: idParams, query: monitoringQuery }), monitoring.classMonitoring)

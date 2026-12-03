@@ -65,7 +65,8 @@ describe('study', () => {
     expect(again.body.data.progress).toMatchObject({ box: 1, reviews: 2, correct: 2 })
   })
 
-  it('answers sent at the same moment are all counted (no lost update)', async () => {
+  it('answers sent at the same moment are all counted (no lost update, none refused)', async () => {
+    // 5 at once: the slowest needs up to 5 tries — the old cap of 3 failed it (pre-push gate, 03/12).
     const results = await Promise.all(Array.from({ length: 5 }, () => review(kim.token, ids.banana, true)))
     expect(results.every((r) => r.status === 201)).toBe(true)
     const p = (await request(app).get(`/api/classes/${classId}/my-progress`).set(bearer(kim.token))).body.data

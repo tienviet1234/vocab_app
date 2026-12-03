@@ -82,7 +82,14 @@ export const myProgress = asyncHandler(async (req: Request, res: Response) => {
   })
 })
 
-/** Apply one answer with an optimistic check, so two answers sent at once cannot overwrite each other. */
+/**
+ * Apply one answer with an optimistic check, so two answers sent at once cannot
+ * overwrite each other. Every lost round means ANOTHER answer was saved, so N
+ * answers racing need at most N tries — the cap must sit well above any real
+ * burst (it was 3: five simultaneous answers failed the last one, caught by the
+ * pre-push gate 03/12). A short random pause spreads the retries apart.
+ */
+const MAX_ANSWER_TRIES = 25
 async function applyAnswer(studentId: string, wordId: string, classId: string, correct: boolean, today: string, attempt = 0): Promise<Progress> {
   const prev = await WordProgress.findOne({ studentId, wordId }).lean()
   const next = nextProgress(prev ? { box: prev.box, dueDate: prev.dueDate, reviews: prev.reviews, correct: prev.correct, wrong: prev.wrong, lastReviewDate: prev.lastReviewDate } : null, correct, today)
@@ -97,7 +104,8 @@ async function applyAnswer(studentId: string, wordId: string, classId: string, c
   } catch (err) {
     if ((err as { code?: number })?.code !== 11000) throw err
   }
-  if (attempt >= 3) throw new Error('Could not save the answer after several tries.')
+  if (attempt + 1 >= MAX_ANSWER_TRIES) throw new Error('Could not save the answer after several tries.')
+  await new Promise((r) => setTimeout(r, 2 + Math.random() * 15))
   return applyAnswer(studentId, wordId, classId, correct, today, attempt + 1)
 }
 

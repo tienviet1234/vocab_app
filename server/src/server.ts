@@ -15,6 +15,6 @@ process.on('exit', (code) => {
 })
 
 await connectDb(env.MONGO_URI)
-createApp(env.CLIENT_ORIGIN).listen(env.PORT, () => {
+createApp(env.CLIENT_ORIGIN, env.TRUST_PROXY_HOPS).listen(env.PORT, () => {
   console.log(`[server] http://localhost:${env.PORT}`)
 })

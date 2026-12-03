@@ -23,6 +23,11 @@ npm run dev                              # giao diện, http://localhost:5174 (�
 
 Mã mời giáo viên lấy ở `TEACHER_INVITE_CODE` trong `server/.env`.
 
+## Đưa lên mạng
+
+Vercel (giao diện, chuyển tiếp /api) → Render (máy chủ) → MongoDB Atlas. Hướng dẫn từng bước: [docs/DUA-LEN-MANG.md](docs/DUA-LEN-MANG.md).
+Cấu hình nằm sẵn trong repo: `render.yaml`, `vercel.json`.
+
 ## Kiểm tra trước khi push
 
 ```bash

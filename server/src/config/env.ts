@@ -20,4 +20,6 @@ export const env = {
   /** Required to register a TEACHER account — stops strangers creating teacher accounts. */
   TEACHER_INVITE_CODE: required('TEACHER_INVITE_CODE'),
   CLIENT_ORIGIN: process.env.CLIENT_ORIGIN ?? 'http://localhost:5174',
+  /** Proxies in front of the app (production: Vercel + Render = 2). See createApp. */
+  TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 1),
 }

@@ -2,3 +2,5 @@ node_modules
 dist
 .env
 *.local
+e2e-shots
+dist-e2e

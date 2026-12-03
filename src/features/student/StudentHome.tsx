@@ -6,6 +6,7 @@ import { C } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { classService } from '@/lib/services'
 import { studyService } from '@/lib/studyService'
+import { boxService } from '@/lib/boxService'
 import { useSubmit } from '@/lib/useSubmit'
 import { useAuthStore } from '@/store/authStore'
 
@@ -36,11 +37,7 @@ export function StudentHome() {
             <p className="text-sm" style={{ color: C.muted }}>Vào lớp bằng mã lớp để xem từ cô dạy.</p>
           </Card>
         )}
-        <Card className="space-y-1">
-          <div className="text-4xl">🎁</div>
-          <div className="text-xl font-black" style={{ color: C.ink }}>Hộp mù</div>
-          <p className="text-sm" style={{ color: C.muted }}>Sắp có: thuộc đủ từ là được bóc hộp, sưu tầm linh vật.</p>
-        </Card>
+        <BoxesCard />
       </div>
 
       <section className="space-y-3">
@@ -54,6 +51,24 @@ export function StudentHome() {
         <JoinAnotherClass />
       </section>
     </div>
+  )
+}
+
+function BoxesCard() {
+  const q = useQuery({ queryKey: ['boxes'], queryFn: boxService.list })
+  const unopened = q.data?.unopened.length ?? 0
+  const streak = q.data?.streak
+  return (
+    <Link to="/app/boxes" className="block transition hover:-translate-y-0.5">
+      <Card className="h-full space-y-1">
+        <div className="text-4xl">🎁</div>
+        <div className="text-xl font-black" style={{ color: C.ink }}>Hộp mù</div>
+        <p className="text-sm font-semibold" style={{ color: unopened ? C.coral : C.muted }}>
+          {unopened ? `Em có ${unopened} hộp chưa bóc!` : 'Học xong một buổi để nhận hộp.'}
+        </p>
+        {streak && <p className="text-sm font-bold" style={{ color: C.muted }}>🔥 Chuỗi {streak.days} ngày · {q.data?.collection.length ?? 0} linh vật</p>}
+      </Card>
+    </Link>
   )
 }
 

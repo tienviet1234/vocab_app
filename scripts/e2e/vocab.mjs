@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx'
 import path from 'node:path'
 import fs from 'node:fs'
 
-const BASE = 'http://localhost:5174'
+const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
 fs.mkdirSync(shots, { recursive: true })
 const results = []

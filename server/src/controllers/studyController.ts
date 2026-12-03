@@ -9,6 +9,7 @@ import {
   buildQueue, dayInZone, nextProgress, statusOf, summarize, type Progress,
 } from '../utils/srsRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { grantRewards } from './boxController.js'
 
 const studentOf = (req: Request) => (req as AuthRequest).user!.id
 
@@ -135,5 +136,10 @@ export const createReview = asyncHandler(async (req: Request, res: Response) => 
     throw err
   }
   await ReviewLog.updateOne({ _id: log._id }, { $set: { boxAfter: progress.box } })
-  created(res, { wordId, progress, status: statusOf(progress) })
+  // A failed reward check must not lose the answer: it is already saved; the next answer re-checks.
+  const earned = await grantRewards(studentId, String(word.classId), word.date, today).catch((err) => {
+    console.error('[rewards]', err)
+    return []
+  })
+  created(res, { wordId, progress, status: statusOf(progress), earned })
 })

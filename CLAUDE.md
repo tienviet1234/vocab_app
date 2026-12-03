@@ -26,5 +26,11 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - Học sinh không cần email. Không thu thập thêm thông tin cá nhân của trẻ nếu không thật cần.
 - Hộp mù chỉ kiếm được bằng việc học. **Không bao giờ bán hộp/vật phẩm bằng tiền**, không có cơ chế mua may rủi.
 
+## Hộp mù (đợt 4)
+- Quy tắc phát hộp + chọn linh vật CHỈ ở server (`server/src/utils/rewardRules.ts`, có test): hộp thường = mọi từ của 1 ngày học (từ cô + sổ em) đã trả lời ĐÚNG ≥ 1 lần, chỉ ngày CÓ từ của cô (chặn tự tạo ngày 1 từ để lấy hộp); hộp hiếm = mỗi 3 ngày học liền. Mỗi thành tích 1 hộp (khóa duy nhất `studentId + key`); bóc 2 lần ra cùng 1 linh vật.
+- Kiểm tra phát hộp chạy sau mỗi câu trả lời; lỗi ở đó KHÔNG được làm mất câu trả lời (đã lưu trước), câu sau kiểm lại.
+- Linh vật ở `server/src/utils/mascots.ts` (dùng chung máy + server) — không đổi/xóa `id` đã phát. Tỉ lệ `ODDS` hiện công khai cho học sinh; đổi tỉ lệ thì đổi cả test.
+
 ## Trước khi báo xong / push
-`npm run verify` (lint + test + build cả 2 phía) và kịch bản trình duyệt `scripts/e2e/*.mjs` phải đạt. Lỗi thì dừng, không push.
+`npm run verify` (lint + test + build cả 2 phía) và `npm run e2e` (kịch bản trình duyệt trên bản build) phải đạt. Lỗi thì dừng, không push.
+- Kịch bản trình duyệt "hết thời gian chờ" ở bước đơn giản / server "tự chết" không log (mã 255, -1): kiểm tra RAM trống TRƯỚC khi nghi app (máy 8 GB, 02/12 còn 39 MB → Edge và node bị dừng). Thông báo "exit 255" của tác vụ nền chỉ là lớp bash bao ngoài; node bên trong có thể vẫn sống (Vite nghe IPv6 `localhost`, dò `127.0.0.1` báo nhầm là tắt).

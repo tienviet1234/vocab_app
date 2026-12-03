@@ -11,6 +11,9 @@ export function AppLayout() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Link to="/app" aria-label="Trang chủ"><Logo size={34} /></Link>
           <div className="flex items-center gap-3">
+            {user?.role === 'student' && (
+              <Link to="/app/boxes" className="rounded-2xl px-3 py-1.5 text-sm font-extrabold" style={{ background: C.sunSoft, color: C.ink }}>🎁 Hộp mù</Link>
+            )}
             <div className="hidden text-right sm:block">
               <div className="text-sm font-extrabold" style={{ color: C.ink }}>{user?.name}</div>
               <div className="text-xs font-semibold" style={{ color: C.muted }}>

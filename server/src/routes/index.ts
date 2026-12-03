@@ -6,6 +6,7 @@ import * as auth from '../controllers/authController.js'
 import * as classes from '../controllers/classController.js'
 import * as vocab from '../controllers/vocabController.js'
 import * as study from '../controllers/studyController.js'
+import * as boxes from '../controllers/boxController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
@@ -14,12 +15,13 @@ import {
 
 // A whole class often signs up from ONE school wifi (one IP): keep the general
 // limit generous, count only FAILED logins strictly.
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false })
+const tooFast = { success: false, code: 'RATE_LIMIT', message: 'Thao tác nhanh quá, đợi vài phút rồi thử lại nhé.' }
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: tooFast })
 const failedLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 40, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
   message: { success: false, code: 'RATE_LIMIT', message: 'Đăng nhập sai quá nhiều lần, thử lại sau 15 phút.' },
 })
-const joinPreviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false })
+const joinPreviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: tooFast })
 
 export const apiRouter = Router()
 
@@ -58,3 +60,7 @@ apiRouter.delete('/vocab-words/:id', authenticate, validate({ params: idParams }
 apiRouter.get('/classes/:id/study-items', authenticate, requireRole('student'), validate({ params: idParams, query: studyItemsQuery }), study.studyItems)
 apiRouter.get('/classes/:id/my-progress', authenticate, requireRole('student'), validate({ params: idParams }), study.myProgress)
 apiRouter.post('/reviews', authenticate, requireRole('student'), validate({ body: reviewBody }), study.createReview)
+
+// Blind boxes (students only). Earned by learning only — no purchase route exists.
+apiRouter.get('/boxes', authenticate, requireRole('student'), boxes.listBoxes)
+apiRouter.post('/boxes/:id/opening', authenticate, requireRole('student'), validate({ params: idParams }), boxes.openBox)

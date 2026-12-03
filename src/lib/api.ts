@@ -1,4 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { DEFAULT_ERROR, messageForFailure } from '@/business/errorText'
 
 const baseURL = `${import.meta.env.VITE_API_URL ?? ''}/api`
 
@@ -68,10 +69,13 @@ api.interceptors.response.use(
   },
 )
 
-/** The server's Vietnamese message, or a generic one. */
-export function errorMessage(err: unknown, fallback = 'Có lỗi xảy ra, thử lại nhé.'): string {
-  const e = err as AxiosError<{ message?: string }>
-  if (e?.response?.data?.message) return e.response.data.message
-  if (e?.code === 'ERR_NETWORK' || e?.code === 'ECONNABORTED') return 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'
-  return fallback
+/** The server's Vietnamese message, or one chosen from the failure (see business/errorText.ts). */
+export function errorMessage(err: unknown, fallback = DEFAULT_ERROR): string {
+  const e = err as AxiosError<{ message?: unknown }>
+  const msg = e?.response?.data?.message
+  return messageForFailure({
+    status: e?.response?.status,
+    code: e?.code,
+    serverMessage: typeof msg === 'string' ? msg : undefined,
+  }, fallback)
 }

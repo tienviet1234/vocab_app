@@ -3,8 +3,9 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
+import { answerCurrent } from './helpers.mjs'
 
-const BASE = 'http://localhost:5174'
+const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
 fs.mkdirSync(shots, { recursive: true })
 const results = []
@@ -25,35 +26,6 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
 }
 const stamp = Date.now().toString(36)
 const WORDS = { apple: 'quả táo', banana: 'quả chuối', cherry: 'quả anh đào', grape: 'quả nho', lemon: 'quả chanh' }
-const meaningToWord = Object.fromEntries(Object.entries(WORDS).map(([w, m]) => [m, w]))
-
-/**
- * Answer whatever question is on screen. `right` decides correct/incorrect.
- * Returns the kind of question answered.
- */
-async function answerCurrent(p, right) {
-  const card = p.getByRole('button', { name: 'Em nhớ rồi, kiểm tra thôi →' })
-  if (await card.isVisible()) await card.click()
-  const prompt = (await p.locator('.text-4xl').first().textContent()).trim()
-  if (await p.getByLabel('Gõ từ tiếng Anh').isVisible()) {
-    const word = meaningToWord[prompt] ?? prompt
-    await p.getByLabel('Gõ từ tiếng Anh').fill(right ? `  ${word.toUpperCase()} ` : 'zzz')
-    await p.getByRole('button', { name: 'Kiểm tra' }).click()
-    return 'typing'
-  }
-  if (await p.getByRole('button', { name: '😊 Em nhớ' }).isVisible()) {
-    await p.getByRole('button', { name: right ? '😊 Em nhớ' : '😕 Chưa nhớ' }).click()
-    return 'selfGrade'
-  }
-  const label = (await p.locator('.font-extrabold', { hasText: /Từ nào có nghĩa là|Nghĩa của từ/ }).first().textContent()).trim()
-  const options = p.locator('button:has(span.rounded-lg)')
-  const texts = (await options.allTextContents()).map((t) => t.slice(1).trim())
-  const correct = label.startsWith('Từ nào') ? meaningToWord[prompt] : WORDS[prompt]
-  const pick = right ? correct : texts.find((t) => t !== correct)
-  await options.nth(texts.indexOf(pick)).click()
-  return label.startsWith('Từ nào') ? 'meaningToWord' : 'wordToMeaning'
-}
-
 try {
   // ── Setup: teacher + 5 class words today, 1 notebook word for the student ─
   const t = await newPage()
@@ -97,19 +69,19 @@ try {
   check('S1 new word shows its flashcard first', await ok(s.getByText('✨ Từ mới').waitFor({ timeout: 5000 })))
   await s.screenshot({ path: path.join(shots, 'S1_flashcard.png') })
   const kinds = []
-  kinds.push(await answerCurrent(s, false))
+  kinds.push(await answerCurrent(s, false, WORDS))
   check('S2 wrong answer: red feedback + "comes back at the end"', await s.getByText('Từ này sẽ quay lại cuối buổi.').isVisible())
   await s.waitForTimeout(500)
   check('S2b online: no "waiting to save" banner flashing after each answer', (await s.getByText(/đang chờ lưu/).count()) === 0)
   await s.screenshot({ path: path.join(shots, 'S2_wrong.png') })
   await s.keyboard.press('Enter')
   for (let i = 0; i < 5; i++) {
-    kinds.push(await answerCurrent(s, true))
+    kinds.push(await answerCurrent(s, true, WORDS))
     await s.getByText('Đúng rồi! 🎉').waitFor()
     await s.getByRole('button', { name: 'Tiếp →' }).click()
   }
   check('S3 the wrong word comes back with its card', await ok(s.getByText('Xem lại từ này nhé').waitFor({ timeout: 5000 })))
-  await answerCurrent(s, true)
+  await answerCurrent(s, true, WORDS)
   await s.getByRole('button', { name: 'Tiếp →' }).click()
   await s.getByText('Xong buổi học!').waitFor({ timeout: 5000 })
   check('S4 score counts first answers only: 5/6', await s.getByText('5/6').isVisible())
@@ -127,7 +99,7 @@ try {
   await s.getByRole('button', { name: '▶ Học 6 từ của ngày này' }).click()
   await s.getByRole('button', { name: /Thoát/ }).waitFor()
   await sctx.setOffline(true)
-  await answerCurrent(s, true)
+  await answerCurrent(s, true, WORDS)
   check('O1 offline: answer kept on the device, shown as waiting', await ok(s.getByText(/1 câu đang chờ lưu/).waitFor({ timeout: 5000 })))
   const stored = await s.evaluate(() => JSON.parse(localStorage.getItem('vocab:pendingReviews') ?? '[]').length)
   check('O2 waiting answer stored in localStorage (survives reload)', stored === 1, `stored=${stored}`)

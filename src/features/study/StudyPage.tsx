@@ -7,6 +7,8 @@ import { errorMessage } from '@/lib/api'
 import { studyService } from '@/lib/studyService'
 import { enqueueReview, newAnswerId } from '@/lib/reviewQueue'
 import { useReviewQueue } from '@/lib/useReviewQueue'
+import { boxService } from '@/lib/boxService'
+import { BoxArt } from '@/features/boxes/BoxArt'
 import { useAuthStore } from '@/store/authStore'
 import { longDayLabel } from '@/business/lessonDays'
 import { buildQuestion, isTypedCorrect, typingHint, type PoolWord, type Question, type StudyItem } from '@/business/quiz'
@@ -258,6 +260,12 @@ function Finished({ state, pending, onAgain, classId }: {
   state: SessionState; pending: number; onAgain: (missed: StudyItem[]) => void; classId: string
 }) {
   const s = summary(state)
+  // Boxes are granted by the server as answers arrive: look only once everything is saved.
+  const qc = useQueryClient()
+  const saved = pending === 0
+  useEffect(() => { if (saved) void qc.invalidateQueries({ queryKey: ['boxes'] }) }, [saved, qc])
+  const boxes = useQuery({ queryKey: ['boxes'], queryFn: boxService.list, enabled: saved })
+  const unopened = saved ? boxes.data?.unopened.length ?? 0 : 0
   return (
     <Card className="space-y-4 py-8 text-center">
       <div className="text-6xl">{s.rightFirstTime === s.total ? '🏆' : '🌟'}</div>
@@ -266,6 +274,17 @@ function Finished({ state, pending, onAgain, classId }: {
       <p className="text-sm font-bold" style={{ color: pending ? C.coral : C.mint }}>
         {pending ? `⏳ Còn ${pending} câu đang lưu...` : '✓ Đã lưu hết kết quả'}
       </p>
+      {unopened > 0 && !boxes.isFetching && (
+        <Link to="/app/boxes" className="block rounded-2xl p-4 transition hover:brightness-[0.97]" style={{ background: C.sunSoft }}>
+          <div className="flex items-center justify-center gap-3">
+            <BoxArt tier={boxes.data!.unopened[0].tier} size={64} className="box-wiggle" />
+            <div className="text-left">
+              <div className="text-lg font-black" style={{ color: C.ink }}>🎁 Em có {unopened} hộp chưa bóc!</div>
+              <div className="font-extrabold" style={{ color: C.brand }}>Bóc ngay →</div>
+            </div>
+          </div>
+        </Link>
+      )}
       {s.missed.length > 0 && (
         <div className="space-y-2 rounded-2xl p-4 text-left" style={{ background: C.bg }}>
           <div className="font-extrabold" style={{ color: C.ink }}>Từ cần ôn thêm:</div>

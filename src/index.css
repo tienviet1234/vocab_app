@@ -5,3 +5,35 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 body { margin: 0; }
+
+/* ── Blind box animations ─────────────────────────────────────────────── */
+@keyframes box-wiggle {
+  0%, 70%, 100% { transform: rotate(0); }
+  75% { transform: rotate(-8deg); }
+  80% { transform: rotate(8deg); }
+  85% { transform: rotate(-6deg); }
+  90% { transform: rotate(6deg); }
+}
+@keyframes box-burst {
+  0% { transform: scale(1) rotate(0); }
+  30% { transform: scale(1.1) rotate(-10deg); }
+  50% { transform: scale(1.15) rotate(10deg); }
+  80% { transform: scale(1.35); opacity: 1; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+@keyframes mascot-reveal {
+  0% { transform: scale(0.2) translateY(30px); opacity: 0; }
+  70% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes mascot-glow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.75; }
+}
+.box-wiggle { animation: box-wiggle 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.box-burst { animation: box-burst 0.9s ease-in forwards; transform-origin: 50% 70%; }
+.mascot-reveal { animation: mascot-reveal 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.mascot-glow { animation: mascot-glow 2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .box-wiggle, .box-burst, .mascot-reveal, .mascot-glow { animation: none; }
+}

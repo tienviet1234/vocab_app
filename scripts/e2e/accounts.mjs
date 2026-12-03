@@ -150,6 +150,14 @@ try {
   await s.getByRole('heading', { name: 'Đăng nhập' }).waitFor({ timeout: 5000 })
   await s.goto(`${BASE}/app`)
   check('J1 after logout /app goes to login', await s.getByRole('heading', { name: 'Đăng nhập' }).waitFor({ timeout: 5000 }).then(() => true))
+  // K: logging in from a deep link must land on that page, not on home (bug fixed 03/12).
+  await s.goto(`${BASE}/login?next=${encodeURIComponent('/app/boxes')}`)
+  await s.getByLabel('Tên đăng nhập hoặc email').fill(username)
+  await s.getByLabel('Mật khẩu').fill('moi999')
+  await s.getByRole('button', { name: 'Đăng nhập' }).click()
+  check('K1 login with ?next= lands on that page', await s.getByRole('heading', { name: '🎁 Hộp mù' }).waitFor({ timeout: 10000 }).then(() => new URL(s.url()).pathname === '/app/boxes', () => false))
+  await s.goto(`${BASE}/login?next=${encodeURIComponent('//evil.example')}`)
+  check('K2 already logged in + foreign next → stays in the app', await s.getByText('Chào Nguyễn Bảo Anh!').waitFor({ timeout: 10000 }).then(() => new URL(s.url()).origin === BASE, () => false))
   await sctx.close()
 } catch (err) {
   check('SCENARIO CRASHED', false, String(err).split('\n')[0])

@@ -10,6 +10,7 @@ import './index.css'
 import { Spinner } from '@/components/ui'
 import { setOnSessionLost } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { safeNext } from '@/business/safeNext'
 import { AppLayout } from '@/features/AppLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { TeacherRegisterPage } from '@/features/auth/TeacherRegisterPage'
@@ -34,7 +35,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 function GuestOnly({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user)
-  return user ? <Navigate to="/app" replace /> : <>{children}</>
+  const location = useLocation()
+  // Logged in (or just logged in): go where ?next= asked, not always home.
+  return user ? <Navigate to={safeNext(new URLSearchParams(location.search).get('next'))} replace /> : <>{children}</>
 }
 
 function Home() {

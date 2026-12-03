@@ -5,6 +5,7 @@ import { C } from '@/constants/colors'
 import { authService } from '@/lib/services'
 import { useSubmit } from '@/lib/useSubmit'
 import { useAuthStore } from '@/store/authStore'
+import { safeNext } from '@/business/safeNext'
 
 export function LoginPage() {
   const [identifier, setIdentifier] = useState('')
@@ -13,9 +14,7 @@ export function LoginPage() {
   const signIn = useAuthStore((s) => s.signIn)
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  // Only same-app paths — never redirect to another site from a link parameter.
-  const next = params.get('next')
-  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app'
+  const target = safeNext(params.get('next'))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 
 const steps = [
+  ['Shared server files import no packages (Vercel)', 'node', ['scripts/checkSharedImports.mjs'], '.'],
   ['Lint', 'npx', ['oxlint', 'src', 'server/src', '--deny-warnings'], '.'],
   ['Frontend tests', 'npx', ['vitest', 'run'], '.'],
   ['Frontend build', 'npm', ['run', 'build'], '.'],

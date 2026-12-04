@@ -21,9 +21,13 @@ services:
         value: production
       - key: MONGOMS_DISABLE_POSTINSTALL
         value: "1"
-      # browser → Vercel (rewrites /api here) → Render load balancer → app
+      # browser → Vercel (rewrites /api here) → Cloudflare → Render balancer → app.
+      # Measured on the live deploy 04/12/2026: 3 is exact. 2 = everyone gets a Cloudflare
+      # address (one login limit for the whole school); 4 = a user can fake their address.
+      # Check after any hosting change: /api/health "ip" must be your real IP, also when
+      # sending a fake X-Forwarded-For header (see docs/DUA-LEN-MANG.md, step 4).
       - key: TRUST_PROXY_HOPS
-        value: "2"
+        value: "3"
       - key: MONGO_URI
         sync: false
       - key: TEACHER_INVITE_CODE

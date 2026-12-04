@@ -62,8 +62,9 @@ App từ vựng dùng **project riêng**, không dùng chung cụm (cluster) v�
 1. Vào <https://vercel.com>, đăng nhập bằng GitHub.
 2. **Add New…** → **Project** → chọn repo **`vocab_app`** → **Import**.
 3. Màn cấu hình:
-   - **Project Name:** `so-tu` (thành địa chỉ `https://so-tu.vercel.app` nếu chưa ai dùng tên này)
-   - **Framework Preset:** Vite (tự nhận) · Root Directory: để trống · Build/Output: để mặc định
+   - Nếu Vercel báo *"Multiple applications detected"* và Application Preset là **Services** (nó thấy cả máy chủ `so-tu-api` lẫn giao diện `app`): bấm **Import single project →** ở dòng **`app` (Vite)**. KHÔNG deploy kiểu "Services" — máy chủ đã chạy ở Render, chạy thêm 1 bản ở Vercel sẽ lỗi vì không có MONGO_URI.
+   - **Project Name:** `so-tu` (tên đã có người dùng thì Vercel thêm đuôi, VD lần đầu ra `https://so-tu-six.vercel.app`)
+   - **Framework Preset:** Vite (tự nhận) · Root Directory: `./` · Build/Output: để mặc định
    - **Environment Variables:** *không cần thêm gì* (giao diện gọi `/api` cùng địa chỉ, Vercel tự chuyển tiếp).
 4. **Deploy** → đợi khoảng 1–2 phút.
 5. Xem địa chỉ Vercel cấp. Nếu **khác** `https://so-tu.vercel.app`: vào Render → `so-tu-api` → **Environment** → sửa `CLIENT_ORIGIN` thành đúng địa chỉ đó → **Save Changes** (Render tự khởi động lại).
@@ -71,7 +72,9 @@ App từ vựng dùng **project riêng**, không dùng chung cụm (cluster) v�
 ## Bước 4 — Kiểm tra sau khi lên mạng
 
 1. Mở `https://so-tu.vercel.app/api/health` (qua Vercel, không phải Render). Phải thấy `"status":"ok"` và `"ip"`.
-   **So `ip` với địa chỉ thật của bạn** (Google "what is my ip"): phải **giống nhau**. Nếu ra một địa chỉ lạ, giống nhau với mọi máy → nhắn mình: giới hạn "đăng nhập sai quá nhiều lần" đang tính cả trường như 1 người.
+   **So `ip` với địa chỉ thật của bạn** (Google "what is my ip"): phải **giống nhau**. Nếu ra một địa chỉ lạ (VD `172.71…`, `104.22…`, `162.158…` — của Cloudflare) → giới hạn "đăng nhập sai quá nhiều lần" đang tính cả trường như 1 người: `TRUST_PROXY_HOPS` (trong `render.yaml`) đang thiếu.
+   Kiểm tra cả chiều ngược lại (cần dòng lệnh): `curl -H "X-Forwarded-For: 1.1.1.1" https://<địa chỉ vercel>/api/health` vẫn phải ra IP thật, không ra `1.1.1.1` — ra `1.1.1.1` là số đó đang thừa, ai cũng tự xưng IP để né giới hạn. Đo thật 04/12/2026: đúng là **3**.
+   Sửa số này trong `render.yaml` rồi đẩy lên (Render tự áp), đừng chỉ sửa trên trang Render — lần cập nhật Blueprint sau sẽ ghi đè lại số trong file.
 2. Mở `https://so-tu.vercel.app` → **Giáo viên đăng ký tài khoản** → nhập mã mời ở bước 2.3 → tạo lớp → thêm vài từ.
 3. Trên **điện thoại** (tốt nhất có 1 iPhone): mở link vào lớp (tab "Học sinh & mã lớp" → **Chép link vào lớp**) → tạo tài khoản học sinh → học thử vài từ.
 4. **Tắt hẳn trình duyệt điện thoại rồi mở lại** → vẫn còn đăng nhập là cookie qua Vercel đã chạy đúng.
@@ -106,4 +109,5 @@ Mỗi lần đẩy code lên nhánh `main` (cổng kiểm tra `npm run verify` t
 | `/api/health` qua Render chạy, qua Vercel báo 404/502 | Địa chỉ Render trong `vercel.json` (bước 2.5) chưa đúng. |
 | Máy chủ báo `Missing required env var` | Thiếu biến ở bước 2.3 → Render → Environment. |
 | Không kết nối được dữ liệu (log có `MongoServerSelectionError` / `bad auth`) | Network Access 0.0.0.0/0 (bước 1.5), sai mật khẩu, hoặc thiếu `/vocab` trong MONGO_URI. |
+| Cả lớp cùng bị "Đăng nhập sai quá nhiều lần" dù mới vài em gõ sai | `/api/health` qua Vercel ra địa chỉ Cloudflare thay vì IP thật → xem bước 4.1. |
 | Đăng ký giáo viên báo "Mã mời giáo viên không đúng" | Đúng `TEACHER_INVITE_CODE` đã đặt ở Render (phân biệt hoa/thường). |

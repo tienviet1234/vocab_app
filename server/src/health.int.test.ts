@@ -38,6 +38,15 @@ describe('/api/health and trust proxy', () => {
     expect(four.body.data.ip).toBe('6.6.6.6')
   })
 
+  it('?headers=1 echoes only the forwarding headers of the request itself', async () => {
+    const { createApp } = await import('./app.js')
+    const res = await request(createApp('http://localhost:5174', 3)).get('/api/health?headers=1')
+      .set('X-Forwarded-For', '203.0.113.7').set('Cookie', 'vocab_rt=secret').set('Authorization', 'Bearer secret')
+    expect(res.body.data.headers['x-forwarded-for']).toBe('203.0.113.7')
+    expect(res.body.data.hops).toBe(3)
+    expect(JSON.stringify(res.body)).not.toContain('secret')
+  })
+
   it('1 hop (local dev default) keeps working', async () => {
     const { createApp } = await import('./app.js')
     const res = await request(createApp('http://localhost:5174')).get('/api/health').set('X-Forwarded-For', '203.0.113.7')

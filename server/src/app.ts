@@ -26,7 +26,18 @@ export function createApp(clientOrigin: string, trustProxyHops = 1) {
   app.use(cookieParser())
 
   // `ip` = the caller's own address as the server sees it (deploy check for trust proxy).
-  app.get('/api/health', (req, res) => { res.json({ success: true, data: { status: 'ok', ip: req.ip } }) })
+  // `?headers=1` also echoes the forwarding headers of THIS request (only the caller's own
+  // addresses + proxy addresses) to see how the hosting chain behaves.
+  app.get('/api/health', (req, res) => {
+    const data: Record<string, unknown> = { status: 'ok', ip: req.ip }
+    if (req.query.headers === '1') {
+      const names = ['x-forwarded-for', 'cf-connecting-ip', 'true-client-ip', 'x-real-ip', 'x-vercel-forwarded-for', 'x-vercel-id', 'cf-ray']
+      data.headers = Object.fromEntries(names.map((n) => [n, req.headers[n] ?? null]))
+      data.socket = req.socket.remoteAddress ?? null
+      data.hops = app.get('trust proxy')
+    }
+    res.json({ success: true, data })
+  })
   app.use('/api', apiRouter)
   app.use((_req, res) => { notFound(res, 'Route not found.') })
   app.use(errorHandler)

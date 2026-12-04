@@ -1,8 +1,22 @@
 import { describe, it, expect } from 'vitest'
 import {
-  JOIN_CODE_ALPHABET, generateJoinCode, isJoinCodeShape, loginLookup, normalizeJoinCode,
+  JOIN_CODE_ALPHABET, generateJoinCode, isJoinCodeShape, loginAttemptKey, loginLookup, normalizeJoinCode,
   normalizeUsername, passwordProblem, usernameProblem,
 } from './accountRules.js'
+
+describe('loginAttemptKey', () => {
+  it('counts the same account together however it is typed', () => {
+    expect(loginAttemptKey(' BaoAnh ')).toBe(loginAttemptKey('baoanh'))
+    expect(loginAttemptKey('Co.Lan@Gmail.com')).toBe(loginAttemptKey(' co.lan@gmail.com'))
+  })
+  it('keeps different accounts apart, and email apart from username', () => {
+    expect(loginAttemptKey('baoanh')).not.toBe(loginAttemptKey('baoanh2'))
+    expect(loginAttemptKey('lan@a.vn')).not.toBe(loginAttemptKey('lan'))
+  })
+  it('missing or non-text identifiers share one bucket, never throw', () => {
+    for (const bad of [undefined, null, 42, {}, '', '   ']) expect(loginAttemptKey(bad)).toBe('login:invalid')
+  })
+})
 
 describe('join codes', () => {
   it('never contains look-alike characters', () => {

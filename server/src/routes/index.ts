@@ -13,6 +13,7 @@ import {
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
   vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
+import { loginAttemptKey } from '../utils/accountRules.js'
 
 // A whole class often signs up from ONE school wifi (one IP): keep the general
 // limit generous, count only FAILED logins strictly.
@@ -22,6 +23,13 @@ const failedLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 40, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
   message: { success: false, code: 'RATE_LIMIT', message: 'Đăng nhập sai quá nhiều lần, thử lại sau 15 phút.' },
 })
+// Per ACCOUNT, independent of IP: a caller can fake the IP the server sees (see
+// loginAttemptKey), so this is what actually stops password guessing on one account.
+const failedLoginPerAccountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => loginAttemptKey((req.body as { identifier?: unknown } | undefined)?.identifier),
+  message: { success: false, code: 'RATE_LIMIT', message: 'Tài khoản này nhập sai mật khẩu quá nhiều lần, thử lại sau 15 phút.' },
+})
 const joinPreviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: tooFast })
 
 export const apiRouter = Router()
@@ -29,7 +37,7 @@ export const apiRouter = Router()
 apiRouter.use('/auth', authLimiter)
 apiRouter.post('/auth/teachers', validate({ body: registerTeacherBody }), auth.registerTeacher)
 apiRouter.post('/auth/students', validate({ body: registerStudentBody }), auth.registerStudent)
-apiRouter.post('/auth/sessions', failedLoginLimiter, validate({ body: loginBody }), auth.login)
+apiRouter.post('/auth/sessions', failedLoginLimiter, failedLoginPerAccountLimiter, validate({ body: loginBody }), auth.login)
 apiRouter.delete('/auth/sessions', auth.logout)
 apiRouter.post('/auth/refresh', auth.refresh)
 apiRouter.get('/auth/me', authenticate, auth.me)

@@ -7,11 +7,12 @@ import { errorHandler } from './middleware/errorHandler.js'
 import { notFound } from './utils/response.js'
 
 /**
- * `trustProxyHops` = how many proxies stand in front of the app. Production:
- * browser → Vercel (rewrites /api to Render) → Render's load balancer → app = 2.
- * Wrong value = wrong req.ip = the login rate limit counts EVERY user as one
- * address (too low) or trusts a spoofed header (too high). /api/health shows the
- * address the server sees, to check after deploying.
+ * `trustProxyHops` = how many proxies stand in front of the app. Production (measured
+ * 04/12/2026): browser → Vercel → Cloudflare → Render's balancer → app = 4 (render.yaml).
+ * Too low = every user gets a proxy address = the login limit counts the whole school as
+ * one user. A caller can still fake their address on this chain, so per-IP limits are
+ * only for fairness; the per-account failed-login limit is the real guard.
+ * /api/health shows the address the server sees, `?headers=1` the whole chain.
  */
 export function createApp(clientOrigin: string, trustProxyHops = 1) {
   const app = express()

@@ -21,13 +21,14 @@ services:
         value: production
       - key: MONGOMS_DISABLE_POSTINSTALL
         value: "1"
-      # browser → Vercel (rewrites /api here) → Cloudflare → Render balancer → app.
-      # Measured on the live deploy 04/12/2026: 3 is exact. 2 = everyone gets a Cloudflare
-      # address (one login limit for the whole school); 4 = a user can fake their address.
-      # Check after any hosting change: /api/health "ip" must be your real IP, also when
-      # sending a fake X-Forwarded-For header (see docs/DUA-LEN-MANG.md, step 4).
+      # browser → Vercel (rewrites /api here) → Cloudflare → Render balancer → app = 4,
+      # measured on the live deploy 04/12/2026 (/api/health?headers=1). Fewer = everyone
+      # gets a proxy address = ONE failed-login limit for the whole school. Faking the IP
+      # cannot be fully stopped on this chain (half of Vercel's nodes pass a self-written
+      # X-Forwarded-For through) — the per-ACCOUNT failed-login limit covers that.
+      # Change it HERE, not only on Render's page: a Blueprint sync rewrites it from this file.
       - key: TRUST_PROXY_HOPS
-        value: "3"
+        value: "4"
       - key: MONGO_URI
         sync: false
       - key: TEACHER_INVITE_CODE

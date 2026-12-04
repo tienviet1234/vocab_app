@@ -73,8 +73,9 @@ App từ vựng dùng **project riêng**, không dùng chung cụm (cluster) v�
 
 1. Mở `https://so-tu.vercel.app/api/health` (qua Vercel, không phải Render). Phải thấy `"status":"ok"` và `"ip"`.
    **So `ip` với địa chỉ thật của bạn** (Google "what is my ip"): phải **giống nhau**. Nếu ra một địa chỉ lạ (VD `172.71…`, `104.22…`, `162.158…` — của Cloudflare) → giới hạn "đăng nhập sai quá nhiều lần" đang tính cả trường như 1 người: `TRUST_PROXY_HOPS` (trong `render.yaml`) đang thiếu.
-   Kiểm tra cả chiều ngược lại (cần dòng lệnh): `curl -H "X-Forwarded-For: 1.1.1.1" https://<địa chỉ vercel>/api/health` vẫn phải ra IP thật, không ra `1.1.1.1` — ra `1.1.1.1` là số đó đang thừa, ai cũng tự xưng IP để né giới hạn. Đo thật 04/12/2026: đúng là **3**.
+   Xem cả chuỗi trung gian: `https://<địa chỉ vercel>/api/health?headers=1` (chỉ hiện địa chỉ của chính bạn + các máy trung gian). Đo thật 04/12/2026: Vercel → Cloudflare → Render → app = **4**.
    Sửa số này trong `render.yaml` rồi đẩy lên (Render tự áp), đừng chỉ sửa trên trang Render — lần cập nhật Blueprint sau sẽ ghi đè lại số trong file.
+   Biết trước: ai cố tình tự khai địa chỉ (gửi kèm `X-Forwarded-For`) thì khoảng nửa số lần Vercel chuyển nguyên địa chỉ khai đó — không cách đếm nào chặn được. Vì vậy có thêm giới hạn **theo từng tài khoản**: 10 lần sai mật khẩu / 15 phút / tài khoản, dù đến từ bao nhiêu địa chỉ.
 2. Mở `https://so-tu.vercel.app` → **Giáo viên đăng ký tài khoản** → nhập mã mời ở bước 2.3 → tạo lớp → thêm vài từ.
 3. Trên **điện thoại** (tốt nhất có 1 iPhone): mở link vào lớp (tab "Học sinh & mã lớp" → **Chép link vào lớp**) → tạo tài khoản học sinh → học thử vài từ.
 4. **Tắt hẳn trình duyệt điện thoại rồi mở lại** → vẫn còn đăng nhập là cookie qua Vercel đã chạy đúng.

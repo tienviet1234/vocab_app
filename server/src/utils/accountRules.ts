@@ -57,3 +57,16 @@ export function loginLookup(identifier: string): { email: string } | { username:
   const trimmed = identifier.trim()
   return trimmed.includes('@') ? { email: normalizeEmail(trimmed) } : { username: normalizeUsername(trimmed) }
 }
+
+/**
+ * Key for the "too many failed logins FOR THIS ACCOUNT" limit — same normalisation as
+ * loginLookup, so "BaoAnh" and " baoanh " count together. Needed because on the live
+ * hosting chain (Vercel → Cloudflare → Render) a caller can make the server see any IP
+ * they like (measured 04/12/2026: about half of Vercel's nodes pass a self-written
+ * X-Forwarded-For through), so a per-IP limit alone does not stop password guessing.
+ */
+export function loginAttemptKey(identifier: unknown): string {
+  if (typeof identifier !== 'string' || !identifier.trim()) return 'login:invalid'
+  const lookup = loginLookup(identifier.slice(0, 200))
+  return 'email' in lookup ? `login:email:${lookup.email}` : `login:user:${lookup.username}`
+}

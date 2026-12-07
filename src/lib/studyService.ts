@@ -4,7 +4,10 @@ import type { ProgressSummary, WordStatus } from '../../server/src/utils/srsRule
 
 export type { WordStatus }
 
-export interface StudySet { today: string; mode: 'day' | 'review'; items: StudyItem[]; pool: PoolWord[] }
+export interface StudySet {
+  today: string; mode: 'day' | 'group' | 'review'; items: StudyItem[]; pool: PoolWord[]
+  group?: { id: string; name: string; emoji: string }
+}
 export interface MyProgress {
   today: string
   summary: ProgressSummary
@@ -15,8 +18,9 @@ export interface MyProgress {
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
 
 export const studyService = {
-  items: (classId: string, date?: string) =>
-    data<StudySet>(api.get(`/classes/${classId}/study-items`, { params: date ? { date } : {} })),
+  /** One lesson day, one of the student's groups, or (neither) today's review. */
+  items: (classId: string, opts: { date?: string; groupId?: string } = {}) =>
+    data<StudySet>(api.get(`/classes/${classId}/study-items`, { params: opts.groupId ? { groupId: opts.groupId } : opts.date ? { date: opts.date } : {} })),
   myProgress: (classId: string) => data<MyProgress>(api.get(`/classes/${classId}/my-progress`)),
 }
 

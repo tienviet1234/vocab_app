@@ -9,9 +9,12 @@ import * as study from '../controllers/studyController.js'
 import * as boxes from '../controllers/boxController.js'
 import * as monitoring from '../controllers/monitoringController.js'
 import * as dictionary from '../controllers/dictionaryController.js'
+import * as posSort from '../controllers/posSortController.js'
+import * as groups from '../controllers/groupController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
+  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -79,6 +82,20 @@ apiRouter.post('/reviews', authenticate, requireRole('student'), validate({ body
 // Blind boxes (students only). Earned by learning only — no purchase route exists.
 apiRouter.get('/boxes', authenticate, requireRole('student'), boxes.listBoxes)
 apiRouter.post('/boxes/:id/opening', authenticate, requireRole('student'), validate({ params: idParams }), boxes.openBox)
+
+// "Xếp loại từ": the server grades every answer (utils/posSortRules.ts); the class's
+// teacher sees the results. Boxes are set with PUT /classes/:id { posBoxes }.
+apiRouter.get('/classes/:id/pos-sort-items', authenticate, requireRole('student'), validate({ params: idParams, query: posSortItemsQuery }), posSort.posSortItems)
+apiRouter.post('/pos-sort-answers', authenticate, requireRole('student'), validate({ body: posSortAnswerBody }), posSort.createPosSortAnswer)
+apiRouter.get('/classes/:id/pos-sort-report', authenticate, requireRole('teacher'), validate({ params: idParams, query: monitoringQuery }), posSort.posSortReport)
+
+// A student's own word groups (utils/groupRules.ts): only the student changes them, the teacher looks.
+apiRouter.get('/word-groups', authenticate, validate({ query: groupListQuery }), groups.listGroups)
+apiRouter.post('/word-groups', authenticate, validate({ body: groupCreateBody }), groups.createGroup)
+apiRouter.put('/word-groups/:id', authenticate, validate({ params: idParams, body: groupUpdateBody }), groups.updateGroup)
+apiRouter.delete('/word-groups/:id', authenticate, validate({ params: idParams }), groups.deleteGroup)
+apiRouter.post('/word-groups/:id/words', authenticate, validate({ params: idParams, body: groupWordsBody }), groups.addGroupWords)
+apiRouter.delete('/word-groups/:id/words/:wordId', authenticate, validate({ params: groupWordParams }), groups.removeGroupWord)
 
 // Teacher monitoring (own class only, checked in the controller).
 apiRouter.get('/classes/:id/monitoring', authenticate, requireRole('teacher'), validate({ params: idParams, query: monitoringQuery }), monitoring.classMonitoring)

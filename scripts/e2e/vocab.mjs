@@ -62,7 +62,8 @@ try {
   await cs.getByLabel('Từ tiếng Anh').fill('apple')
   await cs.getByLabel('Nghĩa', { exact: true }).fill('quả táo')
   await cs.getByRole('button', { name: 'Thêm', exact: true }).click()
-  await cs.getByText('Đã lưu 1 từ.').waitFor({ timeout: 5000 })
+  // First save of the run: the server loads its dictionary (~37 MB) — slow on a busy machine.
+  await cs.getByText('Đã lưu 1 từ.').waitFor({ timeout: 15_000 })
   check('T2 typed word saved and listed', (await wordsIn(cs)).includes('apple'))
   check('T2b focus back on the word box for the next word', await cs.getByLabel('Từ tiếng Anh').evaluate((el) => el === document.activeElement))
 

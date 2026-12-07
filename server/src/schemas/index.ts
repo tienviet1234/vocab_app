@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { POS_CODES, POS_MAX } from '../utils/dictionaryRules.js'
+import { GROUP_EMOJIS, GROUP_LIMITS } from '../utils/groupRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
 export const idParams = z.object({ id: objectId })
@@ -31,6 +32,8 @@ export const classCreateBody = z.object({ name: z.string().trim().min(1).max(80)
 export const classUpdateBody = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   archived: z.boolean().optional(),
+  // 2–4 distinct boxes — checked by cleanPosBoxes (utils/posSortRules.ts), message in Vietnamese.
+  posBoxes: z.array(z.enum(POS_CODES)).max(10).optional(),
 })
 export const resetPasswordBody = z.object({ password: z.string().max(100) })
 
@@ -49,7 +52,7 @@ const vocabItem = z.object({
 })
 
 export const vocabDaysQuery = z.object({ studentId: objectId.optional() })
-export const vocabListQuery = z.object({ classId: objectId, date: lessonDate, studentId: objectId.optional() })
+export const vocabListQuery = z.object({ classId: objectId, date: lessonDate.optional(), studentId: objectId.optional() })
 export const vocabCreateBody = z.object({
   classId: objectId,
   date: lessonDate,
@@ -76,7 +79,7 @@ export const dictionaryQuery = z.object({
 export const dictionaryFillBody = z.object({ date: lessonDate.optional() })
 
 // ─── Study ───────────────────────────────────────────────────────────────────
-export const studyItemsQuery = z.object({ date: lessonDate.optional() })
+export const studyItemsQuery = z.object({ date: lessonDate.optional(), groupId: objectId.optional() })
 export const reviewBody = z.object({
   answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã câu trả lời không hợp lệ.'),
   wordId: objectId,
@@ -85,6 +88,23 @@ export const reviewBody = z.object({
   correct: z.boolean(),
   msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
 })
+
+// ─── Xếp loại từ ─────────────────────────────────────────────────────────────
+// mode=day needs a date — checked in the controller (validate() takes plain objects only).
+export const posSortItemsQuery = z.object({ date: lessonDate.optional(), mode: z.enum(['day', 'mistakes']).default('day') })
+export const posSortAnswerBody = z.object({
+  answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã câu trả lời không hợp lệ.'),
+  wordId: objectId,
+  chosen: z.enum(POS_CODES),
+  msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
+})
+
+// ─── Nhóm từ của học sinh — limits mirror GROUP_LIMITS (utils/groupRules.ts) ────
+export const groupListQuery = z.object({ classId: objectId, studentId: objectId.optional() })
+export const groupCreateBody = z.object({ classId: objectId, name: z.string().max(200), emoji: z.enum(GROUP_EMOJIS).optional() })
+export const groupUpdateBody = z.object({ name: z.string().max(200).optional(), emoji: z.enum(GROUP_EMOJIS).optional() })
+export const groupWordsBody = z.object({ wordIds: z.array(objectId).min(1).max(GROUP_LIMITS.wordsPerRequest, `Mỗi lần thêm tối đa ${GROUP_LIMITS.wordsPerRequest} từ.`) })
+export const groupWordParams = z.object({ id: objectId, wordId: objectId })
 
 // ─── Monitoring ──────────────────────────────────────────────────────────────
 export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })

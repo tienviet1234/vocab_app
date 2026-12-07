@@ -9,6 +9,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, forbidden, notFound } from '../utils/response.js'
 import { generateJoinCode, isJoinCodeShape, normalizeJoinCode, passwordProblem } from '../utils/accountRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { cleanPosBoxes, posBoxesOf } from '../utils/posSortRules.js'
 
 const userOf = (req: Request) => (req as AuthRequest).user!
 
@@ -23,10 +24,10 @@ async function withUniqueCode<T>(write: (code: string) => Promise<T>): Promise<T
   }
 }
 
-function teacherView(cls: Pick<IClass, 'name' | 'joinCode' | 'archived' | 'studentIds' | 'createdAt'> & { _id: unknown }) {
+function teacherView(cls: Pick<IClass, 'name' | 'joinCode' | 'archived' | 'studentIds' | 'createdAt' | 'posBoxes'> & { _id: unknown }) {
   return {
     id: String(cls._id), name: cls.name, joinCode: cls.joinCode, archived: cls.archived,
-    studentCount: cls.studentIds.length, createdAt: cls.createdAt,
+    studentCount: cls.studentIds.length, createdAt: cls.createdAt, posBoxes: posBoxesOf(cls),
   }
 }
 
@@ -64,7 +65,7 @@ export const getClass = asyncHandler(async (req: Request, res: Response) => {
   if (user.role === 'student') {
     const cls = await ClassModel.findOne({ _id: req.params.id, studentIds: user.id }).populate<WithTeacher>('teacherId', 'name').lean()
     if (!cls) { notFound(res, 'Không tìm thấy lớp.'); return }
-    ok(res, { id: String(cls._id), name: cls.name, teacherName: cls.teacherId?.name ?? '', archived: cls.archived })
+    ok(res, { id: String(cls._id), name: cls.name, teacherName: cls.teacherId?.name ?? '', archived: cls.archived, posBoxes: posBoxesOf(cls) })
     return
   }
   const cls = await ownClass(req, res)
@@ -76,11 +77,16 @@ export const getClass = asyncHandler(async (req: Request, res: Response) => {
   })
 })
 
-/** PUT /api/classes/:id — rename / archive. */
+/** PUT /api/classes/:id — rename / archive / boxes of the "Xếp loại từ" exercise. */
 export const updateClass = asyncHandler(async (req: Request, res: Response) => {
   const cls = await ownClass(req, res)
   if (!cls) return
-  const { name, archived } = req.body as { name?: string; archived?: boolean }
+  const { name, archived, posBoxes } = req.body as { name?: string; archived?: boolean; posBoxes?: string[] }
+  if (posBoxes !== undefined) {
+    const boxes = cleanPosBoxes(posBoxes)
+    if (!boxes) { badRequest(res, 'Chọn từ 2 đến 4 loại từ khác nhau.'); return }
+    cls.posBoxes = boxes
+  }
   if (name !== undefined) cls.name = name
   if (archived !== undefined) cls.archived = archived
   await cls.save()

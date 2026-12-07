@@ -12,6 +12,10 @@ import {
 } from '../utils/vocabRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
 import { lookupWord } from '../services/dictionary.js'
+import { WordGroup } from '../models/WordGroup.js'
+
+/** Words returned when no day is given (the group word picker): all days, newest first. */
+const ALL_DAYS_LIMIT = 3000
 
 export async function actorFor(req: Request, classId: string) {
   const cls = await ClassModel.findById(classId, 'teacherId studentIds').lean()
@@ -69,15 +73,17 @@ export const listVocabDays = asyncHandler(async (req: Request, res: Response) =>
   })))
 })
 
-/** GET /api/vocab-words?classId=&date=&studentId= — words of one day. */
+/** GET /api/vocab-words?classId=&date=&studentId= — words of one day (no date: of every day, newest day first). */
 export const listVocabWords = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, date, studentId } = req.query as { classId: string; date: string; studentId?: string }
+  const { classId, date, studentId } = req.query as { classId: string; date?: string; studentId?: string }
   const ctx = await actorFor(req, classId)
   if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return }
   const access = readableOwner(ctx.actor, studentId)
   if (!access.allowed) { forbidden(res, 'Bạn không ở trong lớp này.'); return }
 
-  const words = await VocabWord.find({ ...visibleFilter(classId, access.owner), date }).sort({ createdAt: 1, _id: 1 }).lean()
+  const words = date
+    ? await VocabWord.find({ ...visibleFilter(classId, access.owner), date }).sort({ createdAt: 1, _id: 1 }).lean()
+    : await VocabWord.find(visibleFilter(classId, access.owner)).sort({ date: -1, createdAt: 1, _id: 1 }).limit(ALL_DAYS_LIMIT).lean()
   const ownerIds = [...new Set(words.map((w) => w.studentId).filter(Boolean).map(String))]
   const users = ownerIds.length ? await User.find({ _id: { $in: ownerIds } }, 'name').lean() : []
   const names = new Map(users.map((u) => [String(u._id), u.name]))
@@ -177,5 +183,7 @@ export const deleteVocabWord = asyncHandler(async (req: Request, res: Response) 
   await VocabWord.deleteOne({ _id: doc._id })
   // Study state of a deleted word is meaningless; answers stay in ReviewLog as history.
   await WordProgress.deleteMany({ wordId: doc._id })
+  // Students' own groups lose the word too (groups are read through visibility anyway).
+  await WordGroup.updateMany({ wordIds: doc._id }, { $pull: { wordIds: doc._id } })
   ok(res, { id: String(doc._id) })
 })

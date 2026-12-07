@@ -10,6 +10,7 @@ import { useReviewQueue } from '@/lib/useReviewQueue'
 import { boxService } from '@/lib/boxService'
 import { BoxArt } from '@/features/boxes/BoxArt'
 import { IpaLine, PosChips } from '@/features/vocab/WordDetails'
+import { SaveStatus, useEnter } from './SaveStatus'
 import { useAuthStore } from '@/store/authStore'
 import { longDayLabel } from '@/business/lessonDays'
 import { buildQuestion, isTypedCorrect, typingHint, type PoolWord, type Question, type StudyItem } from '@/business/quiz'
@@ -22,16 +23,17 @@ export function StudyPage() {
   const { id = '' } = useParams()
   const [params] = useSearchParams()
   const date = params.get('date') ?? undefined
+  const groupId = params.get('group') ?? undefined
   const set = useQuery({
-    queryKey: ['study-items', id, date ?? 'review'],
-    queryFn: () => studyService.items(id, date),
+    queryKey: ['study-items', id, groupId ? `group-${groupId}` : date ?? 'review'],
+    queryFn: () => studyService.items(id, { date, groupId }),
     staleTime: Infinity, refetchOnMount: 'always', gcTime: 0,
   })
 
   if (set.isLoading) return <Spinner label="Đang chuẩn bị bài học..." />
   if (set.isError || !set.data) return <Alert>{errorMessage(set.error, 'Không mở được bài học.')}</Alert>
-  const title = date ? `Học từ ${longDayLabel(date)}` : 'Ôn tập hôm nay'
-  return <Session key={`${id}-${date}`} classId={id} title={title} items={set.data.items} pool={set.data.pool} />
+  const title = set.data.group ? `${set.data.group.emoji} Học nhóm "${set.data.group.name}"` : date ? `Học từ ${longDayLabel(date)}` : 'Ôn tập hôm nay'
+  return <Session key={`${id}-${groupId ?? date}`} classId={id} title={title} items={set.data.items} pool={set.data.pool} />
 }
 
 function Session({ classId, title, items, pool }: { classId: string; title: string; items: StudyItem[]; pool: PoolWord[] }) {
@@ -105,27 +107,6 @@ function Session({ classId, title, items, pool }: { classId: string; title: stri
   )
 }
 
-function SaveStatus({ pending, flushing, dropped, onRetry }: { pending: number; flushing: boolean; dropped: number; onRetry: () => void }) {
-  if (dropped) return <Alert>{dropped} câu không lưu được vì từ đã bị xóa hoặc em không còn trong lớp.</Alert>
-  // Only when sending has actually stopped with answers left (offline / server down) —
-  // not for the split second every answer spends on its way, which just looks alarming.
-  if (!pending || flushing) return null
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-2xl px-4 py-2 text-sm font-bold" style={{ background: C.sunSoft, color: C.ink }} role="status">
-      <span>⏳ {pending} câu đang chờ lưu lên máy chủ — đừng lo, máy vẫn giữ.</span>
-      <button type="button" onClick={onRetry} className="underline">Thử lại</button>
-    </div>
-  )
-}
-
-function useEnter(handler: () => void, enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); handler() } }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [handler, enabled])
-}
 
 function Flashcard({ item, retry, onNext }: { item: StudyItem; retry: boolean; onNext: () => void }) {
   useEnter(onNext, true)

@@ -1,4 +1,6 @@
 import { Schema, model, type Document, type Types } from 'mongoose'
+import { POS_CODES, type PosCode } from '../utils/dictionaryRules.js'
+import { POS_BOXES_LIMITS } from '../utils/posSortRules.js'
 
 export interface IClass extends Document {
   name: string
@@ -8,6 +10,8 @@ export interface IClass extends Document {
   studentIds: Types.ObjectId[]
   /** Archived classes keep their data but nobody can join. */
   archived: boolean
+  /** Boxes of the "Xếp loại từ" exercise (utils/posSortRules.ts); absent = the default 3. */
+  posBoxes?: PosCode[]
   createdAt: Date
   updatedAt: Date
 }
@@ -19,6 +23,11 @@ const ClassSchema = new Schema<IClass>(
     joinCode: { type: String, required: true, unique: true },
     studentIds: [{ type: Schema.Types.ObjectId, ref: 'User', index: true }],
     archived: { type: Boolean, default: false },
+    posBoxes: {
+      type: [{ type: String, enum: POS_CODES }],
+      default: undefined,
+      validate: (v?: string[]) => !v || (v.length >= POS_BOXES_LIMITS.min && v.length <= POS_BOXES_LIMITS.max && new Set(v).size === v.length),
+    },
   },
   { timestamps: true },
 )

@@ -44,6 +44,14 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - Màn Học: phiên âm chỉ hiện khi từ tiếng Anh đã ở trên màn (thẻ từ mới, câu "nghĩa của từ", tự chấm, sau khi trả lời) — KHÔNG hiện dưới nghĩa (lộ đáp án).
 - Ô gõ từng từ: lưu xong chỉ xóa ô nếu nội dung vẫn là từ vừa lưu (gõ từ tiếp theo trong lúc chờ không bị mất); chỉnh tay phiên âm gắn với ĐÚNG 1 từ (`touchedFor`), không mang sang từ sau.
 
+## Xếp loại từ & nhóm từ (đợt 7)
+- Bài xếp loại từ do SERVER chấm (`gradeSort`, `server/src/utils/posSortRules.ts`, có test); máy dùng cùng hàm chỉ để báo đúng/sai ngay. Đúng = 1 trong các loại từ của từ nằm trong hộp của lớp ("water" n + v: hộp nào trong 2 cũng đúng). Từ không có loại từ thuộc hộp nào thì không có trong bài, tab của cô nêu tên các từ đó. Lần sai đầu tiên chỉ gửi 1 câu trả lời; từ quay lại cuối bài để em làm lại nhưng lần làm lại KHÔNG gửi.
+- Câu trả lời đi chung hàng chờ với bài học (`src/lib/reviewQueue.ts`, `kind: 'sort'` → `POST /pos-sort-answers`): mất mạng vẫn giữ trên máy, gửi lại an toàn nhờ `answerId` riêng (trùng thì server trả kết quả lần đầu).
+- Đổi hộp của lớp không chấm lại câu đã làm. Báo cáo chỉ tính học sinh ĐANG trong lớp.
+- Nhóm từ: CHỈ em chủ nhóm (đang trong lớp) được ghi; cô chỉ xem (`canReadGroups`/`canWriteGroups`, `groupRules.ts`). Thêm từ dùng `$addToSet` và kiểm lại giới hạn ngay trong lệnh ghi. Xóa từ vựng thì `$pull` từ đó khỏi mọi nhóm. Tên nhóm kiểm ngay khi gõ bằng đúng hàm của server (`groupNameProblem`).
+- Trang lớp của cô tải lại chi tiết lớp mỗi lần đổi tab (app tắt tải lại khi quay về cửa sổ) — không thì em vừa vào lớp không hiện ở ô chọn học sinh. "Đăng xuất" phải xóa bộ nhớ đệm React Query: trang cô và trang em dùng chung khóa `['class', id]`/danh sách lớp, máy dùng chung mà không xóa thì người đăng nhập sau thấy dữ liệu người trước, cô vào sau em thì trang vỡ (kịch bản `sorting` bước L1).
+
 ## Trước khi báo xong / push
 `npm run verify` (lint + test + build cả 2 phía) và `npm run e2e` (kịch bản trình duyệt trên bản build) phải đạt. Lỗi thì dừng, không push.
+- Lần lưu từ ĐẦU TIÊN của mỗi lượt chạy chờ server nạp từ điển (~37 MB): máy ít RAM có thể mất > 5 giây — chờ 15 giây.
 - Kịch bản trình duyệt "hết thời gian chờ" ở bước đơn giản / server "tự chết" không log (mã 255, -1): kiểm tra RAM trống TRƯỚC khi nghi app (máy 8 GB, 02/12 còn 39 MB → Edge và node bị dừng). Thông báo "exit 255" của tác vụ nền chỉ là lớp bash bao ngoài; node bên trong có thể vẫn sống (Vite nghe IPv6 `localhost`, dò `127.0.0.1` báo nhầm là tắt).

@@ -1,10 +1,14 @@
 import { Link, Outlet } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Btn, Logo } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { useAuthStore } from '@/store/authStore'
 
 export function AppLayout() {
   const { user, signOut } = useAuthStore()
+  const qc = useQueryClient()
+  // Shared devices: the next person must not see this person's cached classes, groups, mistakes.
+  const leave = () => signOut().then(() => qc.clear())
   return (
     <div className="min-h-dvh" style={{ background: C.bg }}>
       <header className="sticky top-0 z-10 border-b" style={{ background: C.white, borderColor: C.line }}>
@@ -20,7 +24,7 @@ export function AppLayout() {
                 {user?.role === 'teacher' ? 'Giáo viên' : `@${user?.username}`}
               </div>
             </div>
-            <Btn kind="ghost" size="sm" onClick={() => void signOut()}>Đăng xuất</Btn>
+            <Btn kind="ghost" size="sm" onClick={() => void leave()}>Đăng xuất</Btn>
           </div>
         </div>
       </header>

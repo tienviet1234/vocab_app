@@ -47,6 +47,8 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 export const vocabService = {
   days: (classId: string) => data<DaySummary[]>(api.get(`/classes/${classId}/vocab-days`)),
   ofDay: (classId: string, date: string) => data<VocabWord[]>(api.get('/vocab-words', { params: { classId, date } })),
+  /** Every word the reader can see in the class, newest day first (group word picker). */
+  allDays: (classId: string) => data<VocabWord[]>(api.get('/vocab-words', { params: { classId } })),
   create: (body: NewWords) => data<SaveResult>(api.post('/vocab-words', body)),
   update: (id: string, body: { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: PosCode[] }) =>
     data<VocabWord>(api.put(`/vocab-words/${id}`, body)),

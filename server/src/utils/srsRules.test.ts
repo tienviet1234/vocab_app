@@ -76,6 +76,10 @@ describe('buildQueue', () => {
   it('day mode: learning first, then new, then mastered', () => {
     expect(buildQueue(words, progress, '2026-11-30', { kind: 'day', date: '2026-11-28' }).map((x) => x.id)).toEqual(['b', 'c', 'a'])
   })
+  it('words mode (a student group): those words of ANY day, same order as a day; unknown ids ignored', () => {
+    expect(buildQueue(words, progress, '2026-11-30', { kind: 'words', ids: ['a', 'd', 'e', 'gone'] }).map((x) => x.id)).toEqual(['d', 'e', 'a'])
+    expect(buildQueue(words, progress, '2026-11-30', { kind: 'words', ids: [] })).toEqual([])
+  })
   it('review mode: overdue first, then new words of recent lessons (not future lessons)', () => {
     expect(buildQueue(words, progress, '2026-11-30', { kind: 'review' }).map((x) => x.id)).toEqual(['d', 'b', 'c', 'e'])
   })

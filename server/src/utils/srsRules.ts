@@ -79,17 +79,21 @@ export const QUEUE_LIMITS = { review: 20, newPerSession: 10, day: 60 } as const
  * Which words to study, in order.
  * - `day` mode (study one lesson day): every word of that day — words being
  *   learned first, then new, then mastered.
+ * - `words` mode (study one of the student's own groups): those words, same order
+ *   as a day; words of any day.
  * - `review` mode ("Ôn tập hôm nay"): words due today (most overdue first, lowest
  *   box first), then a few new words from the most recent lessons.
  */
 export function buildQueue<W extends QueueWord>(
-  words: W[], progress: Map<string, Progress>, today: string, mode: { kind: 'day'; date: string } | { kind: 'review' },
+  words: W[], progress: Map<string, Progress>, today: string,
+  mode: { kind: 'day'; date: string } | { kind: 'words'; ids: readonly string[] } | { kind: 'review' },
 ): W[] {
   const byCreated = (a: W, b: W) => String(a.createdAt).localeCompare(String(b.createdAt))
-  if (mode.kind === 'day') {
+  if (mode.kind === 'day' || mode.kind === 'words') {
     const rank = (w: W) => ({ learning: 0, new: 1, mastered: 2 })[statusOf(progress.get(w.id))]
+    const ids = mode.kind === 'words' ? new Set(mode.ids) : null
     return words
-      .filter((w) => w.date === mode.date)
+      .filter((w) => (ids ? ids.has(w.id) : w.date === (mode as { date: string }).date))
       .sort((a, b) => rank(a) - rank(b) || byCreated(a, b))
       .slice(0, QUEUE_LIMITS.day)
   }

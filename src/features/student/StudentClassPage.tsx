@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Btn, Card, Spinner } from '@/components/ui'
@@ -12,6 +12,9 @@ import { DayPicker } from '@/features/vocab/DayPicker'
 import { WordList } from '@/features/vocab/WordList'
 import { useVocabDay } from '@/features/vocab/useVocabDay'
 import { AccentPicker, FillDetailsButton } from '@/features/vocab/WordDetails'
+import { posSortService } from '@/lib/posSortService'
+import { useReviewQueue } from '@/lib/useReviewQueue'
+import { isSortable, posBoxesOf } from '../../../server/src/utils/posSortRules'
 
 /** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
 export function StudentClassPage() {
@@ -24,6 +27,12 @@ export function StudentClassPage() {
   const mine = useMemo(() => (words.data ?? []).filter((w) => w.scope === 'student'), [words.data])
   const statusById = useMemo(() => new Map((progress.data?.words ?? []).map((w) => [w.wordId, w.status])), [progress.data])
   const statusOf = (w: VocabWord): WordStatus => statusById.get(w.id) ?? 'new'
+  // Words the student last sorted wrong — the "luyện lại" button shows only when there are some.
+  const sortMistakes = useQuery({ queryKey: ['pos-sort-items', id, 'mistakes'], queryFn: () => posSortService.items(id, { mode: 'mistakes' }) })
+  // Answers of a round just finished may still be on their way: count again once all are saved.
+  const { pending } = useReviewQueue()
+  const refetchMistakes = sortMistakes.refetch
+  useEffect(() => { if (pending === 0) void refetchMistakes() }, [pending, refetchMistakes])
   const refresh = () => Promise.all([refreshWords(), progress.refetch()])
 
   if (cls.isLoading || days.isLoading) return <Spinner />
@@ -31,6 +40,9 @@ export function StudentClassPage() {
   if (days.isError) return <Alert>{errorMessage(days.error)}</Alert>
 
   const dayTotal = classWords.length + mine.length
+  const boxes = posBoxesOf(cls.data ?? {})
+  const sortableCount = [...classWords, ...mine].filter((w) => isSortable(w.pos, boxes)).length
+  const toRetry = sortMistakes.data?.items.length ?? 0
   const dayStats = progress.data?.byDate.find((d) => d.date === date)
 
   return (
@@ -43,12 +55,18 @@ export function StudentClassPage() {
 
       <ReviewCard classId={id} data={progress.data} error={progress.isError ? errorMessage(progress.error) : null} />
 
+      <div className="flex flex-wrap gap-2">
+        <Link to={`/app/classes/${id}/groups`}><Btn kind="soft">📂 Nhóm từ của em</Btn></Link>
+        {toRetry > 0 && <Link to={`/app/classes/${id}/sort?mode=mistakes`}><Btn kind="soft">🧩 Luyện lại {toRetry} từ em xếp sai</Btn></Link>}
+      </div>
+
       <DayPicker days={days.data ?? []} selected={date} today={today} onSelect={setDate} countOf={(d) => d.classCount + d.notebookCount} />
       {words.isError && <Alert>{errorMessage(words.error)}</Alert>}
 
       {dayTotal > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           <Link to={`/app/classes/${id}/study?date=${date}`}><Btn size="lg">▶ Học {dayTotal} từ của ngày này</Btn></Link>
+          {sortableCount > 0 && <Link to={`/app/classes/${id}/sort?date=${date}`}><Btn size="lg" kind="soft">🧩 Xếp loại từ ({sortableCount} từ)</Btn></Link>}
           {dayStats && <span className="font-bold" style={{ color: C.muted }}>🟢 Đã thuộc {dayStats.mastered}/{dayStats.total}</span>}
         </div>
       )}

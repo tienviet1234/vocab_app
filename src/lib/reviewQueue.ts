@@ -6,8 +6,11 @@
  */
 import type { AxiosError } from 'axios'
 import { api } from './api'
+import type { PosCode } from '../../server/src/utils/dictionaryRules'
 
+/** A study answer (POST /reviews). Items saved before phase 7 have no `kind`. */
 export interface PendingReview {
+  kind?: 'review'
   answerId: string
   userId: string
   wordId: string
@@ -15,18 +18,28 @@ export interface PendingReview {
   correct: boolean
   msSpent: number
 }
+/** A "Xếp loại từ" answer (POST /pos-sort-answers) — the server grades it, so no `correct` is sent. */
+export interface PendingSortAnswer {
+  kind: 'sort'
+  answerId: string
+  userId: string
+  wordId: string
+  chosen: PosCode
+  msSpent: number
+}
+export type PendingAnswer = PendingReview | PendingSortAnswer
 
 const KEY = 'vocab:pendingReviews'
 const listeners = new Set<() => void>()
-let items: PendingReview[] = load()
+let items: PendingAnswer[] = load()
 /** Answers the server refused for good (word deleted, student left the class). */
 let dropped = 0
 let flushing: Promise<void> | null = null
 
-function load(): PendingReview[] {
+function load(): PendingAnswer[] {
   try {
     const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as PendingReview[]) : []
+    return raw ? (JSON.parse(raw) as PendingAnswer[]) : []
   } catch {
     return []
   }
@@ -46,7 +59,7 @@ export function newAnswerId(): string {
     : `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
 }
 
-export function enqueueReview(r: PendingReview): void {
+export function enqueueReview(r: PendingAnswer): void {
   items = [...items, r]
   persist()
   void flushReviews(r.userId)
@@ -65,8 +78,8 @@ export function flushReviews(userId: string): Promise<void> {
     // Re-read the queue each time: answers given while sending are picked up in the same flush.
     for (let r = items.find((i) => i.userId === userId); r; r = items.find((i) => i.userId === userId)) {
       try {
-        const { userId: _u, ...body } = r
-        await api.post('/reviews', body)
+        const { userId: _u, kind, ...body } = r
+        await api.post(kind === 'sort' ? '/pos-sort-answers' : '/reviews', body)
       } catch (err) {
         if (!isPermanent(err)) return // offline / server down: keep everything, try later
         dropped += 1

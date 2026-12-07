@@ -21,6 +21,8 @@ import { StudentHome } from '@/features/student/StudentHome'
 import { StudentClassPage } from '@/features/student/StudentClassPage'
 import { StudyPage } from '@/features/study/StudyPage'
 import { BoxesPage } from '@/features/boxes/BoxesPage'
+import { PosSortPage } from '@/features/sort/PosSortPage'
+import { GroupsPage } from '@/features/groups/GroupsPage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -73,6 +75,8 @@ function Root() {
         <Route index element={<Home />} />
         <Route path="classes/:id" element={<ClassPage />} />
         <Route path="classes/:id/study" element={<StudentOnly><StudyPage /></StudentOnly>} />
+        <Route path="classes/:id/sort" element={<StudentOnly><PosSortPage /></StudentOnly>} />
+        <Route path="classes/:id/groups" element={<StudentOnly><GroupsPage /></StudentOnly>} />
         <Route path="boxes" element={<StudentOnly><BoxesPage /></StudentOnly>} />
       </Route>
       <Route path="*" element={<Navigate to="/app" replace />} />

@@ -50,7 +50,7 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 4 | Hộp mù: hộp thường khi trả lời đúng hết từ 1 buổi, hộp hiếm mỗi 3 ngày học liền; 17 linh vật, bộ sưu tập, tỉ lệ công khai — không bán bằng tiền | ✅ |
 | 5 | Theo dõi cho giáo viên: học sinh × ngày học, cần nhắc (≥ 3 ngày chưa ôn), độ đúng, phút học, đã thuộc, đến hạn, sổ riêng, từ cả lớp hay sai; 7/14/30 ngày | ✅ |
 | 6 | Phiên âm Anh-Mỹ + Anh-Anh và loại từ: app tự điền từ từ điển tích hợp (không gửi ra ngoài), giáo viên sửa; dán "(n)", "/ipa/" hay cột Excel "phiên âm / loại từ" đều nhận; mỗi máy chọn giọng hiển thị | ✅ |
-| 7 | Bài xếp loại từ (có chấm) + nhóm từ học sinh tự đặt | ⏳ |
+| 7 | Bài "🧩 Xếp loại từ" (server chấm, cô chọn 2–4 hộp cho lớp, cô xem từng em xếp sai gì + từ cả lớp hay nhầm, em luyện lại từ xếp sai) + "📂 Nhóm từ của em" (em tự đặt nhóm, gom từ của nhiều buổi, học riêng nhóm; cô chỉ xem) | ✅ |
 | 8 | Nghe rồi gõ/chọn, từ khó, ôn nhanh 60 giây | ⏳ |
 | 9 | Điểm tuần, mục tiêu mỗi ngày, bảng xếp hạng lớp | ⏳ |
 | 10 | Hình ảnh cho từ | ⏳ |

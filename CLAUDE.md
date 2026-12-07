@@ -51,6 +51,13 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - Nhóm từ: CHỈ em chủ nhóm (đang trong lớp) được ghi; cô chỉ xem (`canReadGroups`/`canWriteGroups`, `groupRules.ts`). Thêm từ dùng `$addToSet` và kiểm lại giới hạn ngay trong lệnh ghi. Xóa từ vựng thì `$pull` từ đó khỏi mọi nhóm. Tên nhóm kiểm ngay khi gõ bằng đúng hàm của server (`groupNameProblem`).
 - Trang lớp của cô tải lại chi tiết lớp mỗi lần đổi tab (app tắt tải lại khi quay về cửa sổ) — không thì em vừa vào lớp không hiện ở ô chọn học sinh. "Đăng xuất" phải xóa bộ nhớ đệm React Query: trang cô và trang em dùng chung khóa `['class', id]`/danh sách lớp, máy dùng chung mà không xóa thì người đăng nhập sau thấy dữ liệu người trước, cô vào sau em thì trang vỡ (kịch bản `sorting` bước L1).
 
+## Nghe, từ khó, ôn nhanh (đợt 8)
+- Giọng đọc = Web Speech API của trình duyệt (`src/lib/speech.ts`, chọn giọng `pickVoice` ở `business/speech.ts`, có test): ưu tiên đúng giọng Mỹ/Anh theo ô "Phiên âm" của máy ("Cả hai" đọc giọng Mỹ), rồi giọng cài trên máy. Không ghi âm, không gửi gì của học sinh. Máy không có giọng tiếng Anh → không có câu nghe, không có nút "🎧 Nghe & gõ".
+- Câu nghe (`listenChoose` nghe → chọn nghĩa, `listenType` nghe → gõ từ) là câu trả lời bình thường (`/reviews`, đổi hộp Leitner). Buổi thường xen ~30% câu nghe cho từ đã gặp (box ≥ 1); `?listen=1` = toàn câu nghe. Câu hỏi của 1 bước cố định khi đã hiện (WeakMap theo bước) — giọng tải muộn không đổi câu đang làm; chỉ "🔇 Em không nghe được lúc này" đổi câu đó sang kiểu thường và tắt câu nghe cho cả buổi. Khi tắt câu nghe, `buildQuestion` rút số ngẫu nhiên y như trước (test).
+- Từ khó (`isDifficult`, `srsRules.ts`): sai ≥ 2 lần, sai ≥ 1/3 số lần trả lời, chưa thuộc. Trả lời đúng nhiều lần thì tự rời danh sách. `?mode=difficult`.
+- Ôn nhanh 60 giây (`speedRules.ts` server, `business/speedRound.ts` máy, cùng `isSpeedAnswerRight`): chỉ từ em đã học (box ≥ 1) có nghĩa, đáp án sai lấy từ mọi từ của lớp; cần ≥ 4 từ. Cả lượt gửi 1 lần qua hàng chờ (`kind: 'speed'` → `POST /speed-rounds`), server CHẤM LẠI từng câu theo id từ (từ đã xóa/không thấy được thì bỏ qua), lưu `SpeedRound`. KHÔNG đổi hộp Leitner (vội mà sai không được kéo từ đã thuộc về hộp 1). Kịch bản trình duyệt dùng `page.clock` để tua giờ.
+- Kịch bản trình duyệt: mọi trang gắn `speechStub` (`scripts/e2e/helpers.mjs`) — ghi lại từ app đọc vào `window.__spoken`; `answerCurrent` trả lời được cả câu nghe.
+
 ## Trước khi báo xong / push
 `npm run verify` (lint + test + build cả 2 phía) và `npm run e2e` (kịch bản trình duyệt trên bản build) phải đạt. Lỗi thì dừng, không push.
 - Lần lưu từ ĐẦU TIÊN của mỗi lượt chạy chờ server nạp từ điển (~37 MB): máy ít RAM có thể mất > 5 giây — chờ 15 giây.

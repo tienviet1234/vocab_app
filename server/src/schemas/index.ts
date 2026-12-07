@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { POS_CODES, POS_MAX } from '../utils/dictionaryRules.js'
 import { GROUP_EMOJIS, GROUP_LIMITS } from '../utils/groupRules.js'
+import { SPEED_KINDS, SPEED_ROUND } from '../utils/speedRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
 export const idParams = z.object({ id: objectId })
@@ -79,12 +80,12 @@ export const dictionaryQuery = z.object({
 export const dictionaryFillBody = z.object({ date: lessonDate.optional() })
 
 // ─── Study ───────────────────────────────────────────────────────────────────
-export const studyItemsQuery = z.object({ date: lessonDate.optional(), groupId: objectId.optional() })
+export const studyItemsQuery = z.object({ date: lessonDate.optional(), groupId: objectId.optional(), mode: z.enum(['difficult']).optional() })
 export const reviewBody = z.object({
   answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã câu trả lời không hợp lệ.'),
   wordId: objectId,
   // 'flashcard' is only shown, never graded — not accepted here.
-  mode: z.enum(['meaningToWord', 'wordToMeaning', 'typing', 'selfGrade']),
+  mode: z.enum(['meaningToWord', 'wordToMeaning', 'typing', 'selfGrade', 'listenChoose', 'listenType']),
   correct: z.boolean(),
   msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
 })
@@ -92,6 +93,18 @@ export const reviewBody = z.object({
 // ─── Xếp loại từ ─────────────────────────────────────────────────────────────
 // mode=day needs a date — checked in the controller (validate() takes plain objects only).
 export const posSortItemsQuery = z.object({ date: lessonDate.optional(), mode: z.enum(['day', 'mistakes']).default('day') })
+// ─── Ôn nhanh 60 giây — limits mirror SPEED_ROUND (utils/speedRules.ts) ────
+export const speedRoundBody = z.object({
+  answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã lượt chơi không hợp lệ.'),
+  classId: objectId,
+  answers: z.array(z.object({
+    wordId: objectId,
+    kind: z.enum(SPEED_KINDS as [string, ...string[]]),
+    picked: z.string().max(400),
+  })).max(SPEED_ROUND.maxAnswers, 'Lượt chơi có quá nhiều câu trả lời.'),
+  msPlayed: z.number().min(0).max(24 * 60 * 60 * 1000),
+})
+
 export const posSortAnswerBody = z.object({
   answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã câu trả lời không hợp lệ.'),
   wordId: objectId,

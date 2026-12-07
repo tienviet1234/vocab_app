@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Spinner } from '@/components/ui'
@@ -13,30 +13,44 @@ import { IpaLine, PosChips } from '@/features/vocab/WordDetails'
 import { SaveStatus, useEnter } from './SaveStatus'
 import { useAuthStore } from '@/store/authStore'
 import { longDayLabel } from '@/business/lessonDays'
-import { buildQuestion, isTypedCorrect, typingHint, type PoolWord, type Question, type StudyItem } from '@/business/quiz'
+import { buildQuestion, isTypedCorrect, typingHint, type ListenMode, type PoolWord, type Question, type StudyItem } from '@/business/quiz'
 import {
-  answer, currentStep, isFinished, next, progressRatio, showQuestion, startSession, summary, type SessionState,
+  answer, currentStep, isFinished, next, progressRatio, showQuestion, startSession, summary, type SessionState, type Step,
 } from '@/business/studySession'
+import { useSpeech } from '@/lib/speech'
+import { SpeakButtons, type Speak } from './SpeakButtons'
 
-/** /app/classes/:id/study[?date=YYYY-MM-DD] — one study session for a student. */
+/**
+ * /app/classes/:id/study[?date=YYYY-MM-DD | ?group= | ?mode=difficult][&listen=1] — one study
+ * session for a student. `listen=1` ("🎧 Nghe & gõ"): every question is a listening one.
+ */
 export function StudyPage() {
   const { id = '' } = useParams()
   const [params] = useSearchParams()
   const date = params.get('date') ?? undefined
   const groupId = params.get('group') ?? undefined
+  const difficult = params.get('mode') === 'difficult'
+  const listenOnly = params.get('listen') === '1'
   const set = useQuery({
-    queryKey: ['study-items', id, groupId ? `group-${groupId}` : date ?? 'review'],
-    queryFn: () => studyService.items(id, { date, groupId }),
+    queryKey: ['study-items', id, groupId ? `group-${groupId}` : difficult ? 'difficult' : date ?? 'review'],
+    queryFn: () => studyService.items(id, { date, groupId, difficult }),
     staleTime: Infinity, refetchOnMount: 'always', gcTime: 0,
   })
 
   if (set.isLoading) return <Spinner label="Đang chuẩn bị bài học..." />
   if (set.isError || !set.data) return <Alert>{errorMessage(set.error, 'Không mở được bài học.')}</Alert>
-  const title = set.data.group ? `${set.data.group.emoji} Học nhóm "${set.data.group.name}"` : date ? `Học từ ${longDayLabel(date)}` : 'Ôn tập hôm nay'
-  return <Session key={`${id}-${groupId ?? date}`} classId={id} title={title} items={set.data.items} pool={set.data.pool} />
+  const base = set.data.group ? `${set.data.group.emoji} Học nhóm "${set.data.group.name}"`
+    : difficult ? '😣 Luyện từ khó' : date ? `Học từ ${longDayLabel(date)}` : 'Ôn tập hôm nay'
+  return (
+    <Session key={`${id}-${groupId ?? (difficult ? 'difficult' : date)}-${listenOnly}`} classId={id} title={listenOnly ? `🎧 ${base} · nghe & gõ` : base}
+      items={set.data.items} pool={set.data.pool} listenOnly={listenOnly}
+      emptyText={difficult ? 'Em không còn từ khó nào! Từ em hay sai mà nay đã trả lời đúng nhiều lần sẽ tự rời danh sách.' : undefined} />
+  )
 }
 
-function Session({ classId, title, items, pool }: { classId: string; title: string; items: StudyItem[]; pool: PoolWord[] }) {
+function Session({ classId, title, items, pool, listenOnly, emptyText }: {
+  classId: string; title: string; items: StudyItem[]; pool: PoolWord[]; listenOnly: boolean; emptyText?: string
+}) {
   const [state, setState] = useState<SessionState>(() => startSession(items))
   const userId = useAuthStore((s) => s.user?.id) ?? ''
   const queue = useReviewQueue()
@@ -44,13 +58,23 @@ function Session({ classId, title, items, pool }: { classId: string; title: stri
   const navigate = useNavigate()
   const step = currentStep(state)
   const startedAt = useRef(Date.now())
+  const speech = useSpeech()
+  // "Em không nghe được lúc này" (noisy class, no headphones): no more listening this session.
+  const [listenOff, setListenOff] = useState(false)
+  const listen: ListenMode = listenOff || !speech.available ? 'off' : listenOnly ? 'only' : 'mix'
 
-  // One question per step, fixed while the step is on screen: a step object keeps its
-  // identity until the session moves on (answer/next copy the array, not the steps).
-  const question = useMemo<Question | null>(
-    () => (step ? buildQuestion(step.item, pool, Math.random, { retry: step.retry }) : null),
-    [step, pool],
-  )
+  // One question per step, fixed while the step is on screen — also when the device's
+  // voices arrive late. Only "Em không nghe được" asks the same word again another way.
+  const questions = useRef(new WeakMap<Step, Question>())
+  let question: Question | null = step ? questions.current.get(step) ?? null : null
+  if (step && !question) {
+    question = buildQuestion(step.item, pool, Math.random, { retry: step.retry, listen })
+    questions.current.set(step, question)
+  }
+  const cantListen = () => {
+    if (step) questions.current.delete(step)
+    setListenOff(true)
+  }
   useEffect(() => { if (state.phase === 'question') startedAt.current = Date.now() }, [state.phase, state.index])
 
   const finished = isFinished(state)
@@ -77,7 +101,7 @@ function Session({ classId, title, items, pool }: { classId: string; title: stri
       <Card className="space-y-3 py-10 text-center">
         <div className="text-6xl">🎉</div>
         <h1 className="text-2xl font-black" style={{ color: C.ink }}>Không có từ nào cần học lúc này!</h1>
-        <p style={{ color: C.muted }}>Em đã ôn hết từ đến hạn. Quay lại vào ngày mai nhé.</p>
+        <p style={{ color: C.muted }}>{emptyText ?? 'Em đã ôn hết từ đến hạn. Quay lại vào ngày mai nhé.'}</p>
         <Link to={`/app/classes/${classId}`}><Btn className="mt-2">Về lớp</Btn></Link>
       </Card>
     )
@@ -95,20 +119,24 @@ function Session({ classId, title, items, pool }: { classId: string; title: stri
         </div>
       </div>
       <SaveStatus pending={queue.pending} flushing={queue.flushing} dropped={queue.dropped} onRetry={() => void queue.retry()} />
+      {listenOnly && !speech.available && (
+        <Alert kind="info">Máy này chưa đọc được tiếng Anh thành tiếng, nên buổi này hỏi như bình thường (không có câu nghe).</Alert>
+      )}
 
       {finished ? (
         <Finished state={state} pending={queue.pending} onAgain={(missed) => setState(startSession(missed.map((m) => ({ ...m, progress: m.progress ?? null }))))} classId={classId} />
       ) : state.phase === 'card' && step ? (
-        <Flashcard item={step.item} retry={step.retry} onNext={() => setState(showQuestion)} />
+        <Flashcard item={step.item} retry={step.retry} onNext={() => setState(showQuestion)} speak={speech.available ? speech.speak : null} />
       ) : question ? (
-        <QuestionView key={`${state.index}`} question={question} phase={state.phase} lastCorrect={state.lastCorrect} onAnswer={submit} onNext={() => setState(next)} />
+        <QuestionView key={`${state.index}-${question.kind}`} question={question} phase={state.phase} lastCorrect={state.lastCorrect}
+          onAnswer={submit} onNext={() => setState(next)} speak={speech.available ? speech.speak : null} onCantListen={cantListen} />
       ) : null}
     </div>
   )
 }
 
 
-function Flashcard({ item, retry, onNext }: { item: StudyItem; retry: boolean; onNext: () => void }) {
+function Flashcard({ item, retry, onNext, speak }: { item: StudyItem; retry: boolean; onNext: () => void; speak: Speak | null }) {
   useEnter(onNext, true)
   return (
     <Card className="space-y-5 py-10 text-center">
@@ -117,6 +145,7 @@ function Flashcard({ item, retry, onNext }: { item: StudyItem; retry: boolean; o
       </div>
       <div className="text-5xl font-black break-words" style={{ color: C.ink }}>{item.word}</div>
       <WordSound item={item} big />
+      {speak && <SpeakButtons word={item.word} speak={speak} />}
       {item.meaning && <div className="text-2xl font-bold" style={{ color: C.muted }}>{item.meaning}</div>}
       {item.example && <div className="italic" style={{ color: C.muted }}>“{item.example}”</div>}
       <Btn size="lg" onClick={onNext} autoFocus>Em nhớ rồi, kiểm tra thôi →</Btn>
@@ -124,18 +153,31 @@ function Flashcard({ item, retry, onNext }: { item: StudyItem; retry: boolean; o
   )
 }
 
-function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
+function QuestionView({ question, phase, lastCorrect, onAnswer, onNext, speak, onCantListen }: {
   question: Question; phase: SessionState['phase']; lastCorrect: boolean | null
   onAnswer: (correct: boolean) => void; onNext: () => void
+  speak: Speak | null; onCantListen: () => void
 }) {
   const [picked, setPicked] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const answered = phase === 'feedback'
+  const listening = question.kind === 'listenChoose' || question.kind === 'listenType'
+  const typing = question.kind === 'typing' || question.kind === 'listenType'
   useEnter(onNext, answered)
+
+  // A listening question reads the word once by itself (the student opened it with a tap,
+  // so the browser lets it speak); "🔊 Nghe lại" reads it again.
+  const word = question.item.word
+  const spokenOnce = useRef(false)
+  useEffect(() => {
+    if (!listening || !speak || spokenOnce.current) return
+    spokenOnce.current = true
+    speak(word)
+  }, [listening, speak, word])
 
   // Number keys 1–4 pick an option.
   useEffect(() => {
-    if (answered || (question.kind !== 'meaningToWord' && question.kind !== 'wordToMeaning')) return
+    if (answered || !('options' in question)) return
     const onKey = (e: KeyboardEvent) => {
       const i = Number(e.key) - 1
       if (i >= 0 && i < question.options.length) choose(question.options[i])
@@ -145,7 +187,7 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
   })
 
   const choose = (opt: string) => {
-    if (answered || question.kind === 'typing' || question.kind === 'selfGrade') return
+    if (answered || !('options' in question)) return
     setPicked(opt)
     onAnswer(opt === question.answer)
   }
@@ -163,8 +205,16 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
       {question.kind === 'wordToMeaning' && <Prompt label="Nghĩa của từ" big={item.word} sound={item} />}
       {question.kind === 'typing' && <Prompt label="Gõ từ tiếng Anh có nghĩa là" big={item.meaning} />}
       {question.kind === 'selfGrade' && <Prompt label="Em có nhớ từ này nghĩa là gì không?" big={item.word} sub={item.example} sound={item} />}
+      {listening && speak && (
+        <div className="space-y-3 text-center">
+          <div className="font-extrabold" style={{ color: C.muted }}>
+            {question.kind === 'listenChoose' ? '🎧 Nghe và chọn nghĩa đúng' : '🎧 Nghe và gõ từ em nghe được'}
+          </div>
+          <SpeakButtons word={item.word} speak={speak} big />
+        </div>
+      )}
 
-      {(question.kind === 'meaningToWord' || question.kind === 'wordToMeaning') && (
+      {'options' in question && (
         <div className="grid gap-3 sm:grid-cols-2">
           {question.options.map((opt, i) => {
             const isAnswer = opt === question.answer
@@ -189,22 +239,30 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
         </div>
       )}
 
-      {question.kind === 'typing' && (
+      {typing && (
         <form onSubmit={check} className="space-y-3">
           <div className="text-center font-mono text-xl tracking-widest" style={{ color: C.muted }} aria-label="Gợi ý">{typingHint(item.word)}</div>
           <input
             value={typed} onChange={(e) => setTyped(e.target.value)} disabled={answered} autoFocus
-            autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} aria-label="Gõ từ tiếng Anh"
+            autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} aria-label={listening ? 'Gõ từ em nghe được' : 'Gõ từ tiếng Anh'}
             className="w-full rounded-2xl px-4 py-4 text-center text-2xl font-black outline-none"
             style={{ border: `3px solid ${answered ? (lastCorrect ? C.mint : C.danger) : C.line}`, color: C.ink }}
           />
           {!answered && (
             <div className="flex gap-2">
               <Btn type="submit" size="lg" className="flex-1" disabled={!typed.trim()}>Kiểm tra</Btn>
-              <Btn kind="ghost" size="lg" onClick={() => onAnswer(false)}>Em không nhớ</Btn>
+              <Btn kind="ghost" size="lg" onClick={() => onAnswer(false)}>{listening ? 'Em không nghe ra' : 'Em không nhớ'}</Btn>
             </div>
           )}
         </form>
+      )}
+
+      {listening && !answered && (
+        <div className="text-center">
+          <button type="button" onClick={onCantListen} className="text-sm font-bold underline" style={{ color: C.muted }}>
+            🔇 Em không nghe được lúc này
+          </button>
+        </div>
       )}
 
       {question.kind === 'selfGrade' && !answered && (
@@ -223,6 +281,7 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
             <b>{item.word}</b>{item.meaning ? ` — ${item.meaning}` : ''}
           </div>
           <WordSound item={item} />
+          {speak && <SpeakButtons word={item.word} speak={speak} />}
           {!lastCorrect && <div className="text-sm font-semibold" style={{ color: C.muted }}>Từ này sẽ quay lại cuối buổi.</div>}
           <Btn size="lg" onClick={onNext} autoFocus>Tiếp →</Btn>
         </div>

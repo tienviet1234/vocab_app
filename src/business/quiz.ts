@@ -5,6 +5,7 @@
 import { vocabKey } from '../../server/src/utils/vocabRules'
 import type { Progress } from '../../server/src/utils/srsRules'
 import type { PosCode } from '../../server/src/utils/dictionaryRules'
+import { canBeHeard } from './speech'
 
 export interface StudyItem {
   id: string
@@ -20,12 +21,24 @@ export interface StudyItem {
 }
 export interface PoolWord { id: string; word: string; meaning: string }
 
-export type GradedKind = 'meaningToWord' | 'wordToMeaning' | 'typing' | 'selfGrade'
+export type GradedKind = 'meaningToWord' | 'wordToMeaning' | 'typing' | 'selfGrade' | 'listenChoose' | 'listenType'
 export type Question =
   | { kind: 'meaningToWord'; item: StudyItem; options: string[]; answer: string }
   | { kind: 'wordToMeaning'; item: StudyItem; options: string[]; answer: string }
   | { kind: 'typing'; item: StudyItem }
   | { kind: 'selfGrade'; item: StudyItem }
+  /** Hear the word, pick its meaning. */
+  | { kind: 'listenChoose'; item: StudyItem; options: string[]; answer: string }
+  /** Hear the word, type it. */
+  | { kind: 'listenType'; item: StudyItem }
+
+/**
+ * Listening questions: `off` (no English voice on the device, or the student cannot
+ * listen right now), `mix` (some questions of words already met), `only` ("🎧 Nghe & gõ").
+ */
+export type ListenMode = 'off' | 'mix' | 'only'
+/** Share of listening questions in a normal session, for words already met. */
+export const LISTEN_MIX_SHARE = 0.3
 
 export type Rng = () => number
 
@@ -77,10 +90,17 @@ export const OPTION_COUNT = 4
  * - new / early words → multiple choice (recognising is easier than recalling);
  * - from box 2 on, or a second try after a mistake → typing the word half the time;
  * - not enough other words for 4 options → typing.
+ * Listening (opts.listen): `only` → always a listening question; `mix` → about 30 % of
+ * the words already met (box ≥ 1). The random numbers drawn without listening are the
+ * same as before listening existed.
  */
-export function buildQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, opts: { retry?: boolean } = {}): Question {
-  if (!item.meaning.trim()) return { kind: 'selfGrade', item }
+export function buildQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, opts: { retry?: boolean; listen?: ListenMode } = {}): Question {
   const box = item.progress?.box ?? 0
+  const listen = opts.listen ?? 'off'
+  if (listen !== 'off' && canBeHeard(item.word) && (listen === 'only' || (box >= 1 && rng() < LISTEN_MIX_SHARE))) {
+    return listeningQuestion(item, pool, rng, box, !!opts.retry)
+  }
+  if (!item.meaning.trim()) return { kind: 'selfGrade', item }
   const wrongOptions = shuffle(distractorsFor(item, pool), rng).slice(0, OPTION_COUNT - 1)
   const canChoose = wrongOptions.length === OPTION_COUNT - 1
   const wantTyping = (box >= 2 || opts.retry) && rng() < 0.5
@@ -89,6 +109,15 @@ export function buildQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, opts:
     return { kind: 'meaningToWord', item, answer: item.word, options: shuffle([item.word, ...wrongOptions.map((w) => w.word)], rng) }
   }
   return { kind: 'wordToMeaning', item, answer: item.meaning, options: shuffle([item.meaning, ...wrongOptions.map((w) => w.meaning)], rng) }
+}
+
+/** Hear → pick the meaning (easier, new words) or hear → type the word (box 2+, second tries). */
+function listeningQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, box: number, retry: boolean): Question {
+  // No meaning to choose from: typing what was heard still works.
+  if (!item.meaning.trim()) return { kind: 'listenType', item }
+  const wrongOptions = shuffle(distractorsFor(item, pool), rng).slice(0, OPTION_COUNT - 1)
+  if (wrongOptions.length < OPTION_COUNT - 1 || ((box >= 2 || retry) && rng() < 0.5)) return { kind: 'listenType', item }
+  return { kind: 'listenChoose', item, answer: item.meaning, options: shuffle([item.meaning, ...wrongOptions.map((w) => w.meaning)], rng) }
 }
 
 /** Typed answer vs the word: ignores case, extra spaces, curly quotes and a final full stop — not spelling. */

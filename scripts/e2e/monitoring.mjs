@@ -4,7 +4,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
-import { answerCurrent } from './helpers.mjs'
+import { answerCurrent, speechStub } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -18,6 +18,7 @@ const consoleErrors = []
 const pages = []
 async function newPage(viewport = { width: 1280, height: 900 }) {
   const ctx = await browser.newContext({ viewport, locale: 'vi-VN' })
+  await ctx.addInitScript(speechStub)
   const page = await ctx.newPage()
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
   page.on('pageerror', (e) => consoleErrors.push(String(e)))

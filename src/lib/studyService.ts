@@ -1,12 +1,19 @@
 import { api } from './api'
 import type { PoolWord, StudyItem } from '@/business/quiz'
+import type { SpeedItem } from '@/business/speedRound'
 import type { ProgressSummary, WordStatus } from '../../server/src/utils/srsRules'
 
 export type { WordStatus }
 
 export interface StudySet {
-  today: string; mode: 'day' | 'group' | 'review'; items: StudyItem[]; pool: PoolWord[]
+  today: string; mode: 'day' | 'group' | 'review' | 'difficult'; items: StudyItem[]; pool: PoolWord[]
   group?: { id: string; name: string; emoji: string }
+}
+export interface SpeedSet {
+  seconds: number; minWords: number
+  /** Most right answers in one round in this class (0 = never played). */
+  best: number; rounds: number
+  items: SpeedItem[]; pool: PoolWord[]
 }
 export interface MyProgress {
   today: string
@@ -18,9 +25,12 @@ export interface MyProgress {
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
 
 export const studyService = {
-  /** One lesson day, one of the student's groups, or (neither) today's review. */
-  items: (classId: string, opts: { date?: string; groupId?: string } = {}) =>
-    data<StudySet>(api.get(`/classes/${classId}/study-items`, { params: opts.groupId ? { groupId: opts.groupId } : opts.date ? { date: opts.date } : {} })),
+  /** One lesson day, one of the student's groups, the difficult words, or (none) today's review. */
+  items: (classId: string, opts: { date?: string; groupId?: string; difficult?: boolean } = {}) =>
+    data<StudySet>(api.get(`/classes/${classId}/study-items`, {
+      params: opts.groupId ? { groupId: opts.groupId } : opts.difficult ? { mode: 'difficult' } : opts.date ? { date: opts.date } : {},
+    })),
+  speedReview: (classId: string) => data<SpeedSet>(api.get(`/classes/${classId}/speed-review`)),
   myProgress: (classId: string) => data<MyProgress>(api.get(`/classes/${classId}/my-progress`)),
 }
 

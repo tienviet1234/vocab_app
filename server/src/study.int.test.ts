@@ -100,7 +100,7 @@ describe('study', () => {
 
   it('progress summary counts new / learning and per lesson day', async () => {
     const p = (await request(app).get(`/api/classes/${classId}/my-progress`).set(bearer(kim.token))).body.data
-    expect(p.summary).toEqual({ total: 5, new: 2, learning: 3, mastered: 0, dueToday: 0 })
+    expect(p.summary).toEqual({ total: 5, new: 2, learning: 3, mastered: 0, dueToday: 0, difficult: 0 })
     expect(p.byDate.find((d: { date: string }) => d.date === today)).toMatchObject({ total: 4, learning: 3 })
   })
 

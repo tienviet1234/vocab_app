@@ -15,6 +15,8 @@ import {
 } from '@/business/posSortSession'
 import { IpaLine } from '@/features/vocab/WordDetails'
 import { SaveStatus, useEnter } from '@/features/study/SaveStatus'
+import { SpeakButtons } from '@/features/study/SpeakButtons'
+import { useSpeech } from '@/lib/speech'
 import { POS_INFO, type PosCode } from '../../../server/src/utils/dictionaryRules'
 
 /** Box colours by position (the teacher picks 2–4 boxes). */
@@ -64,6 +66,7 @@ function Round({ classId, title, boxes, items, skipped }: { classId: string; tit
   const startedAt = useRef(Date.now())
   const step = currentSortStep(state)
   const finished = isSortFinished(state)
+  const speech = useSpeech()
   useEffect(() => { if (state.phase === 'question') startedAt.current = Date.now() }, [state.phase, state.index])
   useEffect(() => {
     if (finished) void qc.invalidateQueries({ queryKey: ['pos-sort-items', classId, 'mistakes'] })
@@ -115,6 +118,7 @@ function Round({ classId, title, boxes, items, skipped }: { classId: string; tit
             </div>
             <div className="text-4xl font-black break-words" style={{ color: C.ink }} data-testid="sort-word">{step.item.word}</div>
             <div className="flex justify-center"><IpaLine ipaUS={step.item.ipaUS} ipaUK={step.item.ipaUK} /></div>
+            {speech.available && <SpeakButtons word={step.item.word} speak={speech.speak} />}
             {step.item.meaning && <div className="text-lg font-bold" style={{ color: C.muted }}>{step.item.meaning}</div>}
           </div>
 

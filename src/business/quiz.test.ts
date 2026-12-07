@@ -45,6 +45,42 @@ describe('buildQuestion', () => {
   })
 })
 
+describe('listening questions', () => {
+  it('off (default): exactly the questions of before', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const it3 = item('1', 'apple', 'quả táo', 3)
+      expect(buildQuestion(it3, pool, seededRng(seed), { listen: 'off' })).toEqual(buildQuestion(it3, pool, seededRng(seed)))
+    }
+  })
+  it('only: always a listening question; new words hear → choose the meaning', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const q = buildQuestion(item('1', 'apple', 'quả táo'), pool, seededRng(seed), { listen: 'only' })
+      expect(q.kind).toBe('listenChoose')
+      if (q.kind === 'listenChoose') {
+        expect(q.answer).toBe('quả táo')
+        expect(new Set(q.options).size).toBe(4)
+        expect(q.options).toContain('quả táo')
+      }
+    }
+  })
+  it('only: later words sometimes typed; no meaning or too few options → typed', () => {
+    const kinds = new Set(Array.from({ length: 40 }, (_, s) => buildQuestion(item('1', 'apple', 'quả táo', 3), pool, seededRng(s), { listen: 'only' }).kind))
+    expect([...kinds].sort()).toEqual(['listenChoose', 'listenType'])
+    expect(buildQuestion(item('x', 'borrow', ''), pool, seededRng(1), { listen: 'only' }).kind).toBe('listenType')
+    expect(buildQuestion(item('1', 'apple', 'quả táo'), pool.slice(0, 2), seededRng(1), { listen: 'only' }).kind).toBe('listenType')
+  })
+  it('mix: never for a word met for the first time; some of the others; never a word with no letters', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      expect(buildQuestion(item('1', 'apple', 'quả táo'), pool, seededRng(seed), { listen: 'mix' }).kind).not.toMatch(/^listen/)
+      expect(buildQuestion(item('9', '123', 'một hai ba', 2), pool, seededRng(seed), { listen: 'only' }).kind).not.toMatch(/^listen/)
+    }
+    const mixed = Array.from({ length: 200 }, (_, s) => buildQuestion(item('1', 'apple', 'quả táo', 2), pool, seededRng(s), { listen: 'mix' }).kind)
+    const share = mixed.filter((k) => k.startsWith('listen')).length / mixed.length
+    expect(share).toBeGreaterThan(0.15)
+    expect(share).toBeLessThan(0.45)
+  })
+})
+
 describe('typed answers', () => {
   it('forgives case, spaces, curly apostrophes, a final full stop — not spelling', () => {
     expect(isTypedCorrect('  Ice   Cream ', 'ice cream')).toBe(true)

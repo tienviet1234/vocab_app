@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addDays, buildQueue, dayInZone, isDue, MASTERED_BOX, nextProgress, statusOf, summarize, type Progress,
+  addDays, buildQueue, dayInZone, isDifficult, isDue, MASTERED_BOX, nextProgress, statusOf, summarize, type Progress,
 } from './srsRules.js'
 
 describe('dates', () => {
@@ -95,7 +95,28 @@ describe('summarize / isDue', () => {
       ['a', { box: 4, dueDate: '2026-12-30', reviews: 4, correct: 4, wrong: 0, lastReviewDate: '2026-11-30' }],
       ['b', { box: 1, dueDate: '2026-11-30', reviews: 1, correct: 0, wrong: 1, lastReviewDate: '2026-11-29' }],
     ])
-    expect(summarize(['a', 'b', 'c'], progress, '2026-11-30')).toEqual({ total: 3, new: 1, learning: 1, mastered: 1, dueToday: 1 })
+    expect(summarize(['a', 'b', 'c'], progress, '2026-11-30')).toEqual({ total: 3, new: 1, learning: 1, mastered: 1, dueToday: 1, difficult: 0 })
     expect(isDue(null, '2026-11-30')).toBe(false)
+  })
+})
+
+describe('difficult words', () => {
+  const p = (box: number, reviews: number, wrong: number): Progress => ({ box, dueDate: '2026-12-01', reviews, correct: reviews - wrong, wrong, lastReviewDate: '2026-11-30' })
+  it('wrong twice or more, at least a third of the answers, not mastered', () => {
+    expect(isDifficult(null)).toBe(false)
+    expect(isDifficult(p(1, 1, 1))).toBe(false) // one slip is not "difficult"
+    expect(isDifficult(p(1, 2, 2))).toBe(true)
+    expect(isDifficult(p(2, 6, 2))).toBe(true) // 2 of 6 = a third
+    expect(isDifficult(p(3, 7, 2))).toBe(false) // answered right often since: leaves the list
+    expect(isDifficult(p(MASTERED_BOX, 3, 2))).toBe(false) // mastered after all
+  })
+  it('difficult mode: most mistakes first, then lowest box; counted in the summary', () => {
+    const words = [
+      { id: 'a', date: '2026-11-01', createdAt: '1' }, { id: 'b', date: '2026-11-02', createdAt: '2' },
+      { id: 'c', date: '2026-11-03', createdAt: '3' }, { id: 'd', date: '2026-11-04', createdAt: '4' },
+    ]
+    const progress = new Map<string, Progress>([['a', p(2, 4, 2)], ['b', p(1, 5, 4)], ['c', p(1, 4, 2)], ['d', p(3, 9, 1)]])
+    expect(buildQueue(words, progress, '2026-12-01', { kind: 'difficult' }).map((w) => w.id)).toEqual(['b', 'c', 'a'])
+    expect(summarize(['a', 'b', 'c', 'd'], progress, '2026-12-01').difficult).toBe(3)
   })
 })

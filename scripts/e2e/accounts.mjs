@@ -1,6 +1,7 @@
 // Browser scenario for phase 1 (accounts + classes). Run from vocab_app root:
 //   node scripts/e2e/accounts.mjs <shotsDir>   (dev servers running: mongo, api, vite)
 import { chromium } from 'playwright-core'
+import { speechStub } from './helpers.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 
@@ -14,6 +15,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true })
 const consoleErrors = []
 async function newPage(viewport = { width: 1280, height: 860 }) {
   const ctx = await browser.newContext({ viewport, locale: 'vi-VN' })
+  await ctx.addInitScript(speechStub)
   const page = await ctx.newPage()
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
   page.on('pageerror', (e) => consoleErrors.push(String(e)))

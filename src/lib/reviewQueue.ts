@@ -7,6 +7,8 @@
 import type { AxiosError } from 'axios'
 import { api } from './api'
 import type { PosCode } from '../../server/src/utils/dictionaryRules'
+import type { SpeedKind } from '../../server/src/utils/speedRules'
+import type { GradedKind } from '@/business/quiz'
 
 /** A study answer (POST /reviews). Items saved before phase 7 have no `kind`. */
 export interface PendingReview {
@@ -14,7 +16,7 @@ export interface PendingReview {
   answerId: string
   userId: string
   wordId: string
-  mode: 'meaningToWord' | 'wordToMeaning' | 'typing' | 'selfGrade'
+  mode: GradedKind
   correct: boolean
   msSpent: number
 }
@@ -27,7 +29,18 @@ export interface PendingSortAnswer {
   chosen: PosCode
   msSpent: number
 }
-export type PendingAnswer = PendingReview | PendingSortAnswer
+/** A whole "Ôn nhanh 60 giây" round (POST /speed-rounds) — `answerId` is the round id; the server grades it. */
+export interface PendingSpeedRound {
+  kind: 'speed'
+  answerId: string
+  userId: string
+  classId: string
+  answers: { wordId: string; kind: SpeedKind; picked: string }[]
+  msPlayed: number
+}
+export type PendingAnswer = PendingReview | PendingSortAnswer | PendingSpeedRound
+
+const ENDPOINT: Record<NonNullable<PendingAnswer['kind']>, string> = { review: '/reviews', sort: '/pos-sort-answers', speed: '/speed-rounds' }
 
 const KEY = 'vocab:pendingReviews'
 const listeners = new Set<() => void>()
@@ -79,7 +92,7 @@ export function flushReviews(userId: string): Promise<void> {
     for (let r = items.find((i) => i.userId === userId); r; r = items.find((i) => i.userId === userId)) {
       try {
         const { userId: _u, kind, ...body } = r
-        await api.post(kind === 'sort' ? '/pos-sort-answers' : '/reviews', body)
+        await api.post(ENDPOINT[kind ?? 'review'], body)
       } catch (err) {
         if (!isPermanent(err)) return // offline / server down: keep everything, try later
         dropped += 1

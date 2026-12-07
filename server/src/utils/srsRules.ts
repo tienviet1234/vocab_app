@@ -73,7 +73,19 @@ export interface QueueWord {
   createdAt: string | Date
 }
 
-export const QUEUE_LIMITS = { review: 20, newPerSession: 10, day: 60 } as const
+export const QUEUE_LIMITS = { review: 20, newPerSession: 10, day: 60, difficult: 20 } as const
+
+/** "Từ khó": answered wrong at least this many times… */
+export const DIFFICULT_MIN_WRONG = 2
+
+/**
+ * A word the student keeps getting wrong: wrong at least twice, wrong in at least a
+ * third of the answers, and not mastered. Answering it right again and again brings
+ * the share of mistakes down, so the word leaves the list by itself.
+ */
+export function isDifficult(p: Pick<Progress, 'box' | 'wrong' | 'reviews'> | null | undefined): boolean {
+  return !!p && p.box < MASTERED_BOX && p.wrong >= DIFFICULT_MIN_WRONG && p.wrong * 3 >= p.reviews
+}
 
 /**
  * Which words to study, in order.
@@ -83,12 +95,23 @@ export const QUEUE_LIMITS = { review: 20, newPerSession: 10, day: 60 } as const
  *   as a day; words of any day.
  * - `review` mode ("Ôn tập hôm nay"): words due today (most overdue first, lowest
  *   box first), then a few new words from the most recent lessons.
+ * - `difficult` mode ("Luyện từ khó"): difficult words, most mistakes first.
  */
 export function buildQueue<W extends QueueWord>(
   words: W[], progress: Map<string, Progress>, today: string,
-  mode: { kind: 'day'; date: string } | { kind: 'words'; ids: readonly string[] } | { kind: 'review' },
+  mode: { kind: 'day'; date: string } | { kind: 'words'; ids: readonly string[] } | { kind: 'review' } | { kind: 'difficult' },
 ): W[] {
   const byCreated = (a: W, b: W) => String(a.createdAt).localeCompare(String(b.createdAt))
+  if (mode.kind === 'difficult') {
+    return words
+      .filter((w) => isDifficult(progress.get(w.id)))
+      .sort((a, b) => {
+        const pa = progress.get(a.id)!
+        const pb = progress.get(b.id)!
+        return pb.wrong - pa.wrong || pa.box - pb.box || byCreated(a, b)
+      })
+      .slice(0, QUEUE_LIMITS.difficult)
+  }
   if (mode.kind === 'day' || mode.kind === 'words') {
     const rank = (w: W) => ({ learning: 0, new: 1, mastered: 2 })[statusOf(progress.get(w.id))]
     const ids = mode.kind === 'words' ? new Set(mode.ids) : null
@@ -118,14 +141,16 @@ export interface ProgressSummary {
   learning: number
   mastered: number
   dueToday: number
+  difficult: number
 }
 
 export function summarize(wordIds: string[], progress: Map<string, Progress>, today: string): ProgressSummary {
-  const s: ProgressSummary = { total: wordIds.length, new: 0, learning: 0, mastered: 0, dueToday: 0 }
+  const s: ProgressSummary = { total: wordIds.length, new: 0, learning: 0, mastered: 0, dueToday: 0, difficult: 0 }
   for (const id of wordIds) {
     const p = progress.get(id)
     s[statusOf(p)] += 1
     if (p && p.box > 0 && isDue(p, today)) s.dueToday += 1
+    if (isDifficult(p)) s.difficult += 1
   }
   return s
 }

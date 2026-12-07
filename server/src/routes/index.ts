@@ -11,10 +11,11 @@ import * as monitoring from '../controllers/monitoringController.js'
 import * as dictionary from '../controllers/dictionaryController.js'
 import * as posSort from '../controllers/posSortController.js'
 import * as groups from '../controllers/groupController.js'
+import * as speed from '../controllers/speedController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
-  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery,
+  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -78,6 +79,10 @@ apiRouter.post('/classes/:id/dictionary-fills', authenticate, validate({ params:
 apiRouter.get('/classes/:id/study-items', authenticate, requireRole('student'), validate({ params: idParams, query: studyItemsQuery }), study.studyItems)
 apiRouter.get('/classes/:id/my-progress', authenticate, requireRole('student'), validate({ params: idParams }), study.myProgress)
 apiRouter.post('/reviews', authenticate, requireRole('student'), validate({ body: reviewBody }), study.createReview)
+
+// "Ôn nhanh 60 giây": the server grades every answer again (utils/speedRules.ts); no Leitner box changes.
+apiRouter.get('/classes/:id/speed-review', authenticate, requireRole('student'), validate({ params: idParams }), speed.speedReview)
+apiRouter.post('/speed-rounds', authenticate, requireRole('student'), validate({ body: speedRoundBody }), speed.createSpeedRound)
 
 // Blind boxes (students only). Earned by learning only — no purchase route exists.
 apiRouter.get('/boxes', authenticate, requireRole('student'), boxes.listBoxes)

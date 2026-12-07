@@ -15,6 +15,8 @@ import { AccentPicker, FillDetailsButton } from '@/features/vocab/WordDetails'
 import { posSortService } from '@/lib/posSortService'
 import { useReviewQueue } from '@/lib/useReviewQueue'
 import { isSortable, posBoxesOf } from '../../../server/src/utils/posSortRules'
+import { SPEED_ROUND } from '../../../server/src/utils/speedRules'
+import { useSpeech } from '@/lib/speech'
 
 /** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
 export function StudentClassPage() {
@@ -34,6 +36,7 @@ export function StudentClassPage() {
   const refetchMistakes = sortMistakes.refetch
   useEffect(() => { if (pending === 0) void refetchMistakes() }, [pending, refetchMistakes])
   const refresh = () => Promise.all([refreshWords(), progress.refetch()])
+  const speech = useSpeech()
 
   if (cls.isLoading || days.isLoading) return <Spinner />
   if (cls.isError) return <Alert>{errorMessage(cls.error, 'Không mở được lớp này.')}</Alert>
@@ -44,6 +47,8 @@ export function StudentClassPage() {
   const sortableCount = [...classWords, ...mine].filter((w) => isSortable(w.pos, boxes)).length
   const toRetry = sortMistakes.data?.items.length ?? 0
   const dayStats = progress.data?.byDate.find((d) => d.date === date)
+  const difficult = progress.data?.summary.difficult ?? 0
+  const studied = (progress.data?.summary.learning ?? 0) + (progress.data?.summary.mastered ?? 0)
 
   return (
     <div className="space-y-5">
@@ -57,6 +62,8 @@ export function StudentClassPage() {
 
       <div className="flex flex-wrap gap-2">
         <Link to={`/app/classes/${id}/groups`}><Btn kind="soft">📂 Nhóm từ của em</Btn></Link>
+        {studied >= SPEED_ROUND.minWords && <Link to={`/app/classes/${id}/speed`}><Btn kind="soft">⚡ Ôn nhanh {SPEED_ROUND.seconds} giây</Btn></Link>}
+        {difficult > 0 && <Link to={`/app/classes/${id}/study?mode=difficult`}><Btn kind="soft">😣 Luyện {difficult} từ khó</Btn></Link>}
         {toRetry > 0 && <Link to={`/app/classes/${id}/sort?mode=mistakes`}><Btn kind="soft">🧩 Luyện lại {toRetry} từ em xếp sai</Btn></Link>}
       </div>
 
@@ -66,6 +73,8 @@ export function StudentClassPage() {
       {dayTotal > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           <Link to={`/app/classes/${id}/study?date=${date}`}><Btn size="lg">▶ Học {dayTotal} từ của ngày này</Btn></Link>
+          {/* Only where the device can read English aloud. */}
+          {speech.available && <Link to={`/app/classes/${id}/study?date=${date}&listen=1`}><Btn size="lg" kind="soft">🎧 Nghe & gõ</Btn></Link>}
           {sortableCount > 0 && <Link to={`/app/classes/${id}/sort?date=${date}`}><Btn size="lg" kind="soft">🧩 Xếp loại từ ({sortableCount} từ)</Btn></Link>}
           {dayStats && <span className="font-bold" style={{ color: C.muted }}>🟢 Đã thuộc {dayStats.mastered}/{dayStats.total}</span>}
         </div>

@@ -1,6 +1,27 @@
 // Shared by the browser scenarios.
 
 /**
+ * Stand-in for the browser's speech engine (headless Edge may or may not have voices):
+ * every word the app reads aloud is recorded in window.__spoken with its language,
+ * voice and speed. `voices: false` = a device with no English voice.
+ */
+export function speechStub({ voices = true } = {}) {
+  const list = voices
+    ? [{ name: 'Test US', lang: 'en-US', localService: true, default: true, voiceURI: 'us' }, { name: 'Test UK', lang: 'en-GB', localService: true, default: false, voiceURI: 'uk' }]
+    : [{ name: 'Tiếng Việt', lang: 'vi-VN', localService: true, default: true, voiceURI: 'vi' }]
+  window.__spoken = []
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.lang = ''; this.rate = 1; this.voice = null } }
+  Object.defineProperty(window, 'speechSynthesis', {
+    configurable: true,
+    value: {
+      getVoices: () => list, cancel() {}, addEventListener() {}, removeEventListener() {},
+      speak: (u) => window.__spoken.push({ text: u.text, lang: u.lang, rate: u.rate, voice: u.voice?.name ?? null }),
+    },
+  })
+}
+export const lastSpoken = (p) => p.evaluate(() => window.__spoken?.at(-1) ?? null)
+
+/**
  * Answer whatever study question is on screen (flashcard first if shown).
  * `words` = { word: meaning } of the words in the session. Returns the question kind.
  */
@@ -9,9 +30,29 @@ export async function answerCurrent(p, right, words) {
   const card = p.getByRole('button', { name: 'Em nhớ rồi, kiểm tra thôi →' })
   // Wait until EITHER the flashcard OR a question is on screen — deciding before the
   // page has rendered picks the wrong branch on a slow machine.
-  await card.or(p.locator('.text-4xl')).first().waitFor({ timeout: 30_000 })
+  const listen = p.getByRole('button', { name: '🔊 Nghe lại' })
+  const spokenBefore = await p.evaluate(() => window.__spoken?.length ?? 0)
+  // Called with the listening question already up (and read): its reading is the last one.
+  const alreadyUp = await listen.isVisible()
+  await card.or(p.locator('.text-4xl')).or(listen).first().waitFor({ timeout: 30_000 })
   if (await card.isVisible()) await card.click()
-  await p.locator('.text-4xl').first().waitFor({ timeout: 30_000 })
+  await p.locator('.text-4xl').or(listen).first().waitFor({ timeout: 30_000 })
+  if (await listen.isVisible()) {
+    // Listening question: the word is what the app just read aloud (see speechStub).
+    // Wait for THIS question's reading (the app reads right after showing it).
+    if (!alreadyUp) await p.waitForFunction((n) => window.__spoken.length > n, spokenBefore, { timeout: 10_000 })
+    const heard = (await lastSpoken(p)).text
+    if (await p.getByLabel('Gõ từ em nghe được').isVisible()) {
+      await p.getByLabel('Gõ từ em nghe được').fill(right ? heard : 'zzz')
+      await p.getByRole('button', { name: 'Kiểm tra' }).click()
+      return 'listenType'
+    }
+    const options = p.locator('button:has(span.rounded-lg)')
+    const texts = (await options.allTextContents()).map((t) => t.slice(1).trim())
+    const pick = right ? words[heard] : texts.find((t) => t !== words[heard])
+    await options.nth(texts.indexOf(pick)).click()
+    return 'listenChoose'
+  }
   const prompt = (await p.locator('.text-4xl').first().textContent()).trim()
   if (await p.getByLabel('Gõ từ tiếng Anh').isVisible()) {
     const word = meaningToWord[prompt] ?? prompt

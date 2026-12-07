@@ -33,7 +33,7 @@ WordProgressSchema.index({ classId: 1, studentId: 1 })
 
 export const WordProgress = model<IWordProgress>('WordProgress', WordProgressSchema)
 
-export const REVIEW_MODES = ['flashcard', 'meaningToWord', 'wordToMeaning', 'typing', 'selfGrade'] as const
+export const REVIEW_MODES = ['flashcard', 'meaningToWord', 'wordToMeaning', 'typing', 'selfGrade', 'listenChoose', 'listenType'] as const
 export type ReviewMode = (typeof REVIEW_MODES)[number]
 
 /** Every answer, kept for the teacher's monitoring screen (accuracy, time spent, last studied). */

@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
-import { answerCurrent } from './helpers.mjs'
+import { answerCurrent, speechStub } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const out = process.argv[2]
@@ -16,6 +16,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true })
 const errors = []
 async function newPage(viewport) {
   const ctx = await browser.newContext({ viewport, locale: 'vi-VN' })
+  await ctx.addInitScript(speechStub)
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('dialog', (d) => d.accept())

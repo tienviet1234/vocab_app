@@ -33,8 +33,8 @@ async function progressMap(studentId: string, wordIds: unknown[]): Promise<Map<s
   }]))
 }
 
-/** GET /api/classes/:id/study-items?date= | ?groupId= — a study session (one lesson day, one of the
- *  student's own groups, or today's review). */
+/** GET /api/classes/:id/study-items?date= | ?groupId= | ?mode=difficult — a study session (one lesson
+ *  day, one of the student's own groups, the student's difficult words, or today's review). */
 export const studyItems = asyncHandler(async (req: Request, res: Response) => {
   const studentId = studentOf(req)
   const classId = req.params.id
@@ -42,6 +42,7 @@ export const studyItems = asyncHandler(async (req: Request, res: Response) => {
   const today = dayInZone(new Date())
   const date = req.query.date as string | undefined
   const groupId = req.query.groupId as string | undefined
+  const difficult = req.query.mode === 'difficult'
   const group = groupId ? await WordGroup.findOne({ _id: groupId, classId, studentId }, 'wordIds name emoji').lean() : null
   if (groupId && !group) { notFound(res, 'Không tìm thấy nhóm từ này.'); return }
 
@@ -49,11 +50,11 @@ export const studyItems = asyncHandler(async (req: Request, res: Response) => {
   const progress = await progressMap(studentId, words.map((w) => w._id))
   const queueInput = words.map((w) => ({ ...w, id: String(w._id), createdAt: w.createdAt }))
   const queue = buildQueue(queueInput, progress, today,
-    group ? { kind: 'words', ids: group.wordIds.map(String) } : date ? { kind: 'day', date } : { kind: 'review' })
+    group ? { kind: 'words', ids: group.wordIds.map(String) } : difficult ? { kind: 'difficult' } : date ? { kind: 'day', date } : { kind: 'review' })
 
   ok(res, {
     today,
-    mode: group ? 'group' : date ? 'day' : 'review',
+    mode: group ? 'group' : difficult ? 'difficult' : date ? 'day' : 'review',
     ...(group ? { group: { id: String(group._id), name: group.name, emoji: group.emoji } } : {}),
     items: queue.map((w) => ({
       id: w.id, date: w.date, scope: w.scope, kind: w.kind, word: w.word, meaning: w.meaning, example: w.example, ipaUS: w.ipaUS ?? '', ipaUK: w.ipaUK ?? '', pos: w.pos ?? [],

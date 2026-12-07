@@ -8,10 +8,11 @@ import * as vocab from '../controllers/vocabController.js'
 import * as study from '../controllers/studyController.js'
 import * as boxes from '../controllers/boxController.js'
 import * as monitoring from '../controllers/monitoringController.js'
+import * as dictionary from '../controllers/dictionaryController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
-  vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
+  dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
 
@@ -63,6 +64,11 @@ apiRouter.get('/vocab-words', authenticate, validate({ query: vocabListQuery }),
 apiRouter.post('/vocab-words', authenticate, validate({ body: vocabCreateBody }), vocab.createVocabWords)
 apiRouter.put('/vocab-words/:id', authenticate, validate({ params: idParams, body: vocabUpdateBody }), vocab.updateVocabWord)
 apiRouter.delete('/vocab-words/:id', authenticate, validate({ params: idParams }), vocab.deleteVocabWord)
+
+// Pronunciation + part of speech from the built-in dictionary (data/dictionary.tsv.gz):
+// nothing is sent to an outside service. A fill writes ONLY empty fields.
+apiRouter.get('/dictionary-entries', authenticate, validate({ query: dictionaryQuery }), dictionary.lookupEntries)
+apiRouter.post('/classes/:id/dictionary-fills', authenticate, validate({ params: idParams, body: dictionaryFillBody }), dictionary.fillClassWords)
 
 // Study (students only): sessions, answers, own progress. The server schedules
 // reviews (utils/srsRules.ts); the client only reports right/wrong.

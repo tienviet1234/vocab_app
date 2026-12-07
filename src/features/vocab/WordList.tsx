@@ -4,6 +4,7 @@ import { C } from '@/constants/colors'
 import { useSubmit } from '@/lib/useSubmit'
 import { KIND_INFO, STUDENT_KINDS, vocabService, type VocabKind, type VocabWord } from '@/lib/vocabService'
 import { STATUS_INFO, type WordStatus } from '@/lib/studyService'
+import { DetailsEditor, IpaLine, PosChips } from './WordDetails'
 
 export function KindBadge({ kind, student = false }: { kind: VocabKind; student?: boolean }) {
   const info = KIND_INFO[kind]
@@ -37,7 +38,8 @@ function WordRow({ word, index, editable, showKind, onChanged, status }: {
   word: VocabWord; index: number; editable: boolean; showKind: boolean; onChanged: () => Promise<unknown>; status?: WordStatus
 }) {
   const [editing, setEditing] = useState(false)
-  const [form, setForm] = useState({ word: word.word, meaning: word.meaning, example: word.example, kind: word.kind })
+  const initial = () => ({ word: word.word, meaning: word.meaning, example: word.example, kind: word.kind, ipaUS: word.ipaUS, ipaUK: word.ipaUK, pos: word.pos })
+  const [form, setForm] = useState(initial)
   const { run, busy, error } = useSubmit()
 
   const save = (e: FormEvent) => {
@@ -60,11 +62,14 @@ function WordRow({ word, index, editable, showKind, onChanged, status }: {
           <Field label="Từ" value={form.word} onChange={(e) => setForm({ ...form, word: e.target.value })} required autoFocus />
           <Field label="Nghĩa" value={form.meaning} onChange={(e) => setForm({ ...form, meaning: e.target.value })} />
           <div className="sm:col-span-2">
+            <DetailsEditor idPrefix={`w-${word.id}`} value={form} onChange={(v) => setForm({ ...form, ...v })} />
+          </div>
+          <div className="sm:col-span-2">
             <Field label="Câu ví dụ" value={form.example} onChange={(e) => setForm({ ...form, example: e.target.value })} />
           </div>
           {word.scope === 'student' && (
             <label className="space-y-1.5 sm:col-span-2">
-              <span className="block text-sm font-bold" style={{ color: C.ink }}>Loại</span>
+              <span className="block text-sm font-bold" style={{ color: C.ink }}>Ghi vào sổ vì</span>
               <select
                 value={form.kind}
                 onChange={(e) => setForm({ ...form, kind: e.target.value as VocabKind })}
@@ -77,7 +82,7 @@ function WordRow({ word, index, editable, showKind, onChanged, status }: {
           {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
           <div className="flex gap-2 sm:col-span-2">
             <Btn type="submit" size="sm" disabled={busy || !form.word.trim()}>{busy ? 'Đang lưu...' : 'Lưu'}</Btn>
-            <Btn kind="ghost" size="sm" onClick={() => { setEditing(false); setForm({ word: word.word, meaning: word.meaning, example: word.example, kind: word.kind }) }}>Hủy</Btn>
+            <Btn kind="ghost" size="sm" onClick={() => { setEditing(false); setForm(initial()) }}>Hủy</Btn>
           </div>
         </form>
       </li>
@@ -90,10 +95,12 @@ function WordRow({ word, index, editable, showKind, onChanged, status }: {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-lg font-black" style={{ color: C.ink }}>{word.word}</span>
+          <PosChips pos={word.pos} />
           {word.meaning && <span className="font-semibold" style={{ color: C.muted }}>{word.meaning}</span>}
           {status && <span className="text-xs font-bold" style={{ color: C.muted }} title={STATUS_INFO[status].label}>{STATUS_INFO[status].dot} {STATUS_INFO[status].label}</span>}
           {word.addedByTeacher && <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: C.sunSoft, color: C.ink }}>Cô ghi</span>}
         </div>
+        <IpaLine ipaUS={word.ipaUS} ipaUK={word.ipaUK} />
         {word.example && <div className="text-sm italic" style={{ color: C.muted }}>“{word.example}”</div>}
         {showKind && <div className="mt-1"><KindBadge kind={word.kind} /></div>}
         {error && <div className="mt-2"><Alert>{error}</Alert></div>}

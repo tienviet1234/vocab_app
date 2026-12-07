@@ -27,13 +27,22 @@ describe('parsePastedText', () => {
     expect(words(parsePastedText('well-known'))).toEqual([['well-known', '', '']])
   })
 
-  it('drops numbering and bullets, IPA; keeps the word class in the meaning', () => {
+  it('drops numbering and bullets; IPA and part of speech become their own fields', () => {
     const rows = parsePastedText('1. apple /ˈæp.əl/ (n): quả táo\n2) run (v) - chạy\n• happy (adj) : vui')
     expect(words(rows)).toEqual([
-      ['apple', '(n) quả táo', ''],
-      ['run', '(v) chạy', ''],
-      ['happy', '(adj) vui', ''],
+      ['apple', 'quả táo', ''],
+      ['run', 'chạy', ''],
+      ['happy', 'vui', ''],
     ])
+    expect(rows[0]).toMatchObject({ ipaUS: 'ˈæp.əl', ipaUK: 'ˈæp.əl', pos: ['noun'] })
+    expect(rows[1]).toMatchObject({ pos: ['verb'] })
+    expect(rows[1].ipaUS).toBeUndefined() // not written → filled from the dictionary later
+  })
+
+  it('a word class that is not a part of speech stays in the meaning: "(phr)"', () => {
+    const [row] = parsePastedText('get up (phr) - thức dậy')
+    expect(row).toMatchObject({ word: 'get up', meaning: '(phr) thức dậy' })
+    expect(row.pos).toBeUndefined()
   })
 
   it('a word alone on a line is fine (meaning can be added later)', () => {
@@ -64,6 +73,23 @@ describe('parseTableRows (Excel file)', () => {
     const rows = parseTableRows([[1, 'dog', 'con chó'], [2, 'cat', 'con mèo', 'Cats sleep.'], ['', '', '']])
     expect(words(rows)).toEqual([['dog', 'con chó', ''], ['cat', 'con mèo', 'Cats sleep.']])
   })
+  it('reads Phiên âm / Phiên âm Mỹ / Phiên âm Anh / Loại từ columns', () => {
+    const [both, split] = parseTableRows([
+      ['Từ', 'Phiên âm', 'Loại từ', 'Nghĩa'],
+      ['apple', '/ˈæp.əl/', 'n', 'quả táo'],
+      ['tomato', '', 'danh từ', 'cà chua'],
+    ])
+    expect(both).toMatchObject({ word: 'apple', meaning: 'quả táo', ipaUS: 'ˈæp.əl', ipaUK: 'ˈæp.əl', pos: ['noun'] })
+    // empty cell = not written → left for the dictionary
+    expect(split.ipaUS).toBeUndefined()
+    expect(split.pos).toEqual(['noun'])
+    const [row] = parseTableRows([['Word', 'Meaning', 'Phiên âm Mỹ', 'Phiên âm Anh'], ['tomato', 'cà chua', 'təˈmeɪ.t̬oʊ', '/təˈmɑː.təʊ/']])
+    expect(row).toMatchObject({ ipaUS: 'təˈmeɪ.t̬oʊ', ipaUK: 'təˈmɑː.təʊ' })
+  })
+  it('no header: a cell that is only an IPA or only a part of speech is recognised', () => {
+    const [row] = parseTableRows([[1, 'apple', '/ˈæp.əl/', '(n)', 'quả táo', 'I like apples.']])
+    expect(row).toMatchObject({ word: 'apple', meaning: 'quả táo', example: 'I like apples.', ipaUS: 'ˈæp.əl', pos: ['noun'] })
+  })
   it('numbers as words are kept when they are the only cell', () => {
     expect(words(parseTableRows([['100']]))).toEqual([['100', '', '']])
   })
@@ -79,6 +105,14 @@ describe('markDuplicates / itemsToSave', () => {
       'Từ dài quá 100 ký tự.',
     ])
     expect(itemsToSave(rows)).toEqual([{ word: 'banana', meaning: 'chuối', example: '' }])
+  })
+
+  it('itemsToSave sends pronunciation / part of speech only when known', () => {
+    const items = itemsToSave(parsePastedText('apple /ˈæp.əl/ (n) - táo\ncat - mèo'))
+    expect(items).toEqual([
+      { word: 'apple', meaning: 'táo', example: '', ipaUS: 'ˈæp.əl', ipaUK: 'ˈæp.əl', pos: ['noun'] },
+      { word: 'cat', meaning: 'mèo', example: '' },
+    ])
   })
 
   it('preview agrees with what the server will insert', () => {

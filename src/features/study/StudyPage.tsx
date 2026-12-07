@@ -9,6 +9,7 @@ import { enqueueReview, newAnswerId } from '@/lib/reviewQueue'
 import { useReviewQueue } from '@/lib/useReviewQueue'
 import { boxService } from '@/lib/boxService'
 import { BoxArt } from '@/features/boxes/BoxArt'
+import { IpaLine, PosChips } from '@/features/vocab/WordDetails'
 import { useAuthStore } from '@/store/authStore'
 import { longDayLabel } from '@/business/lessonDays'
 import { buildQuestion, isTypedCorrect, typingHint, type PoolWord, type Question, type StudyItem } from '@/business/quiz'
@@ -134,6 +135,7 @@ function Flashcard({ item, retry, onNext }: { item: StudyItem; retry: boolean; o
         {retry ? 'Xem lại từ này nhé' : '✨ Từ mới'}
       </div>
       <div className="text-5xl font-black break-words" style={{ color: C.ink }}>{item.word}</div>
+      <WordSound item={item} big />
       {item.meaning && <div className="text-2xl font-bold" style={{ color: C.muted }}>{item.meaning}</div>}
       {item.example && <div className="italic" style={{ color: C.muted }}>“{item.example}”</div>}
       <Btn size="lg" onClick={onNext} autoFocus>Em nhớ rồi, kiểm tra thôi →</Btn>
@@ -176,9 +178,10 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
   return (
     <Card className="space-y-5 py-8">
       {question.kind === 'meaningToWord' && <Prompt label="Từ nào có nghĩa là" big={item.meaning} />}
-      {question.kind === 'wordToMeaning' && <Prompt label="Nghĩa của từ" big={item.word} />}
+      {/* Pronunciation only where the English word is already on screen — under a meaning it gives the answer away. */}
+      {question.kind === 'wordToMeaning' && <Prompt label="Nghĩa của từ" big={item.word} sound={item} />}
       {question.kind === 'typing' && <Prompt label="Gõ từ tiếng Anh có nghĩa là" big={item.meaning} />}
-      {question.kind === 'selfGrade' && <Prompt label="Em có nhớ từ này nghĩa là gì không?" big={item.word} sub={item.example} />}
+      {question.kind === 'selfGrade' && <Prompt label="Em có nhớ từ này nghĩa là gì không?" big={item.word} sub={item.example} sound={item} />}
 
       {(question.kind === 'meaningToWord' || question.kind === 'wordToMeaning') && (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -238,6 +241,7 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
           <div className="text-lg" style={{ color: C.ink }}>
             <b>{item.word}</b>{item.meaning ? ` — ${item.meaning}` : ''}
           </div>
+          <WordSound item={item} />
           {!lastCorrect && <div className="text-sm font-semibold" style={{ color: C.muted }}>Từ này sẽ quay lại cuối buổi.</div>}
           <Btn size="lg" onClick={onNext} autoFocus>Tiếp →</Btn>
         </div>
@@ -246,12 +250,27 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext }: {
   )
 }
 
-function Prompt({ label, big, sub }: { label: string; big: string; sub?: string }) {
+function Prompt({ label, big, sub, sound }: { label: string; big: string; sub?: string; sound?: StudyItem }) {
   return (
     <div className="space-y-2 text-center">
       <div className="font-extrabold" style={{ color: C.muted }}>{label}</div>
       <div className="text-4xl font-black break-words" style={{ color: C.ink }}>{big}</div>
+      {sound && <WordSound item={sound} />}
       {sub && <div className="italic" style={{ color: C.muted }}>“{sub}”</div>}
+    </div>
+  )
+}
+
+/** Part of speech + pronunciation (in the accent chosen on this device); nothing when both are empty. */
+function WordSound({ item, big = false }: { item: StudyItem; big?: boolean }) {
+  const pos = item.pos ?? []
+  const ipaUS = item.ipaUS ?? ''
+  const ipaUK = item.ipaUK ?? ''
+  if (!pos.length && !ipaUS && !ipaUK) return null
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2" data-testid="word-sound">
+      <PosChips pos={pos} />
+      <IpaLine ipaUS={ipaUS} ipaUK={ipaUK} big={big} />
     </div>
   )
 }

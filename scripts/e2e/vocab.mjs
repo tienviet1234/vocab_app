@@ -82,7 +82,10 @@ try {
   await t.waitForTimeout(600)
   const afterPaste = await wordsIn(cs)
   check('T4b paste saved once (double-click safe), word class kept', afterPaste.length === 4 && afterPaste.includes('T-shirt'), afterPaste.join(','))
-  check('T4c "(n)" moved into the meaning', await cs.getByText('(n) quả chuối').isVisible())
+  // Since phase 6 "(n)" is the part of speech, not part of the meaning.
+  const bananaRow = cs.locator('li', { hasText: 'banana' })
+  const bananaText = await bananaRow.textContent()
+  check('T4c "(n)" became the part of speech, meaning clean', bananaText.includes('quả chuối') && !bananaText.includes('(n)') && await bananaRow.getByLabel('Danh từ').isVisible(), bananaText)
 
   // T5 upload a real Excel file
   await cs.getByRole('tab', { name: '📄 Tải file Excel' }).click()

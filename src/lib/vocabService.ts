@@ -1,6 +1,7 @@
 import { api } from './api'
 import type { DaySummary } from '@/business/lessonDays'
 import type { StudentVocabKind, VocabKind } from '../../server/src/utils/vocabRules'
+import type { DictEntry, PosCode } from '../../server/src/utils/dictionaryRules'
 
 export type { StudentVocabKind, VocabKind }
 
@@ -12,6 +13,11 @@ export interface VocabWord {
   word: string
   meaning: string
   example: string
+  /** Without slashes; '' = none. */
+  ipaUS: string
+  ipaUK: string
+  /** Main part of speech first. */
+  pos: PosCode[]
   createdAt: string
   studentId?: string
   studentName?: string
@@ -24,13 +30,16 @@ export interface SaveResult {
   skipped: { word: string; reason: 'duplicate' | 'invalid' }[]
 }
 
+/** Pronunciation / part of speech left out = the server fills them from its dictionary. */
+export interface NewItem { word: string; meaning: string; example: string; ipaUS?: string; ipaUK?: string; pos?: PosCode[] }
+
 export interface NewWords {
   classId: string
   date: string
   scope: 'class' | 'student'
   kind: VocabKind
   studentId?: string
-  items: { word: string; meaning: string; example: string }[]
+  items: NewItem[]
 }
 
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
@@ -39,9 +48,16 @@ export const vocabService = {
   days: (classId: string) => data<DaySummary[]>(api.get(`/classes/${classId}/vocab-days`)),
   ofDay: (classId: string, date: string) => data<VocabWord[]>(api.get('/vocab-words', { params: { classId, date } })),
   create: (body: NewWords) => data<SaveResult>(api.post('/vocab-words', body)),
-  update: (id: string, body: { word?: string; meaning?: string; example?: string; kind?: VocabKind }) =>
+  update: (id: string, body: { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: PosCode[] }) =>
     data<VocabWord>(api.put(`/vocab-words/${id}`, body)),
   remove: (id: string) => data<{ id: string }>(api.delete(`/vocab-words/${id}`)),
+}
+
+export const dictionaryService = {
+  lookup: (words: string[]) => data<(DictEntry & { word: string })[]>(api.get('/dictionary-entries', { params: { words } })),
+  /** Fill EMPTY pronunciation / part of speech of saved words (teacher: whole class; student: own words). */
+  fill: (classId: string, date?: string) =>
+    data<{ checked: number; filled: number; notFound: number }>(api.post(`/classes/${classId}/dictionary-fills`, date ? { date } : {})),
 }
 
 export const KIND_INFO: Record<VocabKind, { emoji: string; label: string; studentLabel: string }> = {

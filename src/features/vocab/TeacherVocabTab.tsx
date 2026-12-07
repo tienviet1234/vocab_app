@@ -8,6 +8,7 @@ import { AddWordsPanel } from './AddWordsPanel'
 import { DayPicker } from './DayPicker'
 import { KindBadge, WordList } from './WordList'
 import { useVocabDay } from './useVocabDay'
+import { AccentPicker, FillDetailsButton } from './WordDetails'
 
 /** Teacher: the class list of each lesson day + every student's notebook of that day. */
 export function TeacherVocabTab({ classId, students }: { classId: string; students: ClassStudent[] }) {
@@ -24,10 +25,15 @@ export function TeacherVocabTab({ classId, students }: { classId: string; studen
       {words.isError && <Alert>{errorMessage(words.error)}</Alert>}
 
       <Card className="space-y-3">
-        <h3 className="text-xl font-black" style={{ color: C.ink }}>📚 Từ của buổi học ({classWords.length})</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xl font-black" style={{ color: C.ink }}>📚 Từ của buổi học ({classWords.length})</h3>
+          <AccentPicker />
+        </div>
         {words.isLoading ? <Spinner /> : (
           <WordList words={classWords} canEdit={() => true} onChanged={refresh} emptyText="Chưa có từ nào cho buổi này. Thêm ở bên dưới." />
         )}
+        {/* Teacher fill covers the class list AND the notebooks of this day. */}
+        <FillDetailsButton key={`fill-${date}`} classId={classId} date={date} onDone={refresh} words={words.data ?? []} />
         {/* key: a new day starts a fresh panel — no 'Đã lưu…' message carried over from another day. */}
         <AddWordsPanel
           key={date}
@@ -106,7 +112,7 @@ function NotebooksCard({ classId, date, students, notebook, loading, refresh }: 
             <option value="">— Chọn học sinh —</option>
             {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Loại từ">
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Ghi vào sổ vì">
             {STUDENT_KINDS.map((k) => (
               <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
                 className="rounded-xl px-3 py-2 text-sm font-bold"

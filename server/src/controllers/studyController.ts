@@ -22,7 +22,7 @@ async function studyWords(classId: string, studentId: string) {
   return VocabWord.find({
     classId,
     $or: [{ scope: 'class' }, { scope: 'student', studentId }],
-  }, 'date scope kind word meaning example createdAt').lean()
+  }, 'date scope kind word meaning example ipaUS ipaUK pos createdAt').lean()
 }
 
 async function progressMap(studentId: string, wordIds: unknown[]): Promise<Map<string, Progress>> {
@@ -49,7 +49,7 @@ export const studyItems = asyncHandler(async (req: Request, res: Response) => {
     today,
     mode: date ? 'day' : 'review',
     items: queue.map((w) => ({
-      id: w.id, date: w.date, scope: w.scope, kind: w.kind, word: w.word, meaning: w.meaning, example: w.example,
+      id: w.id, date: w.date, scope: w.scope, kind: w.kind, word: w.word, meaning: w.meaning, example: w.example, ipaUS: w.ipaUS ?? '', ipaUK: w.ipaUK ?? '', pos: w.pos ?? [],
       progress: progress.get(w.id) ?? null,
     })),
     // Wrong options for multiple-choice questions: other words that have a meaning.

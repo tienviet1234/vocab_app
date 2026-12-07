@@ -1,5 +1,6 @@
 import { Schema, model, type Document, type Types } from 'mongoose'
 import { VOCAB_KINDS, VOCAB_LIMITS, type VocabKind, type VocabScope } from '../utils/vocabRules.js'
+import { IPA_MAX, POS_CODES, POS_MAX, type PosCode } from '../utils/dictionaryRules.js'
 
 /** One word of one class on one lesson day — see utils/vocabRules.ts. */
 export interface IVocabWord extends Document {
@@ -13,6 +14,11 @@ export interface IVocabWord extends Document {
   word: string
   meaning: string
   example: string
+  /** Pronunciation without slashes (utils/dictionaryRules.ts); '' = none. Old words may lack it. */
+  ipaUS?: string
+  ipaUK?: string
+  /** Parts of speech, main one first. */
+  pos?: PosCode[]
   createdBy: Types.ObjectId
   createdAt: Date
   updatedAt: Date
@@ -28,6 +34,9 @@ const VocabWordSchema = new Schema<IVocabWord>(
     word: { type: String, required: true, trim: true, maxlength: VOCAB_LIMITS.word },
     meaning: { type: String, default: '', trim: true, maxlength: VOCAB_LIMITS.meaning },
     example: { type: String, default: '', trim: true, maxlength: VOCAB_LIMITS.example },
+    ipaUS: { type: String, default: '', maxlength: IPA_MAX },
+    ipaUK: { type: String, default: '', maxlength: IPA_MAX },
+    pos: { type: [{ type: String, enum: POS_CODES }], default: [], validate: (v: string[]) => v.length <= POS_MAX },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

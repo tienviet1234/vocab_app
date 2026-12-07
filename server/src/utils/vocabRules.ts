@@ -11,6 +11,8 @@
  *   for that student.
  */
 
+import { IPA_MAX, cleanIpa, cleanPosList, ipaBody, type PosCode } from './dictionaryRules.js'
+
 export const VOCAB_KINDS = ['lesson', 'assigned', 'notMemorized', 'notUnderstood'] as const
 export type VocabKind = (typeof VOCAB_KINDS)[number]
 export type StudentVocabKind = Exclude<VocabKind, 'lesson'>
@@ -23,6 +25,20 @@ export interface VocabItemInput {
   word: string
   meaning?: string
   example?: string
+  /** Pronunciation / part of speech. Absent = not given → the server fills it from the
+   *  dictionary; '' / [] = given as empty (the teacher cleared it) → kept empty. */
+  ipaUS?: string
+  ipaUK?: string
+  pos?: readonly string[]
+}
+
+/** What gets stored for the optional pronunciation / part-of-speech fields that were given. */
+export function cleanWordDetails(item: Pick<VocabItemInput, 'ipaUS' | 'ipaUK' | 'pos'>): { ipaUS?: string; ipaUK?: string; pos?: PosCode[] } {
+  return {
+    ...(item.ipaUS !== undefined ? { ipaUS: cleanIpa(item.ipaUS) } : {}),
+    ...(item.ipaUK !== undefined ? { ipaUK: cleanIpa(item.ipaUK) } : {}),
+    ...(item.pos !== undefined ? { pos: cleanPosList(item.pos) } : {}),
+  }
 }
 
 /** Same spelling as typed, with spaces tidied (what gets stored). */
@@ -54,11 +70,12 @@ export function itemProblem(item: VocabItemInput): string | null {
   if (word.length > VOCAB_LIMITS.word) return `Từ dài quá ${VOCAB_LIMITS.word} ký tự.`
   if ((item.meaning ?? '').trim().length > VOCAB_LIMITS.meaning) return `Nghĩa dài quá ${VOCAB_LIMITS.meaning} ký tự.`
   if ((item.example ?? '').trim().length > VOCAB_LIMITS.example) return `Câu ví dụ dài quá ${VOCAB_LIMITS.example} ký tự.`
+  for (const ipa of [item.ipaUS, item.ipaUK]) if (ipa && ipaBody(ipa).length > IPA_MAX) return `Phiên âm dài quá ${IPA_MAX} ký tự.`
   return null
 }
 
 export interface VocabInsertPlan {
-  toInsert: { word: string; meaning: string; example: string }[]
+  toInsert: ({ word: string; meaning: string; example: string } & ReturnType<typeof cleanWordDetails>)[]
   /** Not inserted, with the reason — reported back, nothing silently dropped. */
   skipped: { word: string; reason: 'duplicate' | 'invalid' }[]
 }
@@ -83,7 +100,7 @@ export function planVocabInsert(existingWords: string[], incoming: VocabItemInpu
       continue
     }
     seen.add(key)
-    plan.toInsert.push({ word, meaning: (item.meaning ?? '').trim(), example: (item.example ?? '').trim() })
+    plan.toInsert.push({ word, meaning: (item.meaning ?? '').trim(), example: (item.example ?? '').trim(), ...cleanWordDetails(item) })
   }
   return plan
 }

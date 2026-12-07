@@ -11,6 +11,7 @@ import { AddWordsPanel } from '@/features/vocab/AddWordsPanel'
 import { DayPicker } from '@/features/vocab/DayPicker'
 import { WordList } from '@/features/vocab/WordList'
 import { useVocabDay } from '@/features/vocab/useVocabDay'
+import { AccentPicker, FillDetailsButton } from '@/features/vocab/WordDetails'
 
 /** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
 export function StudentClassPage() {
@@ -53,7 +54,10 @@ export function StudentClassPage() {
       )}
 
       <Card className="space-y-2">
-        <h2 className="text-xl font-black" style={{ color: C.ink }}>📚 Từ cô dạy ({classWords.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-black" style={{ color: C.ink }}>📚 Từ cô dạy ({classWords.length})</h2>
+          <AccentPicker />
+        </div>
         {words.isLoading ? <Spinner /> : (
           <WordList words={classWords} canEdit={() => false} onChanged={refresh} statusOf={statusOf} emptyText="Cô chưa đưa từ của buổi này lên." />
         )}
@@ -64,6 +68,8 @@ export function StudentClassPage() {
           <h2 className="text-xl font-black" style={{ color: C.ink }}>📒 Sổ từ của em ({mine.length})</h2>
           <p className="text-sm" style={{ color: C.muted }}>Ghi lại những từ em cần học thêm của buổi này. Từ có nhãn "Cô ghi" là cô thêm cho em.</p>
         </div>
+        {/* Only words the student wrote: the teacher's entries stay the teacher's. */}
+        <FillDetailsButton key={`fill-${date}`} classId={id} date={date} onDone={refresh} words={mine.filter((w) => !w.addedByTeacher)} />
         {STUDENT_KINDS.map((k) => {
           const list = mine.filter((w) => w.kind === k)
           if (!list.length) return null
@@ -77,8 +83,8 @@ export function StudentClassPage() {
         })}
 
         <div className="space-y-2">
-          <div className="font-extrabold" style={{ color: C.ink }}>Em muốn thêm từ loại nào?</div>
-          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Loại từ">
+          <div className="font-extrabold" style={{ color: C.ink }}>Em ghi từ vào sổ vì sao?</div>
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Ghi vào sổ vì">
             {STUDENT_KINDS.map((k) => (
               <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
                 className="rounded-2xl px-3 py-3 text-left font-extrabold transition"

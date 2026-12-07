@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { POS_CODES, POS_MAX } from '../utils/dictionaryRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
 export const idParams = z.object({ id: objectId })
@@ -42,6 +43,9 @@ const vocabItem = z.object({
   word: z.string().max(1000),
   meaning: z.string().max(3000).optional(),
   example: z.string().max(5000).optional(),
+  ipaUS: z.string().max(300).optional(),
+  ipaUK: z.string().max(300).optional(),
+  pos: z.array(z.enum(POS_CODES)).max(POS_MAX).optional(),
 })
 
 export const vocabDaysQuery = z.object({ studentId: objectId.optional() })
@@ -58,8 +62,18 @@ export const vocabUpdateBody = z.object({
   word: z.string().max(1000).optional(),
   meaning: z.string().max(3000).optional(),
   example: z.string().max(5000).optional(),
+  ipaUS: z.string().max(300).optional(),
+  ipaUK: z.string().max(300).optional(),
+  pos: z.array(z.enum(POS_CODES)).max(POS_MAX).optional(),
   kind: vocabKind.optional(),
 })
+
+// Dictionary: ?words=apple&words=ice%20cream (axios sends words[]=… — both accepted).
+export const dictionaryQuery = z.object({
+  words: z.union([z.string().max(100), z.array(z.string().max(100)).max(200, 'Mỗi lần tra tối đa 200 từ.')])
+    .transform((v) => (Array.isArray(v) ? v : [v])),
+})
+export const dictionaryFillBody = z.object({ date: lessonDate.optional() })
 
 // ─── Study ───────────────────────────────────────────────────────────────────
 export const studyItemsQuery = z.object({ date: lessonDate.optional() })

@@ -7,12 +7,13 @@ import { WordProgress } from '../models/Study.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, forbidden, notFound, conflict } from '../utils/response.js'
 import {
-  canWriteVocab, cleanWord, isValidLessonDate, itemProblem, kindFitsScope, planVocabInsert, readableOwner, vocabKey,
+  canWriteVocab, cleanWord, cleanWordDetails, isValidLessonDate, itemProblem, kindFitsScope, planVocabInsert, readableOwner, vocabKey,
   type VocabActor, type VocabItemInput, type VocabKind, type VocabScope,
 } from '../utils/vocabRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { lookupWord } from '../services/dictionary.js'
 
-async function actorFor(req: Request, classId: string) {
+export async function actorFor(req: Request, classId: string) {
   const cls = await ClassModel.findById(classId, 'teacherId studentIds').lean()
   if (!cls) return null
   const user = (req as AuthRequest).user!
@@ -34,11 +35,11 @@ function visibleFilter(classId: string, owner: string | undefined) {
     : base
 }
 
-function view(w: Pick<IVocabWord, 'date' | 'scope' | 'kind' | 'word' | 'meaning' | 'example' | 'createdAt'> & { _id: unknown; studentId?: unknown; createdBy: unknown }, names?: Map<string, string>) {
+function view(w: Pick<IVocabWord, 'date' | 'scope' | 'kind' | 'word' | 'meaning' | 'example' | 'ipaUS' | 'ipaUK' | 'pos' | 'createdAt'> & { _id: unknown; studentId?: unknown; createdBy: unknown }, names?: Map<string, string>) {
   const studentId = w.studentId ? String(w.studentId) : undefined
   return {
     id: String(w._id), date: w.date, scope: w.scope, kind: w.kind,
-    word: w.word, meaning: w.meaning, example: w.example, createdAt: w.createdAt,
+    word: w.word, meaning: w.meaning, example: w.example, ipaUS: w.ipaUS ?? '', ipaUK: w.ipaUK ?? '', pos: w.pos ?? [], createdAt: w.createdAt,
     ...(studentId ? { studentId, studentName: names?.get(studentId) ?? '', addedByTeacher: String(w.createdBy) !== studentId } : {}),
   }
 }
@@ -115,12 +116,19 @@ export const createVocabWords = asyncHandler(async (req: Request, res: Response)
   const plan = planVocabInsert(existing.map((w) => w.word), items)
   const docs = plan.toInsert.length
     ? await VocabWord.insertMany(plan.toInsert.map((item) => ({
-        ...item, classId, date, scope, kind, createdBy: actor.userId,
+        ...withDictionary(item), classId, date, scope, kind, createdBy: actor.userId,
         ...(owner ? { studentId: owner } : {}),
       })))
     : []
   created(res, { added: docs.map((d) => view(d.toObject())), skipped: plan.skipped })
 })
+
+/** Pronunciation / part of speech the client did not send at all → from the dictionary. */
+function withDictionary<T extends { word: string; ipaUS?: string; ipaUK?: string; pos?: string[] }>(item: T) {
+  if (item.ipaUS !== undefined && item.ipaUK !== undefined && item.pos !== undefined) return item
+  const entry = lookupWord(item.word)
+  return { ...item, ipaUS: item.ipaUS ?? entry.us, ipaUK: item.ipaUK ?? entry.uk, pos: item.pos ?? entry.pos }
+}
 
 async function loadForWrite(req: Request, res: Response) {
   const doc = await VocabWord.findById(req.params.id).lean()
@@ -137,14 +145,14 @@ async function loadForWrite(req: Request, res: Response) {
 export const updateVocabWord = asyncHandler(async (req: Request, res: Response) => {
   const doc = await loadForWrite(req, res)
   if (!doc) return
-  const body = req.body as { word?: string; meaning?: string; example?: string; kind?: VocabKind }
+  const body = req.body as { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: string[] }
   const next = {
     word: body.word !== undefined ? cleanWord(body.word) : doc.word,
     meaning: body.meaning !== undefined ? body.meaning.trim() : doc.meaning,
     example: body.example !== undefined ? body.example.trim() : doc.example,
     kind: body.kind ?? doc.kind,
   }
-  const problem = itemProblem(next)
+  const problem = itemProblem({ ...next, ipaUS: body.ipaUS, ipaUK: body.ipaUK })
   if (problem) { badRequest(res, problem); return }
   if (!kindFitsScope(next.kind, doc.scope)) { badRequest(res, 'Loại từ không khớp với danh sách.'); return }
 
@@ -158,7 +166,7 @@ export const updateVocabWord = asyncHandler(async (req: Request, res: Response) 
       return
     }
   }
-  const updated = await VocabWord.findOneAndUpdate({ _id: doc._id }, { $set: next }, { new: true }).lean()
+  const updated = await VocabWord.findOneAndUpdate({ _id: doc._id }, { $set: { ...next, ...cleanWordDetails(body) } }, { new: true }).lean()
   ok(res, view(updated!))
 })
 

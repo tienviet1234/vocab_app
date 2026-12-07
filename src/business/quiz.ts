@@ -4,6 +4,7 @@
  */
 import { vocabKey } from '../../server/src/utils/vocabRules'
 import type { Progress } from '../../server/src/utils/srsRules'
+import type { PosCode } from '../../server/src/utils/dictionaryRules'
 
 export interface StudyItem {
   id: string
@@ -12,6 +13,10 @@ export interface StudyItem {
   example: string
   date: string
   progress: Progress | null
+  /** Pronunciation without slashes ('' = none) and parts of speech; may be absent on old data. */
+  ipaUS?: string
+  ipaUK?: string
+  pos?: PosCode[]
 }
 export interface PoolWord { id: string; word: string; meaning: string }
 

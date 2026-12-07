@@ -36,6 +36,14 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - Kiểm tra phát hộp chạy sau mỗi câu trả lời; lỗi ở đó KHÔNG được làm mất câu trả lời (đã lưu trước), câu sau kiểm lại.
 - Linh vật ở `server/src/utils/mascots.ts` (dùng chung máy + server) — không đổi/xóa `id` đã phát. Tỉ lệ `ODDS` hiện công khai cho học sinh; đổi tỉ lệ thì đổi cả test.
 
+## Phiên âm & loại từ (đợt 6)
+- Từ điển nằm SẴN trong app (`server/data/dictionary.tsv.gz`, ~236.000 mục), không gọi dịch vụ ngoài (dữ liệu trẻ em). Dựng lại bằng `cd server && npx tsx src/scripts/buildDictionary.ts <thư mục tải>` rồi commit file .gz. Nguồn: ipa-dict en_US + Britfone (MIT) + WordNet 3.0; KHÔNG dùng ipa-dict en_UK (GPL). Giấy phép ở `server/data/LICENSES.md`.
+- Mọi quy tắc đổi phiên âm/loại từ ở `server/src/utils/dictionaryRules.ts` (có test, máy dùng chung). ipa-dict không xếp cách đọc theo độ phổ biến: từ thông dụng mà bản đầu là kiểu Anh thì thêm vào `US_PREFERRED_VARIANT` (VD tomato, either, vase) + test, rồi dựng lại từ điển và so `diff` chỉ đổi đúng các dòng đó.
+- Lưu từ: trường KHÔNG gửi = server tự điền; gửi '' / [] = giữ trống (giáo viên cố ý xóa). "Điền còn trống" chỉ điền ô trống, không bao giờ ghi đè; học sinh chỉ điền từ chính em ghi.
+- Nút "✨ Điền phiên âm…" chỉ đếm từ mà từ điển ĐIỀN ĐƯỢC (`fillableWords`, cùng `fillEmptyDetails` với server). Britfone chỉ có ~15.000 từ Anh-Anh, đếm mọi ô trống thì nút hiện mãi mà bấm không điền được gì.
+- Màn Học: phiên âm chỉ hiện khi từ tiếng Anh đã ở trên màn (thẻ từ mới, câu "nghĩa của từ", tự chấm, sau khi trả lời) — KHÔNG hiện dưới nghĩa (lộ đáp án).
+- Ô gõ từng từ: lưu xong chỉ xóa ô nếu nội dung vẫn là từ vừa lưu (gõ từ tiếp theo trong lúc chờ không bị mất); chỉnh tay phiên âm gắn với ĐÚNG 1 từ (`touchedFor`), không mang sang từ sau.
+
 ## Trước khi báo xong / push
 `npm run verify` (lint + test + build cả 2 phía) và `npm run e2e` (kịch bản trình duyệt trên bản build) phải đạt. Lỗi thì dừng, không push.
 - Kịch bản trình duyệt "hết thời gian chờ" ở bước đơn giản / server "tự chết" không log (mã 255, -1): kiểm tra RAM trống TRƯỚC khi nghi app (máy 8 GB, 02/12 còn 39 MB → Edge và node bị dừng). Thông báo "exit 255" của tác vụ nền chỉ là lớp bash bao ngoài; node bên trong có thể vẫn sống (Vite nghe IPv6 `localhost`, dò `127.0.0.1` báo nhầm là tắt).

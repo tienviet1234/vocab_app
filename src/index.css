@@ -37,3 +37,28 @@ body { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .box-wiggle, .box-burst, .mascot-reveal, .mascot-glow { animation: none; }
 }
+
+/* ── Bảng thi đua: one orchestrated entrance (podium rises, week stickers stamp on) ── */
+@keyframes podium-rise {
+  0% { transform: translateY(40%) scaleY(0.3); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes sticker-stamp {
+  0% { transform: scale(1.6) rotate(var(--tilt, -4deg)); opacity: 0; }
+  60% { transform: scale(0.92) rotate(var(--tilt, -4deg)); opacity: 1; }
+  100% { transform: scale(1) rotate(var(--tilt, -4deg)); }
+}
+@keyframes goal-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.podium-rise { animation: podium-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: 50% 100%; }
+.sticker-stamp { animation: sticker-stamp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.goal-pop { animation: goal-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.board { scrollbar-color: var(--board-line) transparent; }
+.board ::selection { background: var(--board-gold); color: var(--board-deep); }
+.board :focus-visible { outline: 3px solid var(--board-gold); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .podium-rise, .sticker-stamp, .goal-pop { animation: none; }
+}

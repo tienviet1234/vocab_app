@@ -112,6 +112,8 @@ function ClassHeader({ cls }: { cls: TeacherClassDetail }) {
           {cls.archived && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: C.line, color: C.muted }}>Đã đóng</span>}
           <Btn kind="ghost" size="sm" onClick={() => setEditing(true)}>Đổi tên</Btn>
           <Btn kind="ghost" size="sm" onClick={toggleArchive} disabled={busy}>{cls.archived ? 'Mở lại lớp' : 'Đóng lớp'}</Btn>
+          <Link to={`/app/classes/${cls.id}/leaderboard`}><Btn kind="soft" size="sm">🏆 Bảng thi đua · 📺 chiếu TV</Btn></Link>
+          {cls.leaderboardOn === false && <span className="text-sm font-bold" style={{ color: C.muted }}>(đang ẩn với học sinh)</span>}
         </div>
       )}
       {error && <Alert>{error}</Alert>}

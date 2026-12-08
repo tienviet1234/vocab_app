@@ -9,6 +9,8 @@ export const C = {
   coralSoft: '#FFE9E2',
   mint: '#1FA463',
   mintSoft: '#E1F7EB',
+  /** Mint as TEXT (≥ 4.5:1 on white and on sunSoft); `mint` stays for fills. */
+  mintInk: '#13703F',
   danger: '#D93A3A',
   dangerSoft: '#FDE7E7',
   ink: '#1E1B3A',
@@ -16,6 +18,23 @@ export const C = {
   line: '#E6E3F5',
   bg: '#F7F5FF',
   white: '#FFFFFF',
+} as const
+
+/** "Bảng thi đua" (class leaderboard): a deep purple felt board, white sticker tiles, podium metals. */
+export const BOARD = {
+  field: '#2C1C7A',
+  fieldDeep: '#1F135C',
+  /** Secondary text on the field (tinted from the field's hue, ≥ 4.5:1 on it). */
+  soft: '#D6CCFF',
+  line: '#4A389E',
+  gold: '#FFC83D',
+  goldDeep: '#B07A00',
+  silver: '#D5DAE6',
+  silverDeep: '#5E6680',
+  bronze: '#F2A36B',
+  bronzeDeep: '#8E4A1C',
+  sticker: '#2FD27F',
+  stickerInk: '#0B4A2A',
 } as const
 
 /** Fixed colours of the mascot/box drawings (mascot body colours live in server/src/utils/mascots.ts). */

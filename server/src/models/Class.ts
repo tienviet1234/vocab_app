@@ -12,6 +12,8 @@ export interface IClass extends Document {
   archived: boolean
   /** Boxes of the "Xếp loại từ" exercise (utils/posSortRules.ts); absent = the default 3. */
   posBoxes?: PosCode[]
+  /** Class leaderboard shown to students (on unless the teacher turns it off). */
+  leaderboardOn: boolean
   createdAt: Date
   updatedAt: Date
 }
@@ -23,6 +25,7 @@ const ClassSchema = new Schema<IClass>(
     joinCode: { type: String, required: true, unique: true },
     studentIds: [{ type: Schema.Types.ObjectId, ref: 'User', index: true }],
     archived: { type: Boolean, default: false },
+    leaderboardOn: { type: Boolean, default: true },
     posBoxes: {
       type: [{ type: String, enum: POS_CODES }],
       default: undefined,

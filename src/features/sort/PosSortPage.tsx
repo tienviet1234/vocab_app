@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
+import { TodayStars } from '@/features/points/DailyGoalCard'
 import { errorMessage } from '@/lib/api'
 import { posSortService } from '@/lib/posSortService'
 import { enqueueReview, newAnswerId } from '@/lib/reviewQueue'
@@ -109,7 +110,7 @@ function Round({ classId, title, boxes, items, skipped }: { classId: string; tit
       <SaveStatus pending={queue.pending} flushing={queue.flushing} dropped={queue.dropped} onRetry={() => void queue.retry()} />
 
       {finished ? (
-        <Finished state={state} classId={classId} onAgain={(missed) => setState(startSort(missed))} />
+        <Finished state={state} classId={classId} saved={queue.pending === 0} onAgain={(missed) => setState(startSort(missed))} />
       ) : step ? (
         <Card className="space-y-5 py-8">
           <div className="space-y-2 text-center">
@@ -165,13 +166,14 @@ function Round({ classId, title, boxes, items, skipped }: { classId: string; tit
   )
 }
 
-function Finished({ state, classId, onAgain }: { state: SortState; classId: string; onAgain: (missed: SortItem[]) => void }) {
+function Finished({ state, classId, saved, onAgain }: { state: SortState; classId: string; saved: boolean; onAgain: (missed: SortItem[]) => void }) {
   const s = sortSummary(state)
   return (
     <Card className="space-y-4 py-8 text-center">
       <div className="text-6xl">{s.rightFirstTime === s.total ? '🏆' : '🧩'}</div>
       <h1 className="text-3xl font-black" style={{ color: C.ink }}>Xong bài xếp loại từ!</h1>
       <p className="text-lg font-bold" style={{ color: C.muted }}>Đúng ngay lần đầu: {s.rightFirstTime}/{s.total} từ</p>
+      <TodayStars saved={saved} />
       {s.mistakes.length > 0 && (
         <div className="mx-auto max-w-md space-y-1 rounded-2xl p-3 text-left" style={{ background: C.bg }}>
           <div className="font-extrabold" style={{ color: C.ink }}>Các từ em xếp nhầm:</div>

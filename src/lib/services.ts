@@ -10,10 +10,12 @@ export interface TeacherClass {
   createdAt: string
   /** Boxes of the "Xếp loại từ" exercise. */
   posBoxes: PosCode[]
+  /** Class leaderboard shown to students (on unless the teacher turned it off). */
+  leaderboardOn: boolean
 }
 export interface ClassStudent { id: string; name: string; username: string; joinedAt: string }
 export interface TeacherClassDetail extends TeacherClass { students: ClassStudent[] }
-export interface StudentClass { id: string; name: string; teacherName: string; archived: boolean; posBoxes: PosCode[] }
+export interface StudentClass { id: string; name: string; teacherName: string; archived: boolean; posBoxes: PosCode[]; leaderboardOn: boolean }
 
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
 
@@ -32,7 +34,7 @@ export const classService = {
   get: (id: string) => data<TeacherClassDetail>(api.get(`/classes/${id}`)),
   getForStudent: (id: string) => data<StudentClass>(api.get(`/classes/${id}`)),
   create: (name: string) => data<TeacherClass>(api.post('/classes', { name })),
-  update: (id: string, body: { name?: string; archived?: boolean; posBoxes?: PosCode[] }) => data<TeacherClass>(api.put(`/classes/${id}`, body)),
+  update: (id: string, body: { name?: string; archived?: boolean; posBoxes?: PosCode[]; leaderboardOn?: boolean }) => data<TeacherClass>(api.put(`/classes/${id}`, body)),
   regenerateCode: (id: string) => data<TeacherClass>(api.post(`/classes/${id}/join-code`)),
   removeStudent: (id: string, studentId: string) => data<{ removed: string }>(api.delete(`/classes/${id}/students/${studentId}`)),
   resetPassword: (id: string, studentId: string, password: string) =>

@@ -24,10 +24,11 @@ async function withUniqueCode<T>(write: (code: string) => Promise<T>): Promise<T
   }
 }
 
-function teacherView(cls: Pick<IClass, 'name' | 'joinCode' | 'archived' | 'studentIds' | 'createdAt' | 'posBoxes'> & { _id: unknown }) {
+function teacherView(cls: Pick<IClass, 'name' | 'joinCode' | 'archived' | 'studentIds' | 'createdAt' | 'posBoxes' | 'leaderboardOn'> & { _id: unknown }) {
   return {
     id: String(cls._id), name: cls.name, joinCode: cls.joinCode, archived: cls.archived,
     studentCount: cls.studentIds.length, createdAt: cls.createdAt, posBoxes: posBoxesOf(cls),
+    leaderboardOn: cls.leaderboardOn !== false,
   }
 }
 
@@ -65,7 +66,7 @@ export const getClass = asyncHandler(async (req: Request, res: Response) => {
   if (user.role === 'student') {
     const cls = await ClassModel.findOne({ _id: req.params.id, studentIds: user.id }).populate<WithTeacher>('teacherId', 'name').lean()
     if (!cls) { notFound(res, 'Không tìm thấy lớp.'); return }
-    ok(res, { id: String(cls._id), name: cls.name, teacherName: cls.teacherId?.name ?? '', archived: cls.archived, posBoxes: posBoxesOf(cls) })
+    ok(res, { id: String(cls._id), name: cls.name, teacherName: cls.teacherId?.name ?? '', archived: cls.archived, posBoxes: posBoxesOf(cls), leaderboardOn: cls.leaderboardOn !== false })
     return
   }
   const cls = await ownClass(req, res)
@@ -77,11 +78,11 @@ export const getClass = asyncHandler(async (req: Request, res: Response) => {
   })
 })
 
-/** PUT /api/classes/:id — rename / archive / boxes of the "Xếp loại từ" exercise. */
+/** PUT /api/classes/:id — rename / archive / boxes of the "Xếp loại từ" exercise / leaderboard on-off. */
 export const updateClass = asyncHandler(async (req: Request, res: Response) => {
   const cls = await ownClass(req, res)
   if (!cls) return
-  const { name, archived, posBoxes } = req.body as { name?: string; archived?: boolean; posBoxes?: string[] }
+  const { name, archived, posBoxes, leaderboardOn } = req.body as { name?: string; archived?: boolean; posBoxes?: string[]; leaderboardOn?: boolean }
   if (posBoxes !== undefined) {
     const boxes = cleanPosBoxes(posBoxes)
     if (!boxes) { badRequest(res, 'Chọn từ 2 đến 4 loại từ khác nhau.'); return }
@@ -89,6 +90,7 @@ export const updateClass = asyncHandler(async (req: Request, res: Response) => {
   }
   if (name !== undefined) cls.name = name
   if (archived !== undefined) cls.archived = archived
+  if (leaderboardOn !== undefined) cls.leaderboardOn = leaderboardOn
   await cls.save()
   ok(res, teacherView(cls))
 })

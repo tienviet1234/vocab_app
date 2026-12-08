@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
+import { TodayStars } from '@/features/points/DailyGoalCard'
 import { errorMessage } from '@/lib/api'
 import { studyService } from '@/lib/studyService'
 import { enqueueReview, newAnswerId } from '@/lib/reviewQueue'
@@ -333,6 +334,7 @@ function Finished({ state, pending, onAgain, classId }: {
       <p className="text-sm font-bold" style={{ color: pending ? C.coral : C.mint }}>
         {pending ? `⏳ Còn ${pending} câu đang lưu...` : '✓ Đã lưu hết kết quả'}
       </p>
+      <TodayStars saved={saved} />
       {unopened > 0 && !boxes.isFetching && (
         <Link to="/app/boxes" className="block rounded-2xl p-4 transition hover:brightness-[0.97]" style={{ background: C.sunSoft }}>
           <div className="flex items-center justify-center gap-3">

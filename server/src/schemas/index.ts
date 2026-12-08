@@ -35,7 +35,10 @@ export const classUpdateBody = z.object({
   archived: z.boolean().optional(),
   // 2–4 distinct boxes — checked by cleanPosBoxes (utils/posSortRules.ts), message in Vietnamese.
   posBoxes: z.array(z.enum(POS_CODES)).max(10).optional(),
+  leaderboardOn: z.boolean().optional(),
 })
+// Daily ⭐ goal: one of DAILY_GOALS (utils/pointsRules.ts).
+export const dailyGoalBody = z.object({ goal: z.union([z.literal(50), z.literal(100), z.literal(200)]) })
 export const resetPasswordBody = z.object({ password: z.string().max(100) })
 
 // ─── Vocabulary — limits mirror VOCAB_LIMITS (utils/vocabRules.ts) ──────────

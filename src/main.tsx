@@ -24,6 +24,7 @@ import { BoxesPage } from '@/features/boxes/BoxesPage'
 import { PosSortPage } from '@/features/sort/PosSortPage'
 import { SpeedPage } from '@/features/speed/SpeedPage'
 import { GroupsPage } from '@/features/groups/GroupsPage'
+import { LeaderboardPage } from '@/features/points/LeaderboardPage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -78,6 +79,8 @@ function Root() {
         <Route path="classes/:id/study" element={<StudentOnly><StudyPage /></StudentOnly>} />
         <Route path="classes/:id/sort" element={<StudentOnly><PosSortPage /></StudentOnly>} />
         <Route path="classes/:id/speed" element={<StudentOnly><SpeedPage /></StudentOnly>} />
+        {/* Both roles: students see their class's board, the teacher also projects it (?tv=1). */}
+        <Route path="classes/:id/leaderboard" element={<LeaderboardPage />} />
         <Route path="classes/:id/groups" element={<StudentOnly><GroupsPage /></StudentOnly>} />
         <Route path="boxes" element={<StudentOnly><BoxesPage /></StudentOnly>} />
       </Route>

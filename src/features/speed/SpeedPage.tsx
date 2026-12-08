@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
+import { TodayStars } from '@/features/points/DailyGoalCard'
 import { errorMessage } from '@/lib/api'
 import { studyService, type SpeedSet } from '@/lib/studyService'
 import { enqueueReview, newAnswerId } from '@/lib/reviewQueue'
@@ -153,6 +154,7 @@ function Game({ classId, data }: { classId: string; data: SpeedSet }) {
           </p>
           {phase.result.bestStreak >= 2 && <p className="font-bold" style={{ color: C.coral }}>🔥 Đúng liền {phase.result.bestStreak} câu</p>}
           {phase.newBest && <p className="text-lg font-black" style={{ color: C.brand }} role="status">🎉 Kỷ lục mới của em!</p>}
+          <TodayStars saved={queue.pending === 0} />
           {!phase.result.answered && <p style={{ color: C.muted }}>Lượt này em chưa trả lời câu nào nên không được tính.</p>}
           {phase.result.missed.length > 0 && (
             <div className="space-y-2 rounded-2xl p-4 text-left" style={{ background: C.bg }}>

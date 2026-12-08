@@ -11,6 +11,7 @@ export interface IUser extends Document {
   username?: string
   passwordHash: string
   isActive: boolean
+  dailyGoal?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -24,6 +25,8 @@ const UserSchema = new Schema<IUser>(
     // One-way bcrypt hash. Never returned by default; nobody can read a password back.
     passwordHash: { type: String, required: true, select: false },
     isActive: { type: Boolean, default: true },
+    /** Student's daily ⭐ goal (utils/pointsRules.ts DAILY_GOALS); absent = the default. */
+    dailyGoal: { type: Number },
   },
   { timestamps: true },
 )

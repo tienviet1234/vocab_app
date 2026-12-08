@@ -12,10 +12,11 @@ import * as dictionary from '../controllers/dictionaryController.js'
 import * as posSort from '../controllers/posSortController.js'
 import * as groups from '../controllers/groupController.js'
 import * as speed from '../controllers/speedController.js'
+import * as points from '../controllers/pointsController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
-  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody,
+  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -83,6 +84,11 @@ apiRouter.post('/reviews', authenticate, requireRole('student'), validate({ body
 // "Ôn nhanh 60 giây": the server grades every answer again (utils/speedRules.ts); no Leitner box changes.
 apiRouter.get('/classes/:id/speed-review', authenticate, requireRole('student'), validate({ params: idParams }), speed.speedReview)
 apiRouter.post('/speed-rounds', authenticate, requireRole('student'), validate({ body: speedRoundBody }), speed.createSpeedRound)
+
+// ⭐ points (worked out from the answers, utils/pointsRules.ts), daily goal, class leaderboard.
+apiRouter.get('/classes/:id/leaderboard', authenticate, validate({ params: idParams }), points.leaderboard)
+apiRouter.get('/me/points', authenticate, requireRole('student'), points.myPoints)
+apiRouter.put('/me/daily-goal', authenticate, requireRole('student'), validate({ body: dailyGoalBody }), points.setDailyGoal)
 
 // Blind boxes (students only). Earned by learning only — no purchase route exists.
 apiRouter.get('/boxes', authenticate, requireRole('student'), boxes.listBoxes)

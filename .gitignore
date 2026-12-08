@@ -4,3 +4,6 @@ dist
 *.local
 e2e-shots
 dist-e2e
+.impeccable/review
+.impeccable/mocks
+.impeccable/build

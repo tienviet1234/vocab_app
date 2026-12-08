@@ -14,10 +14,14 @@ import * as groups from '../controllers/groupController.js'
 import * as speed from '../controllers/speedController.js'
 import * as points from '../controllers/pointsController.js'
 import * as images from '../controllers/wordImageController.js'
+import * as homework from '../controllers/homeworkController.js'
+import * as push from '../controllers/pushController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
   groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
+  assignmentListQuery, assignmentCreateBody, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
+  pushSubscribeBody, pushUnsubscribeQuery,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -115,6 +119,27 @@ apiRouter.put('/word-groups/:id', authenticate, validate({ params: idParams, bod
 apiRouter.delete('/word-groups/:id', authenticate, validate({ params: idParams }), groups.deleteGroup)
 apiRouter.post('/word-groups/:id/words', authenticate, validate({ params: idParams, body: groupWordsBody }), groups.addGroupWords)
 apiRouter.delete('/word-groups/:id/words/:wordId', authenticate, validate({ params: groupWordParams }), groups.removeGroupWord)
+
+// Homework (utils/homeworkRules.ts): the class's teacher gives it per lesson day; the
+// automatic kinds are worked out from the answers, photo / sentences are handed in and graded.
+apiRouter.get('/classes/:id/assignments', authenticate, validate({ params: idParams, query: assignmentListQuery }), homework.listAssignments)
+apiRouter.get('/classes/:id/homework-board', authenticate, requireRole('teacher'), validate({ params: idParams, query: boardQuery }), homework.homeworkBoard)
+apiRouter.get('/me/homework', authenticate, requireRole('student'), homework.myHomework)
+apiRouter.post('/assignments', authenticate, requireRole('teacher'), validate({ body: assignmentCreateBody }), homework.createAssignment)
+apiRouter.get('/assignments/:id', authenticate, validate({ params: idParams }), homework.getAssignment)
+apiRouter.put('/assignments/:id', authenticate, requireRole('teacher'), validate({ params: idParams, body: assignmentUpdateBody }), homework.updateAssignment)
+apiRouter.delete('/assignments/:id', authenticate, requireRole('teacher'), validate({ params: idParams }), homework.deleteAssignment)
+apiRouter.get('/assignments/:id/submissions', authenticate, requireRole('teacher'), validate({ params: idParams }), homework.listSubmissions)
+apiRouter.put('/assignments/:id/submission', authenticate, requireRole('student'), validate({ params: idParams, body: handInBody }), homework.handIn)
+apiRouter.post('/assignments/:id/submission-photos', authenticate, requireRole('student'), validate({ params: idParams, body: submissionPhotoBody }), homework.addSubmissionPhoto)
+apiRouter.delete('/submission-photos/:id', authenticate, requireRole('student'), validate({ params: idParams }), homework.removeSubmissionPhoto)
+apiRouter.get('/submission-photos/:id', validate({ params: idParams, query: photoQuery }), homework.getSubmissionPhoto)
+apiRouter.put('/submissions/:id/grade', authenticate, requireRole('teacher'), validate({ params: idParams, body: gradeBody }), homework.gradeSubmission)
+
+// Reminders on the phone (Web Push): only a short text, no names or homework content.
+apiRouter.get('/push-key', authenticate, push.pushKey)
+apiRouter.post('/push-subscriptions', authenticate, requireRole('student'), validate({ body: pushSubscribeBody }), push.subscribe)
+apiRouter.delete('/push-subscriptions', authenticate, validate({ query: pushUnsubscribeQuery }), push.unsubscribe)
 
 // Teacher monitoring (own class only, checked in the controller).
 apiRouter.get('/classes/:id/monitoring', authenticate, requireRole('teacher'), validate({ params: idParams, query: monitoringQuery }), monitoring.classMonitoring)

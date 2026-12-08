@@ -18,6 +18,11 @@ describe('points', () => {
     expect(p.get('a')?.get('d1')).toBe(POINTS.speedDailyCap)
     expect(p.get('a')?.get('d2')).toBe(12)
   })
+  it('homework on time: 20 each, on the day counted', () => {
+    const p = pointsByDay({ study: [], sort: [], speed: [], homework: [{ studentId: 'a', day: 'd1', count: 2 }] })
+    expect(p.get('a')?.get('d1')).toBe(2 * POINTS.homeworkOnTime)
+    expect(POINTS.homeworkOnTime).toBe(20)
+  })
   it('no right answers → no entry at all', () => {
     expect(pointsByDay({ study: [{ studentId: 'a', day: 'd', right: 0 }], sort: [], speed: [] }).size).toBe(0)
   })

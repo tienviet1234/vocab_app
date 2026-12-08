@@ -22,4 +22,12 @@ export const env = {
   CLIENT_ORIGIN: process.env.CLIENT_ORIGIN ?? 'http://localhost:5174',
   /** Proxies in front of the app (production: Vercel + Render = 2). See createApp. */
   TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 1),
+  /**
+   * Homework reminders on phones (Web Push). Optional: without these the app works, just
+   * without "🔔 Bật nhắc". Make a pair with `npx web-push generate-vapid-keys` (docs/NHAC-BAI-TAP.md).
+   */
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ?? '',
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY ?? '',
+  /** Contact the push services may use: the app's address (no personal email needed). */
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT ?? 'https://so-tu-six.vercel.app',
 }

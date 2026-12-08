@@ -10,6 +10,7 @@ import { boxService } from '@/lib/boxService'
 import { useSubmit } from '@/lib/useSubmit'
 import { useAuthStore } from '@/store/authStore'
 import { DailyGoalCard } from '@/features/points/DailyGoalCard'
+import { HomeworkDueCard } from '@/features/homework/StudentHomework'
 
 export function StudentHome() {
   const user = useAuthStore((s) => s.user)
@@ -21,6 +22,9 @@ export function StudentHome() {
         <h1 className="text-3xl font-black" style={{ color: C.ink }}>Chào {user?.name}! 👋</h1>
         <p style={{ color: C.muted }}>Hôm nay mình học từ mới nhé.</p>
       </div>
+
+      {/* Homework still to do, every class (nothing when all is done). */}
+      <HomeworkDueCard />
 
       {/* ⭐ count across every class; the board link only with one class (which board otherwise?). */}
       <DailyGoalCard classId={classes.data?.length === 1 ? classes.data[0].id : undefined} leaderboardOn={classes.data?.[0]?.leaderboardOn !== false} />

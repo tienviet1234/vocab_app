@@ -11,6 +11,7 @@
  *   but repeating one easy word all evening does not top the class).
  * - "Xếp loại từ": first right sort of a word that day 5 ⭐, again 1 ⭐.
  * - "Ôn nhanh 60 giây": 1 ⭐ per right answer, at most 100 ⭐ a day from rounds.
+ * - Homework done / handed in on time (homeworkRules.ts): 20 ⭐ each; late: nothing extra.
  * - Wrong answers: 0 (never minus).
  * Totals never go back to 0 (owner's choice); the week's points are shown beside them.
  */
@@ -23,6 +24,7 @@ export const POINTS = {
   sortAgain: 1,
   speedRight: 1,
   speedDailyCap: 100,
+  homeworkOnTime: 20,
 } as const
 
 export const DAILY_GOALS = [
@@ -41,8 +43,11 @@ export interface SpeedDayCount { studentId: string; day: string; right: number }
 
 const firstThenAgain = (right: number, first: number, again: number) => (right > 0 ? first + (right - 1) * again : 0)
 
+/** Homework done on time, counted on `day`. */
+export interface HomeworkDayCount { studentId: string; day: string; count: number }
+
 /** Points per student per day. */
-export function pointsByDay(input: { study: WordDayCount[]; sort: WordDayCount[]; speed: SpeedDayCount[] }): Map<string, Map<string, number>> {
+export function pointsByDay(input: { study: WordDayCount[]; sort: WordDayCount[]; speed: SpeedDayCount[]; homework?: HomeworkDayCount[] }): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>()
   const add = (student: string, day: string, pts: number) => {
     if (!pts) return
@@ -52,6 +57,7 @@ export function pointsByDay(input: { study: WordDayCount[]; sort: WordDayCount[]
   }
   for (const c of input.study) add(c.studentId, c.day, firstThenAgain(c.right, POINTS.studyFirst, POINTS.studyAgain))
   for (const c of input.sort) add(c.studentId, c.day, firstThenAgain(c.right, POINTS.sortFirst, POINTS.sortAgain))
+  for (const c of input.homework ?? []) add(c.studentId, c.day, c.count * POINTS.homeworkOnTime)
   // Several speed-count rows of one student-day are summed BEFORE the cap.
   const speed = new Map<string, number>()
   for (const c of input.speed) speed.set(`${c.studentId}|${c.day}`, (speed.get(`${c.studentId}|${c.day}`) ?? 0) + c.right)

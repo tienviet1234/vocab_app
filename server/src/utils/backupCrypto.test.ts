@@ -28,6 +28,8 @@ describe('backup encryption', () => {
   it('login sessions and system collections are not backed up', () => {
     expect(backupCollection('users')).toBe(true)
     expect(backupCollection('refreshtokens')).toBe(false)
+    expect(backupCollection('pushsubscriptions')).toBe(false)
+    expect(backupCollection('submissionphotos')).toBe(true)
     expect(backupCollection('system.views')).toBe(false)
   })
   it('restores only into a database on this machine', () => {

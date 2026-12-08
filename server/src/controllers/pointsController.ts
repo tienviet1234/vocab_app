@@ -13,6 +13,9 @@ import {
   avatarMascot, buildLeaderboard, DEFAULT_DAILY_GOAL, goalWeek, isDailyGoal, pointsByDay, weekStart, type DailyGoal,
 } from '../utils/pointsRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { Assignment } from '../models/Homework.js'
+import { classProgress } from '../services/homeworkProgress.js'
+import { onTimeBonusAt } from '../utils/homeworkRules.js'
 
 const userOf = (req: Request) => (req as AuthRequest).user!
 
@@ -32,7 +35,32 @@ async function pointDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId)
     PosSortLog.aggregate(perWordDay),
     SpeedRound.aggregate([{ $match: match }, { $group: { _id: { s: '$studentId', d: '$day' }, n: { $sum: '$correct' } } }]),
   ])
-  return pointsByDay({ study: toCounts(study), sort: toCounts(sort), speed: toCounts(speed) })
+  return pointsByDay({ study: toCounts(study), sort: toCounts(sort), speed: toCounts(speed), homework: await homeworkDays(studentIds, classId) })
+}
+
+/** Homework done on time (+20 ⭐ each), per student and day — every class of these students, or one. */
+async function homeworkDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId) {
+  const classes = await ClassModel.find(classId ? { _id: classId } : { studentIds: { $in: studentIds } }, 'studentIds posBoxes').lean()
+  const counts = new Map<string, number>()
+  const wanted = new Set(studentIds.map(String))
+  for (const cls of classes) {
+    const assignments = await Assignment.find({ classId: cls._id }).lean()
+    if (!assignments.length) continue
+    const students = cls.studentIds.map(String).filter((s) => wanted.has(s))
+    const { statuses } = await classProgress(cls, assignments, students)
+    for (const a of assignments) {
+      for (const [student, status] of statuses.get(String(a._id)) ?? []) {
+        const at = onTimeBonusAt(status, a.createdAt)
+        if (at === null) continue
+        const k = `${student}|${dayInZone(new Date(at))}`
+        counts.set(k, (counts.get(k) ?? 0) + 1)
+      }
+    }
+  }
+  return [...counts].map(([k, count]) => {
+    const [studentId, day] = k.split('|')
+    return { studentId, day, count }
+  })
 }
 
 /**

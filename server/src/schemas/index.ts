@@ -3,6 +3,7 @@ import { POS_CODES, POS_MAX } from '../utils/dictionaryRules.js'
 import { GROUP_EMOJIS, GROUP_LIMITS } from '../utils/groupRules.js'
 import { SPEED_KINDS, SPEED_ROUND } from '../utils/speedRules.js'
 import { IMAGE_MAX_BASE64 } from '../utils/imageRules.js'
+import { HOMEWORK_KINDS, HOMEWORK_LIMITS } from '../utils/homeworkRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
 export const idParams = z.object({ id: objectId })
@@ -134,3 +135,33 @@ export const groupWordParams = z.object({ id: objectId, wordId: objectId })
 
 // ─── Monitoring ──────────────────────────────────────────────────────────────
 export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })
+
+// ─── Homework (utils/homeworkRules.ts) ───────────────────────────────────────
+const isoDateTime = z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'Thời gian không hợp lệ.')
+export const assignmentListQuery = z.object({ date: lessonDate.optional() })
+export const assignmentCreateBody = z.object({
+  classId: objectId,
+  date: lessonDate,
+  kind: z.enum(HOMEWORK_KINDS),
+  goal: z.number().int().optional(),
+  instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
+  dueAt: isoDateTime,
+})
+export const assignmentUpdateBody = z.object({
+  dueAt: isoDateTime.optional(),
+  instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
+  goal: z.number().int().optional(),
+})
+export const boardQuery = z.object({ date: lessonDate })
+// One photo per request (already shrunk on the device), base64.
+export const submissionPhotoBody = z.object({
+  data: z.string().min(1).max(Math.ceil(HOMEWORK_LIMITS.photoMaxBytes / 3) * 4 + 4, 'Ảnh quá nặng.').regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Ảnh không hợp lệ.'),
+})
+export const handInBody = z.object({ text: z.string().max(HOMEWORK_LIMITS.text, 'Bài viết dài quá.').optional() })
+export const gradeBody = z.object({ score: z.number(), comment: z.string().max(HOMEWORK_LIMITS.comment).optional() })
+export const photoQuery = z.object({ s: z.string().max(64) })
+export const pushSubscribeBody = z.object({
+  endpoint: z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'Địa chỉ không hợp lệ.'),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+})
+export const pushUnsubscribeQuery = z.object({ endpoint: z.string().max(1000) })

@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+import {
+  allWordsCompletion, defaultDueAt, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
+  reminderText, remindersDue, scoreProblem, shareCompletion, speedCompletion, statusOf, urgencyOf, wordsNeeded,
+} from './homeworkRules'
+
+const at = (s: string) => new Date(s).getTime()
+const DUE = '2026-12-10T14:00:00.000Z' // 21:00 in Vietnam
+
+describe('automatic kinds', () => {
+  it('learn the day: done when the LAST word gets its first right answer', () => {
+    const first = new Map([['a', at('2026-12-09T10:00Z')], ['b', at('2026-12-09T09:00Z')]])
+    expect(allWordsCompletion(['a', 'b', 'c'], first)).toEqual({ doneAt: null, done: 2, total: 3 })
+    first.set('c', at('2026-12-09T11:00Z'))
+    expect(allWordsCompletion(['a', 'b', 'c'], first).doneAt).toBe(at('2026-12-09T11:00Z'))
+    expect(allWordsCompletion([], first)).toEqual({ doneAt: null, done: 0, total: 0 })
+  })
+  it('sort: needs goal % of the words (rounded up), done at the moment the last needed one was right', () => {
+    expect(wordsNeeded(10, 80)).toBe(8)
+    expect(wordsNeeded(3, 80)).toBe(3)
+    expect(wordsNeeded(5, 50)).toBe(3)
+    expect(wordsNeeded(1, 50)).toBe(1)
+    const ids = ['a', 'b', 'c', 'd', 'e']
+    const first = new Map([['a', 5], ['b', 1], ['c', 3], ['d', 9]])
+    expect(shareCompletion(ids, first, 80)).toEqual({ doneAt: 9, done: 4, total: 5 })
+    expect(shareCompletion(ids, first, 100).doneAt).toBeNull()
+    expect(shareCompletion(ids, first, 50).doneAt).toBe(5) // 3 of 5 words: times 1, 3, 5
+  })
+  it('speed: first round from the lesson day on with enough right answers; earlier rounds do not count', () => {
+    const rounds = [
+      { day: '2026-12-08', correct: 15, at: 1 },
+      { day: '2026-12-09', correct: 7, at: 2 },
+      { day: '2026-12-10', correct: 12, at: 3 },
+      { day: '2026-12-11', correct: 10, at: 4 },
+    ]
+    expect(speedCompletion(rounds, '2026-12-09', 10)).toEqual({ doneAt: 3, done: 12, total: 10 })
+    expect(speedCompletion(rounds, '2026-12-09', 13)).toEqual({ doneAt: null, done: 12, total: 13 })
+  })
+  it('listening needs letters', () => {
+    expect(isHearable('apple')).toBe(true)
+    expect(isHearable('123')).toBe(false)
+  })
+})
+
+describe('status', () => {
+  it('automatic: missing / done / late, with progress', () => {
+    const a = { kind: 'learnDay' as const, dueAt: DUE }
+    expect(statusOf(a, { completion: { doneAt: null, done: 1, total: 4 } })).toMatchObject({ state: 'missing', late: false, done: 1, total: 4 })
+    expect(statusOf(a, { completion: { doneAt: at(DUE), done: 4, total: 4 } })).toMatchObject({ state: 'done', late: false })
+    expect(statusOf(a, { completion: { doneAt: at(DUE) + 1, done: 4, total: 4 } })).toMatchObject({ state: 'done', late: true })
+  })
+  it('handed in: missing → waiting for the teacher → done with the score; late by the FIRST hand-in', () => {
+    const a = { kind: 'photo' as const, dueAt: DUE }
+    expect(statusOf(a, { submission: null })).toMatchObject({ state: 'missing', score: null })
+    expect(statusOf(a, { submission: { submittedAt: null } }).state).toBe('missing') // a draft is not handed in
+    expect(statusOf(a, { submission: { submittedAt: '2026-12-10T13:00Z' } })).toMatchObject({ state: 'waiting', late: false, score: null })
+    expect(statusOf(a, { submission: { submittedAt: '2026-12-10T15:00Z', gradedAt: '2026-12-11T01:00Z', score: 8.5 } })).toMatchObject({ state: 'done', late: true, score: 8.5 })
+    expect(isHandedIn({ state: 'waiting' })).toBe(true)
+    expect(isHandedIn({ state: 'missing' })).toBe(false)
+  })
+  it('+20 ⭐ only on time; work done before it was assigned counts on the day it was assigned', () => {
+    expect(onTimeBonusAt({ at: 100, late: false }, new Date(50))).toBe(100)
+    expect(onTimeBonusAt({ at: 10, late: false }, new Date(50))).toBe(50)
+    expect(onTimeBonusAt({ at: 100, late: true }, new Date(50))).toBeNull()
+    expect(onTimeBonusAt({ at: null, late: false }, new Date(50))).toBeNull()
+  })
+})
+
+describe('reminders', () => {
+  const a = { dueAt: DUE, createdAt: '2026-12-08T01:00:00Z' }
+  it('1 day before, then 2 hours before; nothing after the due time', () => {
+    expect(remindersDue(a, at('2026-12-09T13:59Z'), new Set())).toEqual({ send: null, mark: [] })
+    expect(remindersDue(a, at('2026-12-09T14:00Z'), new Set())).toEqual({ send: 'day', mark: ['day'] })
+    expect(remindersDue(a, at('2026-12-10T12:30Z'), new Set(['day']))).toEqual({ send: 'hours', mark: ['hours'] })
+    expect(remindersDue(a, at('2026-12-10T13:00Z'), new Set(['day', 'hours']))).toEqual({ send: null, mark: [] })
+    expect(remindersDue(a, at('2026-12-10T14:00Z'), new Set())).toEqual({ send: null, mark: [] })
+  })
+  it('server asleep through both: only the latest is sent, both are recorded', () => {
+    expect(remindersDue(a, at('2026-12-10T13:00Z'), new Set())).toEqual({ send: 'hours', mark: ['day', 'hours'] })
+  })
+  it('given 3 hours before it is due: no "1 day left"', () => {
+    const late = { dueAt: DUE, createdAt: '2026-12-10T11:00Z' }
+    expect(remindersDue(late, at('2026-12-10T11:30Z'), new Set())).toEqual({ send: null, mark: [] })
+    expect(remindersDue(late, at('2026-12-10T12:00Z'), new Set())).toEqual({ send: 'hours', mark: ['hours'] })
+  })
+  it('the notification names no child and no homework', () => {
+    const t = reminderText(2, DUE, at('2026-12-10T12:00Z'))
+    expect(t).toEqual({ title: 'Sổ Từ', body: '📌 Em còn 2 bài sắp hết hạn (tối nay 21:00).' })
+  })
+})
+
+describe('labels', () => {
+  const now = at('2026-12-10T03:00Z') // 10:00 Thursday in Vietnam
+  it('tonight / tomorrow / a weekday / overdue', () => {
+    expect(dueLabel(DUE, now)).toBe('tối nay 21:00')
+    expect(dueLabel('2026-12-10T06:30Z', now)).toBe('chiều nay 13:30')
+    expect(dueLabel('2026-12-11T01:00Z', now)).toBe('sáng mai 08:00')
+    expect(dueLabel('2026-12-12T14:00Z', now)).toBe('Thứ 7 12/12, 21:00')
+    expect(dueLabel('2026-12-10T02:00Z', now)).toBe('đã quá hạn')
+    expect(dueLabel('2026-12-07T14:00Z', now)).toBe('đã quá hạn 2 ngày')
+  })
+  it('urgency: overdue, within a day, later', () => {
+    expect(urgencyOf(DUE, now)).toBe('soon')
+    expect(urgencyOf('2026-12-12T14:00Z', now)).toBe('later')
+    expect(urgencyOf('2026-12-10T02:00Z', now)).toBe('overdue')
+  })
+})
+
+describe('defaults and checks', () => {
+  it('changing the due time never takes ⭐ back', () => {
+    const now = at('2026-12-11T03:00Z') // DUE (10/12 21:00) has passed
+    expect(dueChangeProblem(DUE, '2026-12-12T14:00Z', now)).toBeNull() // later: fine
+    expect(dueChangeProblem(DUE, '2026-12-11T02:00Z', now)).toBeNull() // past but later than the old one: more work on time
+    expect(dueChangeProblem(DUE, '2026-12-09T14:00Z', now)).toMatch(/nộp muộn/) // past and earlier: on-time work would turn late
+    expect(dueChangeProblem('2026-12-20T14:00Z', '2026-12-12T14:00Z', now)).toBeNull() // earlier but still ahead: nothing done so far turns late
+    expect(dueChangeProblem(DUE, 'x', now)).toMatch(/không hợp lệ/)
+  })
+  it('the goal only gets easier once someone reached it', () => {
+    expect(goalChangeProblem(80, 100, false)).toBeNull()
+    expect(goalChangeProblem(80, 60, true)).toBeNull()
+    expect(goalChangeProblem(80, 100, true)).toMatch(/chỉ hạ/)
+  })
+  it('due by default at 21:00 the day after the lesson, or tomorrow if that has passed', () => {
+    expect(defaultDueAt('2026-12-09', at('2026-12-09T03:00Z'))).toBe('2026-12-10T14:00:00.000Z')
+    expect(defaultDueAt('2026-12-01', at('2026-12-09T03:00Z'))).toBe('2026-12-10T14:00:00.000Z')
+    // 23:30 on the 9th in Vietnam (16:30 UTC): 21:00 of the 9th has passed → 21:00 of the 10th.
+    expect(defaultDueAt('2026-12-08', at('2026-12-09T16:30Z'))).toBe('2026-12-10T14:00:00.000Z')
+    // 06:30 on the 10th in Vietnam (still the 9th in UTC): "tomorrow" is the 11th.
+    expect(defaultDueAt('2026-12-01', at('2026-12-09T23:30Z'))).toBe('2026-12-11T14:00:00.000Z')
+  })
+  it('photos go 60 days after grading', () => {
+    expect(photosDeleteAfter('2026-12-01T00:00:00Z')).toBe(at('2027-01-30T00:00:00Z'))
+  })
+  it('goal, score and hand-in checks', () => {
+    expect(goalProblem('sortDay', 80)).toBeNull()
+    expect(goalProblem('sortDay', 30)).toMatch(/50 đến 100/)
+    expect(goalProblem('speed', 61)).toMatch(/1 đến 60/)
+    expect(goalProblem('learnDay', 999)).toBeNull()
+    expect(scoreProblem(7.5)).toBeNull()
+    expect(scoreProblem(7.3)).toMatch(/0,5/)
+    expect(scoreProblem(11)).not.toBeNull()
+    expect(handInProblem('photo', 0, '')).toMatch(/ít nhất 1 ảnh/)
+    expect(handInProblem('photo', 1, '')).toBeNull()
+    expect(handInProblem('sentences', 0, '   ')).toMatch(/viết bài/)
+    expect(handInProblem('sentences', 0, 'I like cats.')).toBeNull()
+  })
+})

@@ -164,9 +164,9 @@ export function sniffImageType(b: Uint8Array): ImageMime | null {
 }
 
 /** Why a picture cannot be saved, or null. */
-export function imageProblem(b: Uint8Array): string | null {
+export function imageProblem(b: Uint8Array, maxBytes: number = IMAGE_MAX_BYTES): string | null {
   if (!b.length) return 'Ảnh trống.'
-  if (b.length > IMAGE_MAX_BYTES) return `Ảnh còn quá nặng (${Math.round(b.length / 1024)} KB, tối đa ${IMAGE_MAX_BYTES / 1024} KB).`
+  if (b.length > maxBytes) return `Ảnh còn quá nặng (${Math.round(b.length / 1024)} KB, tối đa ${maxBytes / 1024} KB).`
   if (!sniffImageType(b)) return 'Chỉ nhận ảnh WebP, JPEG hoặc PNG.'
   return null
 }

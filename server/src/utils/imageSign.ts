@@ -8,8 +8,24 @@
 import crypto from 'node:crypto'
 import { env } from '../config/env.js'
 
-const sign = (imageId: string) =>
-  crypto.createHmac('sha256', env.JWT_ACCESS_SECRET).update(`word-image:${imageId}`).digest('base64url').slice(0, 32)
+type Kind = 'word-image' | 'hw-photo'
+const signOf = (kind: Kind, id: string) =>
+  crypto.createHmac('sha256', env.JWT_ACCESS_SECRET).update(`${kind}:${id}`).digest('base64url').slice(0, 32)
+const sign = (imageId: string) => signOf('word-image', imageId)
+
+function valid(kind: Kind, id: string, signature: unknown): boolean {
+  if (typeof signature !== 'string') return false
+  const expected = Buffer.from(signOf(kind, id))
+  const given = Buffer.from(signature)
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected)
+}
+
+/**
+ * Photos of a hand-in: the address is given ONLY to the student who handed it in and the
+ * class's teacher (checked requests); a different key from word pictures.
+ */
+export const photoUrlOf = (photoId: unknown) => `/api/submission-photos/${String(photoId)}?s=${signOf('hw-photo', String(photoId))}`
+export const isValidPhotoSignature = (photoId: string, signature: unknown) => valid('hw-photo', photoId, signature)
 
 /** '' when the word has no picture. */
 export function imageUrlOf(imageId: unknown): string {
@@ -18,9 +34,4 @@ export function imageUrlOf(imageId: unknown): string {
   return `/api/word-images/${id}?s=${sign(id)}`
 }
 
-export function isValidImageSignature(imageId: string, signature: unknown): boolean {
-  if (typeof signature !== 'string') return false
-  const expected = Buffer.from(sign(imageId))
-  const given = Buffer.from(signature)
-  return given.length === expected.length && crypto.timingSafeEqual(given, expected)
-}
+export const isValidImageSignature = (imageId: string, signature: unknown) => valid('word-image', imageId, signature)

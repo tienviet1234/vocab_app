@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
 import { C, APP_NAME } from '@/constants/colors'
 
 type BtnKind = 'primary' | 'ghost' | 'danger' | 'soft'
@@ -58,6 +58,33 @@ export function Field({
           background: C.white,
           ['--tw-ring-color' as string]: C.brandSoft,
         }}
+      />
+      {error ? (
+        <span id={noteId} className="block text-sm font-semibold" style={{ color: C.danger }}>{error}</span>
+      ) : hint ? (
+        <span id={noteId} className="block text-sm" style={{ color: C.muted }}>{hint}</span>
+      ) : null}
+    </div>
+  )
+}
+
+/** Multi-line twin of Field (homework instructions, written work, the teacher's comment). */
+export function TextArea({
+  label, hint, error, ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: ReactNode; error?: string | null }) {
+  const id = useId()
+  const noteId = `${id}-note`
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-bold" style={{ color: C.ink }}>{label}</label>
+      <textarea
+        id={id}
+        rows={3}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error || hint ? noteId : undefined}
+        {...rest}
+        className={`w-full rounded-2xl px-4 py-3 text-base outline-none transition focus:ring-4 ${rest.className ?? ''}`}
+        style={{ border: `2px solid ${error ? C.danger : C.line}`, color: C.ink, background: C.white, ['--tw-ring-color' as string]: C.brandSoft }}
       />
       {error ? (
         <span id={noteId} className="block text-sm font-semibold" style={{ color: C.danger }}>{error}</span>

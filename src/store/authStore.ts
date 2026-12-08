@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, refreshSession, setAccessToken, type SessionPayload } from '@/lib/api'
+import { forgetPushOnThisDevice } from '@/lib/pushReminders'
 
 type User = SessionPayload['user']
 
@@ -30,6 +31,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user: payload.user })
   },
   signOut: async () => {
+    // While still signed in: this device stops getting the student's homework reminders.
+    await forgetPushOnThisDevice()
     await api.delete('/auth/sessions').catch(() => undefined)
     setAccessToken(null)
     set({ user: null })

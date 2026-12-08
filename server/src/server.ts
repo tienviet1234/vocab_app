@@ -1,6 +1,7 @@
 import { env } from './config/env.js'
 import { connectDb } from './config/db.js'
 import { createApp } from './app.js'
+import { startHomeworkJobs } from './services/homeworkJobs.js'
 
 // Never die silently: log anything nobody caught, so a crash always leaves a reason.
 process.on('unhandledRejection', (reason) => {
@@ -18,3 +19,4 @@ await connectDb(env.MONGO_URI)
 createApp(env.CLIENT_ORIGIN, env.TRUST_PROXY_HOPS).listen(env.PORT, () => {
   console.log(`[server] http://localhost:${env.PORT}`)
 })
+startHomeworkJobs()

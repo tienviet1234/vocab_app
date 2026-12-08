@@ -1,10 +1,23 @@
 /**
- * Shrink a picture ON THIS DEVICE before it is uploaded (phase 10): fits 320 px, WebP
- * (JPEG where the browser cannot write WebP), ~15–25 KB. The original never leaves the
- * device. Sizes and the tries come from server/src/utils/imageRules.ts (tested there).
+ * Shrink a picture ON THIS DEVICE before it is uploaded: WebP (JPEG where the browser
+ * cannot write WebP). The original never leaves the device.
+ * - Word pictures (phase 10, default): fit 320 px, ~15–25 KB — server/src/utils/imageRules.ts.
+ * - Workbook photos (phase 11, `PHOTO_SHRINK`): fit 1280 px, aim ~150 KB, at most 300 KB —
+ *   server/src/utils/homeworkRules.ts.
  */
 import { C } from '@/constants/colors'
 import { IMAGE_MAX_BYTES, SHRINK_STEPS, fitWithin } from '../../server/src/utils/imageRules'
+import { HOMEWORK_LIMITS, PHOTO_SHRINK_STEPS, PHOTO_TARGET_BYTES } from '../../server/src/utils/homeworkRules'
+
+export interface ShrinkPlan {
+  steps: readonly { side: number; quality: number }[]
+  /** The first try at or under this is kept. */
+  targetBytes: number
+  /** Otherwise the smallest try under this; nothing under it = refused. */
+  maxBytes: number
+}
+const WORD_PICTURE: ShrinkPlan = { steps: SHRINK_STEPS, targetBytes: IMAGE_MAX_BYTES, maxBytes: IMAGE_MAX_BYTES }
+export const PHOTO_SHRINK: ShrinkPlan = { steps: PHOTO_SHRINK_STEPS, targetBytes: PHOTO_TARGET_BYTES, maxBytes: HOMEWORK_LIMITS.photoMaxBytes }
 
 /** Bigger files are refused before reading (a phone photo is ~2–8 MB). */
 const SOURCE_MAX_BYTES = 30 * 1024 * 1024
@@ -21,7 +34,7 @@ async function toBase64(blob: Blob): Promise<string> {
 
 export interface ShrunkPicture { base64: string; bytes: number; type: string }
 
-export async function shrinkPicture(file: File): Promise<ShrunkPicture> {
+export async function shrinkPicture(file: File, plan: ShrinkPlan = WORD_PICTURE): Promise<ShrunkPicture> {
   if (!file.type.startsWith('image/')) throw new Error('Tệp này không phải ảnh.')
   if (file.size > SOURCE_MAX_BYTES) throw new Error('Ảnh lớn quá (trên 30 MB). Chọn ảnh khác nhé.')
   let bitmap: ImageBitmap
@@ -30,8 +43,9 @@ export async function shrinkPicture(file: File): Promise<ShrunkPicture> {
   } catch {
     throw new Error('Máy này không đọc được ảnh đó. Thử ảnh JPG hoặc PNG khác nhé.')
   }
+  let best: Blob | null = null
   try {
-    for (const step of SHRINK_STEPS) {
+    for (const step of plan.steps) {
       const { width, height } = fitWithin(bitmap.width, bitmap.height, step.side)
       const canvas = document.createElement('canvas')
       canvas.width = width
@@ -45,10 +59,13 @@ export async function shrinkPicture(file: File): Promise<ShrunkPicture> {
       let blob = await toBlob(canvas, 'image/webp', step.quality)
       // Older Safari silently writes PNG when asked for WebP.
       if (!blob || blob.type !== 'image/webp') blob = await toBlob(canvas, 'image/jpeg', step.quality)
-      if (blob && blob.size <= IMAGE_MAX_BYTES) return { base64: await toBase64(blob), bytes: blob.size, type: blob.type }
+      if (!blob || blob.size > plan.maxBytes) continue
+      if (blob.size <= plan.targetBytes) { best = blob; break }
+      if (!best || blob.size < best.size) best = blob
     }
   } finally {
     bitmap.close()
   }
+  if (best) return { base64: await toBase64(best), bytes: best.size, type: best.type }
   throw new Error('Không thu nhỏ được ảnh này. Thử ảnh khác nhé.')
 }

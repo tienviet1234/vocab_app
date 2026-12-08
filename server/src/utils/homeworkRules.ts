@@ -1,0 +1,288 @@
+/**
+ * Homework (phase 11) — pure rules, unit tested (homeworkRules.test.ts) and imported by
+ * the frontend, so it must import nothing (scripts/checkSharedImports.mjs).
+ *
+ * An assignment belongs to ONE class + ONE lesson day and has a due time. Kinds:
+ * - worked out from the answers the server already keeps (nothing to hand in; work done
+ *   BEFORE the teacher assigned it counts too — owner's choice 09/12):
+ *   `learnDay`  every word of the day's class list answered right at least once,
+ *   `sortDay`   "Xếp loại từ" of the day: at least `goal` % of its sortable words sorted right,
+ *   `speed`     a "⚡ Ôn nhanh 60 giây" round with at least `goal` right answers, from the lesson day on,
+ *   `listenDay` every word of the day (that can be read aloud) answered right in a LISTENING question;
+ * - handed in by the student, graded by the teacher (0–10 + comment):
+ *   `photo`     1–3 photos of the workbook (shrunk on the device; deleted 60 days after grading),
+ *   `sentences` text typed in the app.
+ * Late work is accepted and marked late. Done on time: +20 ⭐ (pointsRules.ts).
+ * No voice recordings (children's voices) — on purpose.
+ */
+
+export const HOMEWORK_KINDS = ['learnDay', 'sortDay', 'speed', 'listenDay', 'photo', 'sentences'] as const
+export type HomeworkKind = (typeof HOMEWORK_KINDS)[number]
+export const AUTO_KINDS: readonly HomeworkKind[] = ['learnDay', 'sortDay', 'speed', 'listenDay']
+export const isAutoKind = (k: HomeworkKind) => AUTO_KINDS.includes(k)
+/** Kinds that need the lesson day's word list. */
+export const DAY_WORD_KINDS: readonly HomeworkKind[] = ['learnDay', 'sortDay', 'listenDay']
+
+export const HOMEWORK_LIMITS = {
+  title: 120,
+  instructions: 1000,
+  text: 3000,
+  photos: 3,
+  /** Largest photo kept (the device aims at ~150 KB). */
+  photoMaxBytes: 300 * 1024,
+  /** Photos of hand-ins kept per class at once (the free database holds 512 MB). */
+  photosPerClass: 1000,
+  scoreMax: 10,
+  comment: 1000,
+} as const
+
+/**
+ * Workbook photos are shrunk ON THE DEVICE (lib/imageShrink.ts): the first try at or under
+ * the target is kept; otherwise the smallest try under `photoMaxBytes`. Text on a workbook
+ * page stays readable at 1280 px.
+ */
+export const PHOTO_TARGET_BYTES = 150 * 1024
+export const PHOTO_SHRINK_STEPS: readonly { side: number; quality: number }[] = [
+  { side: 1280, quality: 0.72 },
+  { side: 1280, quality: 0.6 },
+  { side: 1024, quality: 0.6 },
+  { side: 1024, quality: 0.5 },
+  { side: 800, quality: 0.5 },
+]
+
+/** Goal of the kinds that have one, with its allowed range and default. */
+export const GOALS: Partial<Record<HomeworkKind, { min: number; max: number; default: number; unit: string }>> = {
+  sortDay: { min: 50, max: 100, default: 80, unit: '%' },
+  speed: { min: 1, max: 60, default: 10, unit: 'câu đúng' },
+}
+
+export function goalProblem(kind: HomeworkKind, goal: number | undefined | null): string | null {
+  const g = GOALS[kind]
+  if (!g) return null
+  if (goal == null) return null
+  if (!Number.isInteger(goal) || goal < g.min || goal > g.max) return `Mục tiêu phải từ ${g.min} đến ${g.max} ${g.unit}.`
+  return null
+}
+export const goalOf = (kind: HomeworkKind, goal: number | undefined | null) => goal ?? GOALS[kind]?.default ?? null
+
+/** Photos are deleted this many days after the teacher graded them (score + comment stay). */
+export const PHOTO_KEEP_DAYS_AFTER_GRADING = 60
+
+const DAY = 24 * 60 * 60 * 1000
+const HOUR = 60 * 60 * 1000
+
+// ─── Completion of the automatic kinds ───────────────────────────────────────
+
+/** A word that can be read aloud (has a letter) — the same test as the app's listening questions. */
+export const isHearable = (word: string) => /\p{L}/u.test(word)
+
+const toMs = (d: Date | string | number) => (typeof d === 'number' ? d : new Date(d).getTime())
+
+export interface Completion {
+  /** When it became done; null = not done. */
+  doneAt: number | null
+  /** Progress for display: done / total (words, % or right answers). */
+  done: number
+  total: number
+}
+
+/**
+ * Every word answered right at least once (learnDay / listenDay). `firstRight` = earliest
+ * right answer per word id. Done when the LAST missing word got its first right answer.
+ * An empty list cannot be done (assigning it is refused).
+ */
+export function allWordsCompletion(wordIds: readonly string[], firstRight: ReadonlyMap<string, Date | string | number>): Completion {
+  let last = 0
+  let done = 0
+  for (const id of wordIds) {
+    const at = firstRight.get(id)
+    if (at === undefined) continue
+    done++
+    last = Math.max(last, toMs(at))
+  }
+  return { doneAt: wordIds.length && done === wordIds.length ? last : null, done, total: wordIds.length }
+}
+
+/** Number of words that make `percent` % of `total` (at least 1). */
+export const wordsNeeded = (total: number, percent: number) => Math.max(1, Math.ceil((total * percent) / 100 - 1e-9))
+
+/** "Xếp loại từ": done when `goal` % of the sortable words have been sorted right. Progress in words. */
+export function shareCompletion(wordIds: readonly string[], firstRight: ReadonlyMap<string, Date | string | number>, percent: number): Completion {
+  const times = wordIds.map((id) => firstRight.get(id)).filter((t) => t !== undefined).map(toMs).sort((a, b) => a - b)
+  const need = wordsNeeded(wordIds.length, percent)
+  return { doneAt: wordIds.length && times.length >= need ? times[need - 1] : null, done: times.length, total: wordIds.length }
+}
+
+/** "⚡ Ôn nhanh": the first round from the lesson day on with ≥ goal right answers. Progress = best round. */
+export function speedCompletion(rounds: readonly { day: string; correct: number; at: Date | string | number }[], lessonDate: string, goal: number): Completion {
+  const counted = rounds.filter((r) => r.day >= lessonDate)
+  const best = counted.reduce((m, r) => Math.max(m, r.correct), 0)
+  const hits = counted.filter((r) => r.correct >= goal).map((r) => toMs(r.at))
+  return { doneAt: hits.length ? Math.min(...hits) : null, done: best, total: goal }
+}
+
+// ─── Status of one student on one assignment ─────────────────────────────────
+
+export type HomeworkState = 'missing' | 'waiting' | 'done'
+export interface HomeworkStatus {
+  /** missing = nothing yet; waiting = handed in, the teacher has not graded; done. */
+  state: HomeworkState
+  /** Done / handed in after the due time. */
+  late: boolean
+  /** When it was done / first handed in (ms); null = not yet. */
+  at: number | null
+  /** Teacher's score (photo / sentences), null otherwise. */
+  score: number | null
+  /** Progress of an automatic kind. */
+  done?: number
+  total?: number
+}
+
+export interface SubmissionLite { submittedAt?: Date | string | null; gradedAt?: Date | string | null; score?: number | null }
+
+export function statusOf(a: { kind: HomeworkKind; dueAt: Date | string }, input: { completion?: Completion; submission?: SubmissionLite | null }): HomeworkStatus {
+  const due = toMs(a.dueAt)
+  if (isAutoKind(a.kind)) {
+    const c = input.completion ?? { doneAt: null, done: 0, total: 0 }
+    return { state: c.doneAt === null ? 'missing' : 'done', late: c.doneAt !== null && c.doneAt > due, at: c.doneAt, score: null, done: c.done, total: c.total }
+  }
+  const s = input.submission
+  if (!s?.submittedAt) return { state: 'missing', late: false, at: null, score: null }
+  const at = toMs(s.submittedAt)
+  const graded = !!s.gradedAt && s.score != null
+  return { state: graded ? 'done' : 'waiting', late: at > due, at, score: graded ? s.score! : null }
+}
+
+/** Handed in / done (waiting for grading counts): what the TV board shows as ✅. */
+export const isHandedIn = (s: Pick<HomeworkStatus, 'state'>) => s.state !== 'missing'
+
+/**
+ * The day (center time zone, via `dayOf`) the +20 ⭐ is counted on, or null (not on time).
+ * Work done before the assignment existed is counted on the day it was assigned, so the
+ * star shows up in the current week instead of rewriting an old one.
+ */
+export function onTimeBonusAt(status: Pick<HomeworkStatus, 'at' | 'late'>, assignedAt: Date | string): number | null {
+  if (status.at === null || status.late) return null
+  return Math.max(status.at, toMs(assignedAt))
+}
+
+// ─── Reminders ───────────────────────────────────────────────────────────────
+
+export const REMINDERS = [
+  { key: 'day', before: DAY },
+  { key: 'hours', before: 2 * HOUR },
+] as const
+export type ReminderKey = (typeof REMINDERS)[number]['key']
+
+/**
+ * Reminders of one assignment to send now. A reminder whose time came before the
+ * assignment was even created is skipped (no "1 day left" for work given 3 hours before
+ * it is due). If the server slept through several, only the latest is sent and the
+ * earlier ones are marked done. Nothing after the due time.
+ * Returns { send: the one to send or null, mark: every key to record as handled }.
+ */
+export function remindersDue(a: { dueAt: Date | string; createdAt: Date | string }, now: Date | number, sent: ReadonlySet<string>): { send: ReminderKey | null; mark: ReminderKey[] } {
+  const t = toMs(now)
+  const due = toMs(a.dueAt)
+  const created = toMs(a.createdAt)
+  if (t >= due) return { send: null, mark: [] }
+  const reached = REMINDERS.filter((r) => !sent.has(r.key) && due - r.before >= created && t >= due - r.before)
+  if (!reached.length) return { send: null, mark: [] }
+  return { send: reached[reached.length - 1].key, mark: reached.map((r) => r.key) }
+}
+
+/** Text of the push notification: no names, no homework content (owner's choice). */
+export function reminderText(count: number, earliestDue: Date | string, now: Date | number, timeZone = 'Asia/Ho_Chi_Minh'): { title: string; body: string } {
+  return { title: 'Sổ Từ', body: `📌 Em còn ${count} bài sắp hết hạn (${dueLabel(earliestDue, now, timeZone)}).` }
+}
+
+// ─── Labels ──────────────────────────────────────────────────────────────────
+
+const partsIn = (d: Date, timeZone: string) => {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' })
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]))
+  return { day: `${p.year}-${p.month}-${p.day}`, dm: `${p.day}/${p.month}`, time: `${p.hour}:${p.minute}`, hour: Number(p.hour), weekday: p.weekday as string }
+}
+const VI_WEEKDAY: Record<string, string> = { Mon: 'Thứ 2', Tue: 'Thứ 3', Wed: 'Thứ 4', Thu: 'Thứ 5', Fri: 'Thứ 6', Sat: 'Thứ 7', Sun: 'Chủ nhật' }
+const nextDay = (day: string, n: number) => {
+  const [y, m, d] = day.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d + n))
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`
+}
+
+/** "tối nay 21:00", "sáng mai 08:00", "Thứ 5 11/12, 21:00", "đã quá hạn 2 ngày". */
+export function dueLabel(dueAt: Date | string, now: Date | number, timeZone = 'Asia/Ho_Chi_Minh'): string {
+  const due = new Date(toMs(dueAt))
+  const t = toMs(now)
+  if (due.getTime() <= t) {
+    const days = Math.floor((t - due.getTime()) / DAY)
+    return days >= 1 ? `đã quá hạn ${days} ngày` : 'đã quá hạn'
+  }
+  const d = partsIn(due, timeZone)
+  const today = partsIn(new Date(t), timeZone).day
+  const part = d.hour < 11 ? 'sáng' : d.hour < 13 ? 'trưa' : d.hour < 18 ? 'chiều' : 'tối'
+  if (d.day === today) return `${part === 'tối' ? 'tối nay' : `${part} nay`} ${d.time}`
+  if (d.day === nextDay(today, 1)) return `${part} mai ${d.time}`
+  return `${VI_WEEKDAY[d.weekday] ?? ''} ${d.dm}, ${d.time}`
+}
+
+export type Urgency = 'overdue' | 'soon' | 'later'
+/** Card colour: overdue, due within 24 h, or later. */
+export function urgencyOf(dueAt: Date | string, now: Date | number): Urgency {
+  const left = toMs(dueAt) - toMs(now)
+  return left <= 0 ? 'overdue' : left <= DAY ? 'soon' : 'later'
+}
+
+// ─── Defaults / housekeeping ─────────────────────────────────────────────────
+
+/**
+ * Default due time: 21:00 (center time) of the day after the lesson; if that is already
+ * past, 21:00 of tomorrow. Returned as an ISO string; Vietnam has no daylight saving (UTC+7).
+ */
+export function defaultDueAt(lessonDate: string, now: Date | number, utcOffsetHours = 7): string {
+  const at21 = (day: string) => {
+    const [y, m, d] = day.split('-').map(Number)
+    return Date.UTC(y, m - 1, d, 21 - utcOffsetHours, 0, 0)
+  }
+  const t = toMs(now)
+  const todayLocal = new Date(t + utcOffsetHours * HOUR).toISOString().slice(0, 10)
+  let due = at21(nextDay(lessonDate, 1))
+  if (due <= t) due = at21(nextDay(todayLocal, 1))
+  return new Date(due).toISOString()
+}
+
+/**
+ * Changing the due time must never take ⭐ back (points are computed when read): a new
+ * time that is already past AND earlier than the old one would turn on-time work late.
+ * Any future time is fine (everything done so far stays on time), and so is a later one.
+ */
+export function dueChangeProblem(oldDue: Date | string, newDue: Date | string, now: Date | number): string | null {
+  const next = toMs(newDue)
+  if (Number.isNaN(next)) return 'Hạn nộp không hợp lệ.'
+  if (next <= toMs(now) && next < toMs(oldDue)) return 'Không dời hạn về lúc đã qua — bài các em đã làm đúng hạn sẽ thành nộp muộn. Chọn một lúc sau bây giờ nhé.'
+  return null
+}
+
+/** Same for the goal: once someone has reached it, it can only get easier (both goals: lower = easier). */
+export function goalChangeProblem(oldGoal: number | null, newGoal: number, someoneDone: boolean): string | null {
+  if (someoneDone && oldGoal != null && newGoal > oldGoal) return 'Đã có em đạt mục tiêu cũ — chỉ hạ được mục tiêu, không nâng (các em sẽ mất ⭐ đã có).'
+  return null
+}
+
+/** A graded hand-in's photos are deleted after this time. */
+export const photosDeleteAfter = (gradedAt: Date | string) => toMs(gradedAt) + PHOTO_KEEP_DAYS_AFTER_GRADING * DAY
+
+export function scoreProblem(score: unknown): string | null {
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > HOMEWORK_LIMITS.scoreMax || Math.round(score * 2) !== score * 2) {
+    return `Điểm từ 0 đến ${HOMEWORK_LIMITS.scoreMax} (được lẻ 0,5).`
+  }
+  return null
+}
+
+/** Why a hand-in cannot be sent yet, or null. */
+export function handInProblem(kind: HomeworkKind, photoCount: number, text: string): string | null {
+  if (kind === 'photo' && photoCount < 1) return 'Em chụp ít nhất 1 ảnh bài làm nhé.'
+  if (kind === 'sentences' && !text.trim()) return 'Em viết bài vào ô trước khi nộp nhé.'
+  if (text.length > HOMEWORK_LIMITS.text) return `Bài viết dài quá (tối đa ${HOMEWORK_LIMITS.text} ký tự).`
+  return null
+}

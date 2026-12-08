@@ -51,8 +51,12 @@ export function decryptBackup(file: Buffer, passphrase: string): string {
   }
 }
 
-/** Collections left out of backups: login sessions (everyone just signs in again). */
-export const BACKUP_SKIP = new Set(['refreshtokens'])
+/**
+ * Collections left out of backups: login sessions (everyone just signs in again), devices'
+ * reminder subscriptions (they renew themselves; an old copy could only push to old devices)
+ * and the record of reminders already sent.
+ */
+export const BACKUP_SKIP = new Set(['refreshtokens', 'pushsubscriptions', 'reminderlogs'])
 export const backupCollection = (name: string) => !name.startsWith('system.') && !BACKUP_SKIP.has(name)
 
 /** Restores go to a database on THIS machine only — never by accident into the live one. */

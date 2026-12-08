@@ -1,0 +1,482 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, Btn, Card, Field, Spinner, TextArea } from '@/components/ui'
+import { C } from '@/constants/colors'
+import { errorMessage } from '@/lib/api'
+import { homeworkService, type GradingSubmission, type HomeworkBoard, type TeacherAssignment } from '@/lib/homeworkService'
+import { pictureSrc } from '@/lib/vocabService'
+import type { TeacherClassDetail } from '@/lib/services'
+import { useSubmit } from '@/lib/useSubmit'
+import { DayPicker } from '@/features/vocab/DayPicker'
+import { useVocabDay } from '@/features/vocab/useVocabDay'
+import {
+  HOMEWORK_KIND_INFO, HOMEWORK_KIND_ORDER, cellView, countText, formatScore, fromLocalInput, taskText, timeAndDay, toLocalInput,
+} from '@/business/homeworkView'
+import {
+  DAY_WORD_KINDS, GOALS, HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, defaultDueAt, dueLabel, goalProblem, isAutoKind, scoreProblem, urgencyOf,
+  type HomeworkKind,
+} from '../../../server/src/utils/homeworkRules'
+import { POINTS } from '../../../server/src/utils/pointsRules'
+import { isSortable, posBoxesOf } from '../../../server/src/utils/posSortRules'
+import { TONE, URGENCY } from './homeworkStyles'
+import { HomeworkTv } from './HomeworkTv'
+import { useNow } from './useNow'
+
+/**
+ * Teacher › class › "📝 Bài tập": give homework for one lesson day, see the class's results
+ * (students × assignments), grade photos / written work, and show the day on the TV.
+ */
+export function HomeworkTab({ cls }: { cls: TeacherClassDetail }) {
+  const { today, date, setDate, days, words } = useVocabDay(cls.id)
+  const [params, setParams] = useSearchParams()
+  const tv = params.get('tv') === '1'
+  const now = useNow()
+  const qc = useQueryClient()
+  const board = useQuery({
+    queryKey: ['homework-board', cls.id, date],
+    queryFn: () => homeworkService.board(cls.id, date),
+    enabled: !!days.data,
+    // On the TV the results follow the class live (children finishing during the lesson).
+    refetchInterval: tv ? 60_000 : false,
+  })
+  const [grading, setGrading] = useState<{ assignmentId: string; studentId?: string } | null>(null)
+  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: ['homework-board', cls.id] }), [qc, cls.id])
+
+  const setTv = useCallback((on: boolean) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (on) next.set('tv', '1')
+      else next.delete('tv')
+      return next
+    }, { replace: true })
+    if (on) document.documentElement.requestFullscreen?.().catch(() => { /* the overlay still fills the window */ })
+    else if (document.fullscreenElement) void document.exitFullscreen?.()
+  }, [setParams])
+
+  const classWords = (words.data ?? []).filter((w) => w.scope === 'class')
+  const boxes = posBoxesOf(cls)
+  const sortable = classWords.filter((w) => isSortable(w.pos, boxes)).length
+
+  if (days.isLoading) return <Spinner />
+  if (days.isError) return <Alert>{errorMessage(days.error)}</Alert>
+
+  return (
+    <div className="space-y-5">
+      <DayPicker days={days.data ?? []} selected={date} today={today} onSelect={(d) => { setDate(d); setGrading(null) }} countOf={(d) => d.classCount} />
+      {tv && board.data && <HomeworkTv board={board.data} updatedAt={board.dataUpdatedAt} onExit={() => setTv(false)} />}
+      <GiveCard
+        key={date} classId={cls.id} date={date} now={now}
+        given={board.data?.assignments ?? []} dayWords={words.isLoading ? null : classWords.length} sortable={sortable}
+        onGiven={refresh}
+      />
+      {board.isLoading ? <Spinner /> : board.isError && !board.data ? <Alert>{errorMessage(board.error, 'Không tải được kết quả bài tập.')}</Alert> : board.data && (
+        <>
+          <AssignmentList board={board.data} now={now} onChanged={refresh} onGrade={(assignmentId) => setGrading({ assignmentId })} />
+          <ResultsBoard board={board.data} now={now} onGrade={(assignmentId, studentId) => setGrading({ assignmentId, studentId })} onTv={() => setTv(true)} />
+        </>
+      )}
+      {grading && (
+        <GradingCard
+          key={grading.assignmentId} assignmentId={grading.assignmentId} focus={grading.studentId}
+          onClose={() => setGrading(null)} onChanged={refresh}
+        />
+      )}
+    </div>
+  )
+}
+
+// ─── Giving ──────────────────────────────────────────────────────────────────
+
+function GiveCard({ classId, date, now, given, dayWords, sortable, onGiven }: {
+  classId: string; date: string; now: number; given: TeacherAssignment[]
+  /** Class words of the day; null while loading. */
+  dayWords: number | null
+  sortable: number
+  onGiven: () => Promise<unknown>
+}) {
+  const [kind, setKind] = useState<HomeworkKind | null>(null)
+  const [goal, setGoal] = useState('')
+  const [instructions, setInstructions] = useState('')
+  const [due, setDue] = useState(() => toLocalInput(defaultDueAt(date, Date.now())))
+  const [done, setDone] = useState<string | null>(null)
+  const { run, busy, error, setError } = useSubmit()
+  const givenKinds = new Set(given.map((a) => a.kind))
+
+  const blockedWhy = (k: HomeworkKind): string | null => {
+    if (isAutoKind(k) && givenKinds.has(k)) return 'Đã giao'
+    if (DAY_WORD_KINDS.includes(k) && dayWords === 0) return 'Buổi chưa có từ'
+    if (k === 'sortDay' && dayWords && !sortable) return 'Chưa có từ xếp loại được'
+    return null
+  }
+  const pick = (k: HomeworkKind) => {
+    setKind(k)
+    setGoal(GOALS[k] ? String(GOALS[k].default) : '')
+    setDone(null)
+    setError(null)
+  }
+  const needsText = kind === 'photo' || kind === 'sentences'
+  const spec = kind ? GOALS[kind] : undefined
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!kind) return
+    const dueAt = fromLocalInput(due)
+    if (!dueAt) { setError('Chọn hạn nộp (ngày và giờ).'); return }
+    if (new Date(dueAt).getTime() <= Date.now()) { setError('Hạn nộp phải ở sau lúc này.'); return }
+    const goalValue = spec ? Number(goal) : undefined
+    const goalIssue = spec ? goalProblem(kind, goalValue) : null
+    if (goalIssue) { setError(goalIssue); return }
+    if (needsText && !instructions.trim()) { setError('Ghi đề bài để các em biết phải làm gì nhé.'); return }
+    void run(async () => {
+      await homeworkService.create({ classId, date, kind, dueAt, ...(spec ? { goal: goalValue } : {}), ...(instructions.trim() ? { instructions: instructions.trim() } : {}) })
+      await onGiven()
+      setDone(`Đã giao "${HOMEWORK_KIND_INFO[kind].label}", hạn ${dueLabel(dueAt, Date.now())}.`)
+      setKind(null)
+      setInstructions('')
+    })
+  }
+
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="text-xl font-black" style={{ color: C.ink }}>📝 Giao bài cho buổi này</h2>
+        <p className="text-sm font-semibold" style={{ color: C.muted }}>
+          Bài làm trong app tự ghi nhận, kể cả em làm trước khi cô giao. Xong đúng hạn: +{POINTS.homeworkOnTime}⭐. Nộp muộn vẫn được, không có thêm ⭐.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Loại bài tập">
+        {HOMEWORK_KIND_ORDER.map((k) => {
+          const info = HOMEWORK_KIND_INFO[k]
+          const why = blockedWhy(k)
+          const on = kind === k
+          return (
+            <button
+              key={k} type="button" role="radio" aria-checked={on} disabled={!!why}
+              onClick={() => pick(k)}
+              className="flex items-start gap-3 rounded-2xl px-3 py-3 text-left transition hover:brightness-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
+              style={{ background: on ? C.brandSoft : C.white, border: `2px solid ${on ? C.brand : C.line}` }}
+            >
+              <span className="text-3xl leading-none" aria-hidden="true">{info.emoji}</span>
+              <span className="min-w-0">
+                <span className="block font-extrabold" style={{ color: on ? C.brand : C.ink }}>{info.label}</span>
+                <span className="block text-sm" style={{ color: C.muted }}>{why ?? (info.auto ? 'App tự ghi nhận' : 'Em nộp, cô chấm')}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {kind && (
+        <form onSubmit={submit} className="space-y-3 rounded-2xl p-4" style={{ background: C.bg }}>
+          <p className="font-extrabold" style={{ color: C.ink }}>
+            {HOMEWORK_KIND_INFO[kind].emoji} {taskText(kind, spec ? Number(goal) || spec.default : null)}
+          </p>
+          {kind === 'listenDay' && <p className="text-sm" style={{ color: C.muted }}>Cần máy đọc được tiếng Anh (điện thoại, máy tính bảng thường có sẵn).</p>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {spec && (
+              <Field
+                label={`Mục tiêu (${spec.unit})`} type="number" inputMode="numeric" min={spec.min} max={spec.max}
+                value={goal} onChange={(e) => setGoal(e.target.value)} hint={`Từ ${spec.min} đến ${spec.max}.`}
+              />
+            )}
+            <Field
+              label="Hạn nộp" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)}
+              hint={<>Nhắc các em 1 ngày và 2 giờ trước hạn{fromLocalInput(due) ? <> · <b>{dueLabel(fromLocalInput(due), now)}</b></> : null}.</>}
+            />
+          </div>
+          <TextArea
+            label={needsText ? 'Đề bài' : 'Lời dặn thêm (không bắt buộc)'} value={instructions} onChange={(e) => setInstructions(e.target.value)}
+            maxLength={HOMEWORK_LIMITS.instructions}
+            placeholder={kind === 'photo' ? 'VD: Làm bài 3 trang 12 trong vở bài tập, chụp rõ cả trang.' : kind === 'sentences' ? 'VD: Đặt 3 câu với từ mới của buổi.' : ''}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Btn type="submit" disabled={busy}>{busy ? 'Đang giao...' : '📝 Giao bài'}</Btn>
+            <Btn kind="ghost" onClick={() => { setKind(null); setError(null) }}>Hủy</Btn>
+          </div>
+        </form>
+      )}
+      {error && <Alert>{error}</Alert>}
+      {done && <Alert kind="success">{done}</Alert>}
+    </Card>
+  )
+}
+
+// ─── The day's assignments ──────────────────────────────────────────────────
+
+function DueChip({ dueAt, now }: { dueAt: string; now: number }) {
+  const u = URGENCY[urgencyOf(dueAt, now)]
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-extrabold whitespace-nowrap" style={{ background: u.background, color: u.color }}>
+      ⏰ {dueLabel(dueAt, now)}
+    </span>
+  )
+}
+
+function AssignmentList({ board, now, onChanged, onGrade }: {
+  board: HomeworkBoard; now: number; onChanged: () => Promise<unknown>; onGrade: (assignmentId: string) => void
+}) {
+  if (!board.assignments.length) return null
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-xl font-black" style={{ color: C.ink }}>Bài đã giao ({board.assignments.length})</h2>
+      <ul className="divide-y" style={{ borderColor: C.line }}>
+        {board.assignments.map((a) => <AssignmentRow key={a.id} a={a} now={now} onChanged={onChanged} onGrade={() => onGrade(a.id)} />)}
+      </ul>
+    </Card>
+  )
+}
+
+function AssignmentRow({ a, now, onChanged, onGrade }: { a: TeacherAssignment; now: number; onChanged: () => Promise<unknown>; onGrade: () => void }) {
+  const info = HOMEWORK_KIND_INFO[a.kind]
+  const [editing, setEditing] = useState(false)
+  const [due, setDue] = useState(() => toLocalInput(a.dueAt))
+  const { run, busy, error, setError } = useSubmit()
+
+  const saveDue = (e: FormEvent) => {
+    e.preventDefault()
+    const dueAt = fromLocalInput(due)
+    if (!dueAt) { setError('Chọn hạn nộp (ngày và giờ).'); return }
+    void run(async () => {
+      await homeworkService.update(a.id, { dueAt })
+      await onChanged()
+      setEditing(false)
+    })
+  }
+  const remove = () => {
+    if (!window.confirm(`Xóa bài "${info.label}" của buổi này? Các em sẽ không thấy bài này nữa.`)) return
+    void run(async () => { await homeworkService.remove(a.id); await onChanged() })
+  }
+
+  return (
+    <li className="space-y-2 py-3" style={{ borderColor: C.line }}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="text-3xl leading-none" aria-hidden="true">{info.emoji}</span>
+          <div className="min-w-0 space-y-1">
+            <div className="font-extrabold" style={{ color: C.ink }}>{info.label}</div>
+            <div className="text-sm" style={{ color: C.muted }}>{taskText(a.kind, a.goal)}</div>
+            {a.instructions && <p className="text-sm whitespace-pre-wrap" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{a.instructions}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <DueChip dueAt={a.dueAt} now={now} />
+              <span className="text-sm font-bold" style={{ color: C.muted }}>
+                {countText(a.counts)}{a.counts.late ? ` · ${a.counts.late} muộn` : ''}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!isAutoKind(a.kind) && (
+            <Btn size="sm" kind={a.counts.waiting ? 'primary' : 'soft'} onClick={onGrade}>
+              ✍️ {a.counts.waiting ? `Chấm ${a.counts.waiting} bài` : 'Xem bài nộp'}
+            </Btn>
+          )}
+          <Btn size="sm" kind="ghost" onClick={() => { setEditing((v) => !v); setDue(toLocalInput(a.dueAt)); setError(null) }}>Đổi hạn</Btn>
+          <Btn size="sm" kind="danger" onClick={remove} disabled={busy}>Xóa</Btn>
+        </div>
+      </div>
+      {editing && (
+        <form onSubmit={saveDue} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-56"><Field label="Hạn nộp mới" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+          <Btn type="submit" disabled={busy}>Lưu hạn</Btn>
+        </form>
+      )}
+      {error && <Alert>{error}</Alert>}
+    </li>
+  )
+}
+
+// ─── Results board ──────────────────────────────────────────────────────────
+
+function ResultsBoard({ board, now, onGrade, onTv }: {
+  board: HomeworkBoard; now: number; onGrade: (assignmentId: string, studentId: string) => void; onTv: () => void
+}) {
+  const { assignments, students, cells } = board
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-black" style={{ color: C.ink }}>📋 Kết quả cả lớp</h2>
+        {assignments.length > 0 && students.length > 0 && <Btn kind="soft" onClick={onTv}>📺 Chiếu lên TV</Btn>}
+      </div>
+      {!assignments.length ? (
+        <p className="font-semibold" style={{ color: C.muted }}>Buổi này chưa giao bài nào. Chọn một loại bài ở trên để giao.</p>
+      ) : !students.length ? (
+        <p className="font-semibold" style={{ color: C.muted }}>Lớp chưa có học sinh nào.</p>
+      ) : (
+        <>
+          <Legend />
+          <div className="overflow-x-auto rounded-2xl" style={{ border: `2px solid ${C.line}` }}>
+            <table className="w-full border-separate border-spacing-0 text-sm" data-testid="homework-board">
+              <thead>
+                <tr style={{ background: C.bg }}>
+                  <th scope="col" className="sticky left-0 z-10 px-3 py-2 text-left font-extrabold" style={{ background: C.bg, color: C.ink }}>Học sinh</th>
+                  {assignments.map((a) => (
+                    <th key={a.id} scope="col" className="px-2 py-2 text-center font-extrabold whitespace-nowrap" style={{ color: C.ink }}>
+                      <span className="mr-1" aria-hidden="true">{HOMEWORK_KIND_INFO[a.kind].emoji}</span>{HOMEWORK_KIND_INFO[a.kind].short}
+                      <div className="text-xs font-bold" style={{ color: C.muted }}>{countText(a.counts)}</div>
+                    </th>
+                  ))}
+                  <th scope="col" className="px-3 py-2 text-center font-extrabold" style={{ color: C.ink }}>Xong</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s) => {
+                  const finished = assignments.filter((a) => cells[a.id]?.[s.id]?.state !== 'missing').length
+                  return (
+                    <tr key={s.id}>
+                      <th scope="row" className="sticky left-0 z-10 px-3 py-1.5 text-left font-extrabold whitespace-nowrap" style={{ background: C.white, color: C.ink, borderTop: `1px solid ${C.line}` }}>{s.name}</th>
+                      {assignments.map((a) => {
+                        const cell = cells[a.id]?.[s.id]
+                        if (!cell) return <td key={a.id} style={{ borderTop: `1px solid ${C.line}` }} />
+                        const v = cellView(cell, a.kind, new Date(a.dueAt).getTime() <= now)
+                        const canOpen = !isAutoKind(a.kind) && !!cell.submissionId && cell.state !== 'missing'
+                        const body = <><span aria-hidden="true">{v.icon}</span> {v.text}</>
+                        return (
+                          <td key={a.id} className="px-1.5 py-1.5 text-center" style={{ borderTop: `1px solid ${C.line}` }}>
+                            {canOpen ? (
+                              <button type="button" onClick={() => onGrade(a.id, s.id)} aria-label={`${v.text} — mở bài ${HOMEWORK_KIND_INFO[a.kind].short} của ${s.name}`}
+                                className="w-full rounded-xl px-2 py-1 font-bold whitespace-nowrap transition hover:brightness-[0.95]" style={TONE[v.tone]}>
+                                {body}
+                              </button>
+                            ) : (
+                              <span className="block rounded-xl px-2 py-1 font-bold whitespace-nowrap" style={TONE[v.tone]}>{body}</span>
+                            )}
+                          </td>
+                        )
+                      })}
+                      <td className="px-3 py-1.5 text-center font-black" style={{ borderTop: `1px solid ${C.line}`, color: finished === assignments.length ? C.mintInk : C.muted }}>
+                        {finished}/{assignments.length}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}
+
+function Legend() {
+  const items = [
+    { tone: 'done' as const, text: '✅ Đúng hạn' },
+    { tone: 'late' as const, text: '🕒 Muộn' },
+    { tone: 'waiting' as const, text: '✍️ Chờ cô chấm' },
+    { tone: 'missing' as const, text: '⬜ Chưa xong' },
+    { tone: 'overdue' as const, text: '⬜ Quá hạn' },
+  ]
+  return (
+    <div className="flex flex-wrap gap-2 text-sm">
+      {items.map((i) => <span key={i.tone} className="rounded-full px-2.5 py-0.5 font-bold" style={TONE[i.tone]}>{i.text}</span>)}
+    </div>
+  )
+}
+
+// ─── Grading ────────────────────────────────────────────────────────────────
+
+function GradingCard({ assignmentId, focus, onClose, onChanged }: {
+  assignmentId: string; focus?: string; onClose: () => void; onChanged: () => Promise<unknown>
+}) {
+  const q = useQuery({ queryKey: ['homework-submissions', assignmentId], queryFn: () => homeworkService.submissions(assignmentId) })
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
+  const a = q.data?.assignment
+  return (
+    <div ref={ref} className="scroll-mt-4">
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-black" style={{ color: C.ink }}>✍️ Chấm bài{a ? `: ${HOMEWORK_KIND_INFO[a.kind].label}` : ''}</h2>
+            {a?.instructions && <p className="text-sm whitespace-pre-wrap" style={{ color: C.muted, overflowWrap: 'anywhere' }}>{a.instructions}</p>}
+          </div>
+          <Btn kind="ghost" size="sm" onClick={onClose}>Đóng</Btn>
+        </div>
+        {q.isLoading ? <Spinner /> : q.isError ? <Alert>{errorMessage(q.error)}</Alert> : !q.data?.submissions.length ? (
+          <p className="font-semibold" style={{ color: C.muted }}>Chưa em nào nộp bài này.</p>
+        ) : (
+          <div className="space-y-3">
+            {q.data.submissions.map((s) => (
+              <SubmissionCard key={s.id} s={s} focused={s.studentId === focus} assignmentId={assignmentId} onChanged={onChanged} />
+            ))}
+          </div>
+        )}
+        <p className="text-sm" style={{ color: C.muted }}>
+          Ảnh bài nộp tự xóa {PHOTO_KEEP_DAYS_AFTER_GRADING} ngày sau khi chấm; điểm và lời nhận xét được giữ.
+        </p>
+      </Card>
+    </div>
+  )
+}
+
+const QUICK_SCORES = [10, 9, 8, 7, 6, 5]
+
+function SubmissionCard({ s, focused, assignmentId, onChanged }: {
+  s: GradingSubmission; focused: boolean; assignmentId: string; onChanged: () => Promise<unknown>
+}) {
+  const qc = useQueryClient()
+  const [score, setScore] = useState(s.score != null ? String(s.score) : '')
+  const [comment, setComment] = useState(s.comment)
+  const [saved, setSaved] = useState(false)
+  const { run, busy, error, setError } = useSubmit()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (focused) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [focused])
+
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const n = Number(score.replace(',', '.'))
+    const issue = score.trim() === '' ? 'Nhập điểm trước khi lưu.' : scoreProblem(n)
+    if (issue) { setError(issue); return }
+    setSaved(false)
+    void run(async () => {
+      await homeworkService.grade(s.id, n, comment)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['homework-submissions', assignmentId] }), onChanged()])
+      setSaved(true)
+    })
+  }
+
+  const at = s.submittedAt ? timeAndDay(s.submittedAt) : ''
+  return (
+    <div ref={ref} className="space-y-3 rounded-2xl p-4" style={{ background: C.white, border: `2px solid ${focused ? C.brand : C.line}` }} data-testid="submission">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-lg font-black" style={{ color: C.ink }}>{s.studentName}</span>
+        <span className="text-sm font-semibold" style={{ color: C.muted }}>nộp lúc {at}</span>
+        {s.late && <span className="rounded-full px-2 py-0.5 text-xs font-extrabold" style={TONE.late}>🕒 Muộn</span>}
+        {s.gradedAt && s.score != null && <span className="rounded-full px-2 py-0.5 text-xs font-extrabold" style={TONE.done}>✓ Đã chấm {formatScore(s.score)} điểm</span>}
+      </div>
+      {s.photosDeletedAt ? (
+        <p className="text-sm font-semibold" style={{ color: C.muted }}>Ảnh đã tự xóa sau {PHOTO_KEEP_DAYS_AFTER_GRADING} ngày.</p>
+      ) : s.photos.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {s.photos.map((p, i) => (
+            <a key={p.id} href={pictureSrc(p.url)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl" style={{ border: `2px solid ${C.line}` }}>
+              <img src={pictureSrc(p.url)} alt={`Ảnh ${i + 1} bài của ${s.studentName}`} className="aspect-[3/4] w-full object-cover" loading="lazy" />
+            </a>
+          ))}
+        </div>
+      )}
+      {s.text && <p className="rounded-xl px-3 py-2 whitespace-pre-wrap" style={{ background: C.bg, color: C.ink, overflowWrap: 'anywhere' }}>{s.text}</p>}
+      <form onSubmit={save} className="space-y-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-28"><Field label="Điểm (0–10)" inputMode="decimal" value={score} onChange={(e) => { setScore(e.target.value); setSaved(false) }} /></div>
+          <div className="flex flex-wrap gap-1.5" aria-label="Chọn nhanh điểm">
+            {QUICK_SCORES.map((n) => (
+              <button key={n} type="button" onClick={() => { setScore(String(n)); setSaved(false) }}
+                className="h-11 w-11 rounded-xl font-black transition hover:brightness-[0.95]"
+                style={{ background: score === String(n) ? C.brand : C.brandSoft, color: score === String(n) ? C.white : C.brand }}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <TextArea label="Lời nhận xét cho em" rows={2} value={comment} onChange={(e) => { setComment(e.target.value); setSaved(false) }} maxLength={HOMEWORK_LIMITS.comment} />
+        <div className="flex flex-wrap items-center gap-3">
+          <Btn type="submit" disabled={busy}>{busy ? 'Đang lưu...' : s.gradedAt ? 'Lưu điểm mới' : 'Lưu điểm'}</Btn>
+          {saved && <span className="font-bold" style={{ color: C.mintInk }}>✓ Đã lưu</span>}
+        </div>
+        {error && <Alert>{error}</Alert>}
+      </form>
+    </div>
+  )
+}

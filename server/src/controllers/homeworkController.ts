@@ -1,0 +1,350 @@
+import type { Request, Response } from 'express'
+import { ClassModel } from '../models/Class.js'
+import { User } from '../models/User.js'
+import { VocabWord } from '../models/VocabWord.js'
+import { Assignment, Submission, SubmissionPhoto } from '../models/Homework.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
+import { badRequest, conflict, created, forbidden, notFound, ok } from '../utils/response.js'
+import {
+  DAY_WORD_KINDS, HOMEWORK_LIMITS, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkKind, type HomeworkStatus,
+} from '../utils/homeworkRules.js'
+import { isValidLessonDate } from '../utils/vocabRules.js'
+import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
+import { imageProblem, sniffImageType } from '../utils/imageRules.js'
+import { isValidPhotoSignature, photoUrlOf } from '../utils/imageSign.js'
+import { addDays, dayInZone } from '../utils/srsRules.js'
+import { classProgress, type AssignmentLean, type SubmissionLean } from '../services/homeworkProgress.js'
+import type { AuthRequest } from '../middleware/auth.js'
+
+const userOf = (req: Request) => (req as AuthRequest).user!
+/** Student list without a date: homework of the last 30 days + anything still open. */
+const RECENT_DAYS = 30
+
+async function classFor(req: Request, classId: string) {
+  const cls = await ClassModel.findById(classId, 'name teacherId studentIds posBoxes').lean()
+  if (!cls) return null
+  const user = userOf(req)
+  return {
+    cls,
+    isTeacher: user.role === 'teacher' && String(cls.teacherId) === user.id,
+    isStudent: user.role === 'student' && cls.studentIds.some((s) => String(s) === user.id),
+    userId: user.id,
+  }
+}
+
+function assignmentView(a: AssignmentLean) {
+  return {
+    id: String(a._id), classId: String(a.classId), date: a.date, kind: a.kind, goal: goalOf(a.kind, a.goal),
+    instructions: a.instructions ?? '', dueAt: a.dueAt, createdAt: a.createdAt,
+  }
+}
+
+function submissionView(s: SubmissionLean | null | undefined) {
+  if (!s) return null
+  return {
+    id: String(s._id), text: s.text ?? '', submittedAt: s.submittedAt ?? null,
+    photos: (s.photoIds ?? []).map((p) => ({ id: String(p), url: photoUrlOf(p) })),
+    score: s.score ?? null, comment: s.comment ?? '', gradedAt: s.gradedAt ?? null, photosDeletedAt: s.photosDeletedAt ?? null,
+  }
+}
+
+const countsOf = (row: Map<string, HomeworkStatus> | undefined) => {
+  const list = [...(row?.values() ?? [])]
+  return {
+    students: list.length,
+    handedIn: list.filter((s) => s.state !== 'missing').length,
+    waiting: list.filter((s) => s.state === 'waiting').length,
+    late: list.filter((s) => s.state !== 'missing' && s.late).length,
+  }
+}
+
+/**
+ * GET /api/classes/:id/assignments?date= — the class's homework (one lesson day, or without a
+ * date: last 30 days + still open). Teacher: with class counts; student: with their own status.
+ */
+export const listAssignments = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await classFor(req, req.params.id)
+  if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return }
+  if (!ctx.isTeacher && !ctx.isStudent) { forbidden(res, 'Bạn không ở trong lớp này.'); return }
+  const { date } = req.query as { date?: string }
+  const since = addDays(dayInZone(new Date()), -RECENT_DAYS)
+  const filter = date
+    ? { classId: ctx.cls._id, date }
+    : { classId: ctx.cls._id, $or: [{ date: { $gte: since } }, { dueAt: { $gte: new Date() } }] }
+  const assignments = await Assignment.find(filter).sort({ date: -1, dueAt: 1, _id: 1 }).lean()
+  const students = ctx.isTeacher ? ctx.cls.studentIds.map(String) : [ctx.userId]
+  const { statuses, submissions } = await classProgress(ctx.cls, assignments, students)
+  ok(res, assignments.map((a) => {
+    const id = String(a._id)
+    return ctx.isTeacher
+      ? { ...assignmentView(a), counts: countsOf(statuses.get(id)) }
+      : { ...assignmentView(a), status: statuses.get(id)?.get(ctx.userId), submission: submissionView(submissions.get(id)?.get(ctx.userId)) }
+  }))
+})
+
+/** GET /api/me/homework — the student's homework not done yet, every class (home page card). */
+export const myHomework = asyncHandler(async (req: Request, res: Response) => {
+  const me = userOf(req).id
+  const classes = await ClassModel.find({ studentIds: me, archived: { $ne: true } }, 'name posBoxes studentIds').lean()
+  const since = addDays(dayInZone(new Date()), -RECENT_DAYS)
+  const out = []
+  for (const cls of classes) {
+    const assignments = await Assignment.find({ classId: cls._id, date: { $gte: since } }).lean()
+    const { statuses } = await classProgress(cls, assignments, [me])
+    for (const a of assignments) {
+      const status = statuses.get(String(a._id))?.get(me)
+      if (status?.state === 'missing') out.push({ ...assignmentView(a), className: cls.name, status })
+    }
+  }
+  out.sort((x, y) => new Date(x.dueAt).getTime() - new Date(y.dueAt).getTime())
+  ok(res, out)
+})
+
+/** POST /api/assignments — the class's teacher gives homework. */
+export const createAssignment = asyncHandler(async (req: Request, res: Response) => {
+  const body = req.body as { classId: string; date: string; kind: HomeworkKind; goal?: number; instructions?: string; dueAt: string }
+  const ctx = await classFor(req, body.classId)
+  if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return }
+  if (!ctx.isTeacher) { forbidden(res, 'Đây không phải lớp của bạn.'); return }
+  if (!isValidLessonDate(body.date)) { badRequest(res, 'Ngày học không hợp lệ.'); return }
+  const goalIssue = goalProblem(body.kind, body.goal)
+  if (goalIssue) { badRequest(res, goalIssue); return }
+  const dueAt = new Date(body.dueAt)
+  if (Number.isNaN(dueAt.getTime()) || dueAt.getTime() <= Date.now()) { badRequest(res, 'Hạn nộp phải ở sau lúc này.'); return }
+  if ((body.kind === 'photo' || body.kind === 'sentences') && !body.instructions?.trim()) {
+    badRequest(res, 'Ghi đề bài để học sinh biết phải làm gì nhé.')
+    return
+  }
+  if (DAY_WORD_KINDS.includes(body.kind)) {
+    const words = await VocabWord.find({ classId: ctx.cls._id, scope: 'class', date: body.date }, 'pos').lean()
+    if (!words.length) { badRequest(res, 'Buổi này chưa có từ của lớp — thêm từ trước rồi giao bài.'); return }
+    if (body.kind === 'sortDay' && !words.some((w) => isSortable(w.pos, posBoxesOf(ctx.cls)))) {
+      badRequest(res, 'Từ của buổi này chưa có loại từ nằm trong các hộp của lớp — chưa xếp loại được.')
+      return
+    }
+  }
+  if (isAutoKind(body.kind) && await Assignment.exists({ classId: ctx.cls._id, date: body.date, kind: body.kind })) {
+    conflict(res, 'Buổi này đã có bài loại này rồi — sửa hạn nộp ở bài đó.', 'DUPLICATE')
+    return
+  }
+  const a = await Assignment.create({
+    classId: ctx.cls._id, date: body.date, kind: body.kind, ...(body.goal != null ? { goal: body.goal } : {}),
+    instructions: body.instructions?.trim() ?? '', dueAt, createdBy: ctx.userId,
+  })
+  created(res, assignmentView(a.toObject()))
+})
+
+async function loadAssignment(req: Request, res: Response, need: 'teacher' | 'member') {
+  const a = await Assignment.findById(req.params.id).lean()
+  if (!a) { notFound(res, 'Không tìm thấy bài tập này (có thể cô đã xóa).'); return null }
+  const ctx = await classFor(req, String(a.classId))
+  if (!ctx || (need === 'teacher' ? !ctx.isTeacher : !ctx.isTeacher && !ctx.isStudent)) {
+    forbidden(res, need === 'teacher' ? 'Đây không phải lớp của bạn.' : 'Bạn không ở trong lớp này.')
+    return null
+  }
+  return { a, ...ctx }
+}
+
+/** Students of the class who have done (or handed in) this assignment. */
+async function doneCount(loaded: { a: AssignmentLean; cls: Parameters<typeof classProgress>[0] & { studentIds: unknown[] } }) {
+  const id = String(loaded.a._id)
+  const { statuses } = await classProgress(loaded.cls, [loaded.a], loaded.cls.studentIds.map(String))
+  return [...(statuses.get(id)?.values() ?? [])].filter((st) => st.state !== 'missing').length
+}
+
+/** PUT /api/assignments/:id { dueAt?, instructions?, goal? } */
+export const updateAssignment = asyncHandler(async (req: Request, res: Response) => {
+  const loaded = await loadAssignment(req, res, 'teacher')
+  if (!loaded) return
+  const body = req.body as { dueAt?: string; instructions?: string; goal?: number }
+  const set: Record<string, unknown> = {}
+  if (body.dueAt !== undefined) {
+    const issue = dueChangeProblem(loaded.a.dueAt, body.dueAt, Date.now())
+    if (issue) { badRequest(res, issue); return }
+    set.dueAt = new Date(body.dueAt)
+  }
+  if (body.instructions !== undefined) set.instructions = body.instructions.trim()
+  if (body.goal !== undefined) {
+    const issue = goalProblem(loaded.a.kind, body.goal) ?? goalChangeProblem(goalOf(loaded.a.kind, loaded.a.goal), body.goal, (await doneCount(loaded)) > 0)
+    if (issue) { badRequest(res, issue); return }
+    set.goal = body.goal
+  }
+  const updated = await Assignment.findOneAndUpdate({ _id: loaded.a._id }, { $set: set }, { new: true }).lean()
+  ok(res, assignmentView(updated!))
+})
+
+/** DELETE /api/assignments/:id — refused once a student has handed something in (their work would be lost). */
+export const deleteAssignment = asyncHandler(async (req: Request, res: Response) => {
+  const loaded = await loadAssignment(req, res, 'teacher')
+  if (!loaded) return
+  const handedIn = await Submission.countDocuments({ assignmentId: loaded.a._id, $or: [{ submittedAt: { $ne: null } }, { 'photoIds.0': { $exists: true } }, { text: { $ne: '' } }] })
+  if (handedIn) { conflict(res, `Đã có ${handedIn} em nộp bài này — không xóa được (sẽ mất bài của các em). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
+  // App kinds have no hand-in: deleting one somebody already finished would take their ⭐ back.
+  const done = isAutoKind(loaded.a.kind) ? await doneCount(loaded) : 0
+  if (done) { conflict(res, `Đã có ${done} em làm xong bài này — không xóa được (các em sẽ mất ⭐ đã có). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
+  const drafts = await Submission.find({ assignmentId: loaded.a._id }, '_id').lean()
+  await SubmissionPhoto.deleteMany({ submissionId: { $in: drafts.map((d) => d._id) } })
+  await Submission.deleteMany({ assignmentId: loaded.a._id })
+  await Assignment.deleteOne({ _id: loaded.a._id })
+  ok(res, { id: String(loaded.a._id) })
+})
+
+/**
+ * GET /api/classes/:id/homework-board?date= — the class's results for one lesson day:
+ * every student × every assignment of that day (teacher only; shown on the TV too).
+ */
+export const homeworkBoard = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await classFor(req, req.params.id)
+  if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return }
+  if (!ctx.isTeacher) { forbidden(res, 'Chỉ cô/thầy của lớp xem bảng kết quả.'); return }
+  const { date } = req.query as { date: string }
+  const [assignments, students] = await Promise.all([
+    Assignment.find({ classId: ctx.cls._id, date }).sort({ dueAt: 1, _id: 1 }).lean(),
+    User.find({ _id: { $in: ctx.cls.studentIds } }, 'name').lean(),
+  ])
+  const studentIds = students.map((s) => String(s._id))
+  const { statuses, submissions, dayWordCount } = await classProgress(ctx.cls, assignments, studentIds)
+  ok(res, {
+    date,
+    className: ctx.cls.name,
+    dayWords: dayWordCount.get(date) ?? null,
+    assignments: assignments.map((a) => ({ ...assignmentView(a), counts: countsOf(statuses.get(String(a._id))) })),
+    students: students.map((s) => ({ id: String(s._id), name: s.name })).sort((x, y) => x.name.localeCompare(y.name, 'vi')),
+    cells: Object.fromEntries(assignments.map((a) => {
+      const id = String(a._id)
+      return [id, Object.fromEntries(studentIds.map((sid) => [sid, { ...statuses.get(id)!.get(sid)!, submissionId: submissions.get(id)?.get(sid) ? String(submissions.get(id)!.get(sid)!._id) : null }]))]
+    })),
+  })
+})
+
+/** GET /api/assignments/:id/submissions — the teacher's grading view: every hand-in with its photos. */
+export const listSubmissions = asyncHandler(async (req: Request, res: Response) => {
+  const loaded = await loadAssignment(req, res, 'teacher')
+  if (!loaded) return
+  const subs = await Submission.find({ assignmentId: loaded.a._id, submittedAt: { $ne: null } }).sort({ submittedAt: 1 }).lean()
+  const names = new Map((await User.find({ _id: { $in: subs.map((s) => s.studentId) } }, 'name').lean()).map((u) => [String(u._id), u.name]))
+  const due = new Date(loaded.a.dueAt).getTime()
+  ok(res, {
+    assignment: assignmentView(loaded.a),
+    submissions: subs.map((s) => ({
+      ...submissionView(s as SubmissionLean)!, studentId: String(s.studentId), studentName: names.get(String(s.studentId)) ?? '',
+      late: !!s.submittedAt && new Date(s.submittedAt).getTime() > due,
+    })),
+  })
+})
+
+/** PUT /api/submissions/:id/grade { score, comment } */
+export const gradeSubmission = asyncHandler(async (req: Request, res: Response) => {
+  const sub = await Submission.findById(req.params.id).lean()
+  if (!sub || !sub.submittedAt) { notFound(res, 'Không tìm thấy bài nộp.'); return }
+  const ctx = await classFor(req, String(sub.classId))
+  if (!ctx?.isTeacher) { forbidden(res, 'Đây không phải lớp của bạn.'); return }
+  const { score, comment } = req.body as { score: number; comment?: string }
+  const issue = scoreProblem(score)
+  if (issue) { badRequest(res, issue); return }
+  const updated = await Submission.findOneAndUpdate(
+    { _id: sub._id },
+    { $set: { score, comment: (comment ?? '').trim(), gradedAt: new Date(), gradedBy: ctx.userId } },
+    { new: true },
+  ).lean()
+  ok(res, submissionView(updated as SubmissionLean))
+})
+
+// ─── The student's hand-in ───────────────────────────────────────────────────
+
+async function loadForHandIn(req: Request, res: Response) {
+  const loaded = await loadAssignment(req, res, 'member')
+  if (!loaded) return null
+  if (!loaded.isStudent) { forbidden(res, 'Chỉ học sinh nộp bài.'); return null }
+  if (isAutoKind(loaded.a.kind)) { badRequest(res, 'Bài này app tự ghi nhận khi em học — không cần nộp.'); return null }
+  const sub = await Submission.findOne({ assignmentId: loaded.a._id, studentId: loaded.userId }).lean()
+  if (sub?.gradedAt) { conflict(res, 'Cô đã chấm bài này rồi, em không sửa được nữa.', 'GRADED'); return null }
+  return { ...loaded, sub }
+}
+
+/** GET /api/assignments/:id — one assignment; a student also gets their own hand-in and status. */
+export const getAssignment = asyncHandler(async (req: Request, res: Response) => {
+  const loaded = await loadAssignment(req, res, 'member')
+  if (!loaded) return
+  if (!loaded.isStudent) { ok(res, { ...assignmentView(loaded.a), className: loaded.cls.name }); return }
+  const { statuses, submissions } = await classProgress(loaded.cls, [loaded.a], [loaded.userId])
+  const id = String(loaded.a._id)
+  ok(res, {
+    ...assignmentView(loaded.a), className: loaded.cls.name,
+    status: statuses.get(id)?.get(loaded.userId), submission: submissionView(submissions.get(id)?.get(loaded.userId)),
+  })
+})
+
+/** POST /api/assignments/:id/submission-photos { data } — add one photo (already shrunk on the device). */
+export const addSubmissionPhoto = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await loadForHandIn(req, res)
+  if (!ctx) return
+  if (ctx.a.kind !== 'photo') { badRequest(res, 'Bài này không nộp bằng ảnh.'); return }
+  if ((ctx.sub?.photoIds.length ?? 0) >= HOMEWORK_LIMITS.photos) { badRequest(res, `Mỗi bài tối đa ${HOMEWORK_LIMITS.photos} ảnh.`); return }
+  const bytes = Buffer.from((req.body as { data: string }).data, 'base64')
+  const issue = imageProblem(bytes, HOMEWORK_LIMITS.photoMaxBytes)
+  if (issue) { badRequest(res, issue); return }
+  if (await SubmissionPhoto.countDocuments({ classId: ctx.cls._id }) >= HOMEWORK_LIMITS.photosPerClass) {
+    conflict(res, 'Lớp đã đầy chỗ lưu ảnh bài nộp — báo cô nhé.', 'PHOTO_LIMIT')
+    return
+  }
+  const sub = ctx.sub ?? (await Submission.findOneAndUpdate(
+    { assignmentId: ctx.a._id, studentId: ctx.userId },
+    { $setOnInsert: { classId: ctx.cls._id, text: '', photoIds: [], comment: '' } },
+    { upsert: true, new: true },
+  ).lean())!
+  const photo = await SubmissionPhoto.create({
+    submissionId: sub._id, classId: ctx.cls._id, studentId: ctx.userId, mime: sniffImageType(bytes)!, data: bytes, size: bytes.length,
+  })
+  // Only while still ungraded and below the limit (two uploads at once cannot make 4).
+  const updated = await Submission.findOneAndUpdate(
+    { _id: sub._id, gradedAt: null, [`photoIds.${HOMEWORK_LIMITS.photos - 1}`]: { $exists: false } },
+    { $push: { photoIds: photo._id } },
+    { new: true },
+  ).lean()
+  if (!updated) {
+    await SubmissionPhoto.deleteOne({ _id: photo._id })
+    conflict(res, `Mỗi bài tối đa ${HOMEWORK_LIMITS.photos} ảnh.`, 'PHOTO_LIMIT')
+    return
+  }
+  created(res, submissionView(updated as SubmissionLean))
+})
+
+/** DELETE /api/submission-photos/:id — the student removes one of their photos (until graded). */
+export const removeSubmissionPhoto = asyncHandler(async (req: Request, res: Response) => {
+  const photo = await SubmissionPhoto.findById(req.params.id, 'submissionId studentId').lean()
+  if (!photo || String(photo.studentId) !== userOf(req).id) { notFound(res, 'Không tìm thấy ảnh.'); return }
+  const updated = await Submission.findOneAndUpdate({ _id: photo.submissionId, gradedAt: null }, { $pull: { photoIds: photo._id } }, { new: true }).lean()
+  if (!updated) { conflict(res, 'Cô đã chấm bài này rồi, em không sửa được nữa.', 'GRADED'); return }
+  await SubmissionPhoto.deleteOne({ _id: photo._id })
+  ok(res, submissionView(updated as SubmissionLean))
+})
+
+/** PUT /api/assignments/:id/submission { text } — "Nộp bài" (again: changes it, until graded). */
+export const handIn = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await loadForHandIn(req, res)
+  if (!ctx) return
+  const text = ((req.body as { text?: string }).text ?? '').trim()
+  const issue = handInProblem(ctx.a.kind, ctx.sub?.photoIds.length ?? 0, text)
+  if (issue) { badRequest(res, issue); return }
+  const updated = await Submission.findOneAndUpdate(
+    { assignmentId: ctx.a._id, studentId: ctx.userId, gradedAt: null },
+    { $set: { text }, $setOnInsert: { classId: ctx.cls._id, photoIds: [], comment: '' } },
+    { upsert: true, new: true },
+  ).lean()
+  // Lateness is judged on the FIRST hand-in: changing it later does not make it late.
+  if (!updated!.submittedAt) await Submission.updateOne({ _id: updated!._id, submittedAt: null }, { $set: { submittedAt: new Date() } })
+  ok(res, submissionView(await Submission.findById(updated!._id).lean() as SubmissionLean))
+})
+
+/** GET /api/submission-photos/:id?s= — a photo for an <img>; the signed address is the permission. */
+export const getSubmissionPhoto = asyncHandler(async (req: Request, res: Response) => {
+  if (!isValidPhotoSignature(req.params.id, (req.query as { s?: string }).s)) { notFound(res, 'Không tìm thấy ảnh.'); return }
+  const photo = await SubmissionPhoto.findById(req.params.id, 'mime data').lean()
+  if (!photo) { notFound(res, 'Ảnh này đã được xóa.'); return }
+  const raw = photo.data as unknown
+  const data = Buffer.isBuffer(raw) ? raw : Buffer.from((raw as { buffer: Uint8Array }).buffer)
+  res.set({ 'Content-Type': photo.mime, 'Content-Length': String(data.length), 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Disposition': 'inline' })
+  res.end(data)
+})
+

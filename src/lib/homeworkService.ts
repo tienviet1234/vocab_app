@@ -1,0 +1,74 @@
+import { api } from './api'
+import type { HomeworkKind, HomeworkStatus } from '../../server/src/utils/homeworkRules'
+
+export interface Assignment {
+  id: string
+  classId: string
+  /** Lesson day (YYYY-MM-DD). */
+  date: string
+  kind: HomeworkKind
+  goal: number | null
+  instructions: string
+  dueAt: string
+  createdAt: string
+}
+export interface AssignmentCounts { students: number; handedIn: number; waiting: number; late: number }
+export interface SubmissionPhoto { id: string; url: string }
+export interface Submission {
+  id: string
+  text: string
+  /** null = a draft (photos added, not handed in yet). */
+  submittedAt: string | null
+  photos: SubmissionPhoto[]
+  score: number | null
+  comment: string
+  gradedAt: string | null
+  photosDeletedAt: string | null
+}
+export type TeacherAssignment = Assignment & { counts: AssignmentCounts }
+export type StudentAssignment = Assignment & { status?: HomeworkStatus; submission: Submission | null }
+export type MyHomework = Assignment & { className: string; status: HomeworkStatus }
+export type BoardCell = HomeworkStatus & { submissionId: string | null }
+export interface HomeworkBoard {
+  date: string
+  className: string
+  dayWords: number | null
+  assignments: TeacherAssignment[]
+  students: { id: string; name: string }[]
+  /** cells[assignmentId][studentId] */
+  cells: Record<string, Record<string, BoardCell>>
+}
+export type GradingSubmission = Submission & { studentId: string; studentName: string; late: boolean }
+export interface AssignmentDetail extends Assignment {
+  className: string
+  status?: HomeworkStatus
+  submission?: Submission | null
+}
+export interface NewAssignment { classId: string; date: string; kind: HomeworkKind; goal?: number; instructions?: string; dueAt: string }
+
+const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
+
+export const homeworkService = {
+  /** Teacher: with class counts. */
+  forTeacher: (classId: string, date?: string) => data<TeacherAssignment[]>(api.get(`/classes/${classId}/assignments`, { params: date ? { date } : {} })),
+  /** Student: with their own status and hand-in. */
+  forStudent: (classId: string, date?: string) => data<StudentAssignment[]>(api.get(`/classes/${classId}/assignments`, { params: date ? { date } : {} })),
+  mine: () => data<MyHomework[]>(api.get('/me/homework')),
+  board: (classId: string, date: string) => data<HomeworkBoard>(api.get(`/classes/${classId}/homework-board`, { params: { date } })),
+  get: (id: string) => data<AssignmentDetail>(api.get(`/assignments/${id}`)),
+  create: (body: NewAssignment) => data<Assignment>(api.post('/assignments', body)),
+  update: (id: string, body: { dueAt?: string; instructions?: string; goal?: number }) => data<Assignment>(api.put(`/assignments/${id}`, body)),
+  remove: (id: string) => data<{ id: string }>(api.delete(`/assignments/${id}`)),
+  submissions: (id: string) => data<{ assignment: Assignment; submissions: GradingSubmission[] }>(api.get(`/assignments/${id}/submissions`)),
+  grade: (submissionId: string, score: number, comment: string) => data<Submission>(api.put(`/submissions/${submissionId}/grade`, { score, comment })),
+  /** `base64` = the photo already shrunk on this device (lib/imageShrink.ts, PHOTO_SHRINK). */
+  addPhoto: (id: string, base64: string) => data<Submission>(api.post(`/assignments/${id}/submission-photos`, { data: base64 })),
+  removePhoto: (photoId: string) => data<Submission>(api.delete(`/submission-photos/${photoId}`)),
+  handIn: (id: string, text: string) => data<Submission>(api.put(`/assignments/${id}/submission`, { text })),
+}
+
+export const pushService = {
+  key: () => data<{ publicKey: string | null }>(api.get('/push-key')),
+  subscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string } }) => data<{ on: boolean }>(api.post('/push-subscriptions', sub)),
+  unsubscribe: (endpoint: string) => data<{ on: boolean }>(api.delete('/push-subscriptions', { params: { endpoint } })),
+}

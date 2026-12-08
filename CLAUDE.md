@@ -58,6 +58,10 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 - Ôn nhanh 60 giây (`speedRules.ts` server, `business/speedRound.ts` máy, cùng `isSpeedAnswerRight`): chỉ từ em đã học (box ≥ 1) có nghĩa, đáp án sai lấy từ mọi từ của lớp; cần ≥ 4 từ. Cả lượt gửi 1 lần qua hàng chờ (`kind: 'speed'` → `POST /speed-rounds`), server CHẤM LẠI từng câu theo id từ (từ đã xóa/không thấy được thì bỏ qua), lưu `SpeedRound`. KHÔNG đổi hộp Leitner (vội mà sai không được kéo từ đã thuộc về hộp 1). Kịch bản trình duyệt dùng `page.clock` để tua giờ.
 - Kịch bản trình duyệt: mọi trang gắn `speechStub` (`scripts/e2e/helpers.mjs`) — ghi lại từ app đọc vào `window.__spoken`; `answerCurrent` trả lời được cả câu nghe.
 
+## Sao lưu & giữ server thức (miễn phí)
+- Sao lưu: `.github/workflows/backup.yml` chạy `server/src/scripts/backupDb.ts` 02:00 VN, file giữ 90 ngày (artifact). Repo CÔNG KHAI → file luôn mã hóa (AES-256-GCM, `utils/backupCrypto.ts`), nhật ký chỉ in số lượng, không in tên. Dữ liệu ghi bằng Extended JSON (`utils/backupDump.ts`) để id/ngày còn đúng kiểu sau khi nạp lại. Bỏ `refreshtokens`. Khôi phục CHỈ vào MongoDB trên máy (`restoreBackup.ts`, `isLocalMongoUri`) và chỉ vào database trống. Test: `backup.int.test.ts` (chạy cả 2 script như workflow). Thêm collection mới thì tự có trong sao lưu (lấy theo danh sách collection).
+- Giữ thức: `.github/workflows/keep-awake.yml` gọi `/api/health` 10 phút/lần 06:00–22:00 VN (~500/750 giờ miễn phí Render), không bao giờ báo lỗi (tránh 1 email mỗi 10 phút). Hướng dẫn cho admin: `docs/SAO-LUU.md`.
+
 ## Trước khi báo xong / push
 `npm run verify` (lint + test + build cả 2 phía) và `npm run e2e` (kịch bản trình duyệt trên bản build) phải đạt. Lỗi thì dừng, không push.
 - Lần lưu từ ĐẦU TIÊN của mỗi lượt chạy chờ server nạp từ điển (~37 MB): máy ít RAM có thể mất > 5 giây — chờ 15 giây.

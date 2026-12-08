@@ -1,0 +1,45 @@
+# Daily encrypted backup of the database (02:00 Vietnam time), kept 90 days as an
+# artifact of this run. The repository is PUBLIC: the file is encrypted with
+# BACKUP_PASSPHRASE (server/src/utils/backupCrypto.ts) and the log shows counts only.
+# Secrets (Settings › Secrets and variables › Actions):
+#   MONGO_URI_BACKUP   — Atlas connection string of a READ-ONLY database user
+#   BACKUP_PASSPHRASE  — at least 16 characters; keep a copy somewhere safe (lost = backups unreadable)
+# A failed run → GitHub emails the repository owner.
+name: Sao lưu dữ liệu
+
+on:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install
+        working-directory: server
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: '1'
+        run: npm ci
+      - name: Back up
+        working-directory: server
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI_BACKUP }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: npx tsx src/scripts/backupDb.ts ../backup-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sotu-backup-${{ github.run_id }}
+          path: backup-out/*.bin
+          retention-days: 90
+          if-no-files-found: error

@@ -1,0 +1,23 @@
+# Render's free plan puts the server to sleep after ~15 minutes without visitors; the
+# first student of the day then waits 30–60 s. A visit every 10 minutes from 06:00 to
+# 22:00 Vietnam time keeps it awake during study hours (≈ 500 of the 750 free
+# instance-hours a month; nights stay asleep). GitHub may start a run a few minutes
+# late, and turns schedules off after 60 days without a commit (re-enable in Actions).
+name: Giữ server thức
+
+on:
+  schedule:
+    - cron: '*/10 23 * * *'   # 06:00–06:59 VN
+    - cron: '*/10 0-14 * * *' # 07:00–21:59 VN
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Visit /api/health
+        # Never fails the run: a sleeping or slow server must not send an email every 10 minutes.
+        run: curl -sS -o /dev/null -w "health %{http_code} in %{time_total}s\n" --max-time 120 https://so-tu-api.onrender.com/api/health || true

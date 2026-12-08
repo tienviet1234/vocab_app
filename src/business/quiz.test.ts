@@ -81,6 +81,51 @@ describe('listening questions', () => {
   })
 })
 
+describe('picture questions ("Nhìn hình chọn từ")', () => {
+  const pic = (extra: Partial<StudyItem>, word = 'apple', meaning = 'quả táo', box = 0) => ({ ...item('1', word, meaning, box), ...extra })
+  const zoo: PoolWord[] = [
+    { id: '1', word: 'apple', meaning: 'quả táo', emoji: '🍎' }, { id: '2', word: 'cat', meaning: 'con mèo', emoji: '🐱' },
+    { id: '3', word: 'kitten', meaning: 'mèo con', emoji: '🐱' }, { id: '4', word: 'dog', meaning: 'con chó', emoji: '🐶' },
+    { id: '5', word: 'bird', meaning: 'con chim' }, { id: '6', word: 'fish', meaning: 'con cá', emoji: '🐟' },
+  ]
+  it('no picture: exactly the questions of before (no extra random numbers drawn)', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const plain = buildQuestion(item('1', 'apple', 'quả táo', 2), pool, seededRng(seed))
+      const emptyPicture = buildQuestion({ ...item('1', 'apple', 'quả táo', 2), emoji: '', imageUrl: '' }, pool, seededRng(seed))
+      expect({ ...emptyPicture, item: null }).toEqual({ ...plain, item: null })
+    }
+  })
+  it('a word with a picture is asked by picture some of the time; 4 distinct words incl. the answer', () => {
+    let seen = 0
+    for (let seed = 1; seed < 80; seed++) {
+      const q = buildQuestion(pic({ emoji: '🍎' }), zoo, seededRng(seed))
+      if (q.kind !== 'pictureChoose') continue
+      seen++
+      expect(q.answer).toBe('apple')
+      expect(q.options).toHaveLength(4)
+      expect(new Set(q.options).size).toBe(4)
+      expect(q.options).toContain('apple')
+    }
+    expect(seen).toBeGreaterThan(10)
+    expect(seen).toBeLessThan(60)
+  })
+  it('never two words with the same emoji among the options', () => {
+    for (let seed = 1; seed < 80; seed++) {
+      const q = buildQuestion(pic({ emoji: '🐱' }, 'cat', 'con mèo'), zoo, seededRng(seed))
+      if (q.kind === 'pictureChoose') expect(q.options).not.toContain('kitten')
+    }
+  })
+  it('an uploaded picture alone is enough; no meaning → always the picture question instead of self grading', () => {
+    const kinds = new Set(Array.from({ length: 30 }, (_, s) => buildQuestion(pic({ imageUrl: '/api/word-images/x?s=y' }, 'borrow', ''), zoo, seededRng(s)).kind))
+    expect([...kinds]).toEqual(['pictureChoose'])
+  })
+  it('too few other words → falls back to the usual question; listening still comes first', () => {
+    const q = buildQuestion(pic({ emoji: '🍎' }, 'apple', ''), zoo.slice(0, 2), seededRng(3))
+    expect(q.kind).toBe('selfGrade')
+    expect(buildQuestion(pic({ emoji: '🍎' }), zoo, seededRng(3), { listen: 'only' }).kind).toMatch(/^listen/)
+  })
+})
+
 describe('typed answers', () => {
   it('forgives case, spaces, curly apostrophes, a final full stop — not spelling', () => {
     expect(isTypedCorrect('  Ice   Cream ', 'ice cream')).toBe(true)

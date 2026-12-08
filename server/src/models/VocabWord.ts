@@ -1,6 +1,7 @@
 import { Schema, model, type Document, type Types } from 'mongoose'
 import { VOCAB_KINDS, VOCAB_LIMITS, type VocabKind, type VocabScope } from '../utils/vocabRules.js'
 import { IPA_MAX, POS_CODES, POS_MAX, type PosCode } from '../utils/dictionaryRules.js'
+import { EMOJI_MAX_LENGTH } from '../utils/imageRules.js'
 
 /** One word of one class on one lesson day — see utils/vocabRules.ts. */
 export interface IVocabWord extends Document {
@@ -19,6 +20,10 @@ export interface IVocabWord extends Document {
   ipaUK?: string
   /** Parts of speech, main one first. */
   pos?: PosCode[]
+  /** Picture of the word (utils/imageRules.ts), set by the class's teacher only. '' = none. */
+  emoji?: string
+  /** Uploaded picture (WordImage); absent = none. */
+  imageId?: Types.ObjectId
   createdBy: Types.ObjectId
   createdAt: Date
   updatedAt: Date
@@ -37,6 +42,8 @@ const VocabWordSchema = new Schema<IVocabWord>(
     ipaUS: { type: String, default: '', maxlength: IPA_MAX },
     ipaUK: { type: String, default: '', maxlength: IPA_MAX },
     pos: { type: [{ type: String, enum: POS_CODES }], default: [], validate: (v: string[]) => v.length <= POS_MAX },
+    emoji: { type: String, default: '', maxlength: EMOJI_MAX_LENGTH },
+    imageId: { type: Schema.Types.ObjectId, ref: 'WordImage' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

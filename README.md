@@ -53,5 +53,5 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 7 | Bài "🧩 Xếp loại từ" (server chấm, cô chọn 2–4 hộp cho lớp, cô xem từng em xếp sai gì + từ cả lớp hay nhầm, em luyện lại từ xếp sai) + "📂 Nhóm từ của em" (em tự đặt nhóm, gom từ của nhiều buổi, học riêng nhóm; cô chỉ xem) | ✅ |
 | 8 | "🎧 Nghe & gõ" (giọng đọc có sẵn trong trình duyệt, theo giọng Mỹ/Anh đã chọn; câu nghe cũng xen vào buổi học thường), "😣 Luyện từ khó" (app tự nhận ra từ em hay sai), "⚡ Ôn nhanh 60 giây" (server chấm lại, có kỷ lục, không làm mất từ đã thuộc) | ✅ |
 | 9 | ⭐ điểm (server tính từ câu trả lời, không bao giờ về 0), mục tiêu mỗi ngày 🐣/🐰/🐯, "🏆 Bảng thi đua" cả lớp có bục top 3 + chế độ chiếu TV, giáo viên ẩn/hiện được | ✅ |
-| 10 | Hình ảnh cho từ | ⏳ |
+| 10 | Hình cho từ: giáo viên gắn emoji (app gợi ý sẵn) hoặc ảnh từ máy (thu nhỏ ngay trên máy, lưu trong app, không gửi ra ngoài); hình hiện ở danh sách từ, thẻ từ, đáp án và câu mới "👀 Nhìn hình chọn từ" | ✅ |
 | sau | Ai cầm máy (phụ huynh/học sinh) | ⏸️ |

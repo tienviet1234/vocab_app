@@ -56,9 +56,15 @@ body { margin: 0; }
 .podium-rise { animation: podium-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: 50% 100%; }
 .sticker-stamp { animation: sticker-stamp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .goal-pop { animation: goal-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* A word's picture settles in: already visible, sharpens and grows the last few percent. */
+@keyframes pic-in {
+  from { transform: scale(0.9); filter: blur(3px); opacity: 0.6; }
+  to { transform: scale(1); filter: blur(0); opacity: 1; }
+}
+.pic-in { animation: pic-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .board { scrollbar-color: var(--board-line) transparent; }
 .board ::selection { background: var(--board-gold); color: var(--board-deep); }
 .board :focus-visible { outline: 3px solid var(--board-gold); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
-  .podium-rise, .sticker-stamp, .goal-pop { animation: none; }
+  .podium-rise, .sticker-stamp, .goal-pop, .pic-in { animation: none; }
 }

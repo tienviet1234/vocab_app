@@ -18,10 +18,13 @@ export interface StudyItem {
   ipaUS?: string
   ipaUK?: string
   pos?: PosCode[]
+  /** Picture set by the teacher (phase 10): an emoji and/or an uploaded picture's address. */
+  emoji?: string
+  imageUrl?: string
 }
-export interface PoolWord { id: string; word: string; meaning: string }
+export interface PoolWord { id: string; word: string; meaning: string; emoji?: string }
 
-export type GradedKind = 'meaningToWord' | 'wordToMeaning' | 'typing' | 'selfGrade' | 'listenChoose' | 'listenType'
+export type GradedKind = 'meaningToWord' | 'wordToMeaning' | 'typing' | 'selfGrade' | 'listenChoose' | 'listenType' | 'pictureChoose'
 export type Question =
   | { kind: 'meaningToWord'; item: StudyItem; options: string[]; answer: string }
   | { kind: 'wordToMeaning'; item: StudyItem; options: string[]; answer: string }
@@ -31,6 +34,8 @@ export type Question =
   | { kind: 'listenChoose'; item: StudyItem; options: string[]; answer: string }
   /** Hear the word, type it. */
   | { kind: 'listenType'; item: StudyItem }
+  /** "👀 Nhìn hình chọn từ": see the word's picture, pick the English word. */
+  | { kind: 'pictureChoose'; item: StudyItem; options: string[]; answer: string }
 
 /**
  * Listening questions: `off` (no English voice on the device, or the student cannot
@@ -39,6 +44,11 @@ export type Question =
 export type ListenMode = 'off' | 'mix' | 'only'
 /** Share of listening questions in a normal session, for words already met. */
 export const LISTEN_MIX_SHARE = 0.3
+
+/** Share of picture questions for words that have a picture (and a meaning). */
+export const PICTURE_SHARE = 0.35
+
+export const hasPicture = (item: Pick<StudyItem, 'emoji' | 'imageUrl'>) => !!(item.imageUrl || item.emoji)
 
 export type Rng = () => number
 
@@ -93,12 +103,20 @@ export const OPTION_COUNT = 4
  * Listening (opts.listen): `only` → always a listening question; `mix` → about 30 % of
  * the words already met (box ≥ 1). The random numbers drawn without listening are the
  * same as before listening existed.
+ * Pictures (phase 10): a word with a picture is asked "👀 Nhìn hình chọn từ" about 35 % of
+ * the time — always when it has no meaning (better than grading oneself). Random numbers
+ * are drawn for this ONLY for words that have a picture, so sessions without pictures
+ * run exactly as before.
  */
 export function buildQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, opts: { retry?: boolean; listen?: ListenMode } = {}): Question {
   const box = item.progress?.box ?? 0
   const listen = opts.listen ?? 'off'
   if (listen !== 'off' && canBeHeard(item.word) && (listen === 'only' || (box >= 1 && rng() < LISTEN_MIX_SHARE))) {
     return listeningQuestion(item, pool, rng, box, !!opts.retry)
+  }
+  if (hasPicture(item) && (!item.meaning.trim() || rng() < PICTURE_SHARE)) {
+    const picture = pictureQuestion(item, pool, rng)
+    if (picture) return picture
   }
   if (!item.meaning.trim()) return { kind: 'selfGrade', item }
   const wrongOptions = shuffle(distractorsFor(item, pool), rng).slice(0, OPTION_COUNT - 1)
@@ -109,6 +127,17 @@ export function buildQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, opts:
     return { kind: 'meaningToWord', item, answer: item.word, options: shuffle([item.word, ...wrongOptions.map((w) => w.word)], rng) }
   }
   return { kind: 'wordToMeaning', item, answer: item.meaning, options: shuffle([item.meaning, ...wrongOptions.map((w) => w.meaning)], rng) }
+}
+
+/**
+ * Picture → pick the word among 4. Wrong options: other words with another meaning AND
+ * another emoji (two words drawn as 🐱 would both be right). null = not enough of them.
+ */
+function pictureQuestion(item: StudyItem, pool: PoolWord[], rng: Rng): Question | null {
+  const others = distractorsFor(item, pool).filter((p) => !item.emoji || p.emoji !== item.emoji)
+  const wrong = shuffle(others, rng).slice(0, OPTION_COUNT - 1)
+  if (wrong.length < OPTION_COUNT - 1) return null
+  return { kind: 'pictureChoose', item, answer: item.word, options: shuffle([item.word, ...wrong.map((w) => w.word)], rng) }
 }
 
 /** Hear → pick the meaning (easier, new words) or hear → type the word (box 2+, second tries). */

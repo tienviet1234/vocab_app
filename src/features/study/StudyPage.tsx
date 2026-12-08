@@ -11,6 +11,7 @@ import { useReviewQueue } from '@/lib/useReviewQueue'
 import { boxService } from '@/lib/boxService'
 import { BoxArt } from '@/features/boxes/BoxArt'
 import { IpaLine, PosChips } from '@/features/vocab/WordDetails'
+import { WordPicture } from '@/features/vocab/WordPicture'
 import { SaveStatus, useEnter } from './SaveStatus'
 import { useAuthStore } from '@/store/authStore'
 import { longDayLabel } from '@/business/lessonDays'
@@ -144,6 +145,7 @@ function Flashcard({ item, retry, onNext, speak }: { item: StudyItem; retry: boo
       <div className="text-sm font-extrabold uppercase tracking-wide" style={{ color: retry ? C.coral : C.brand }}>
         {retry ? 'Xem lại từ này nhé' : '✨ Từ mới'}
       </div>
+      <WordPicture emoji={item.emoji} imageUrl={item.imageUrl} size={144} label="" className="pic-in mx-auto" />
       <div className="text-5xl font-black break-words" style={{ color: C.ink }}>{item.word}</div>
       <WordSound item={item} big />
       {speak && <SpeakButtons word={item.word} speak={speak} />}
@@ -206,6 +208,15 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext, speak, o
       {question.kind === 'wordToMeaning' && <Prompt label="Nghĩa của từ" big={item.word} sound={item} />}
       {question.kind === 'typing' && <Prompt label="Gõ từ tiếng Anh có nghĩa là" big={item.meaning} />}
       {question.kind === 'selfGrade' && <Prompt label="Em có nhớ từ này nghĩa là gì không?" big={item.word} sub={item.example} sound={item} />}
+      {question.kind === 'pictureChoose' && (
+        <div className="space-y-3 text-center">
+          <div className="font-extrabold" style={{ color: C.muted }}>👀 Nhìn hình, chọn từ đúng</div>
+          {/* Neutral label: the word itself would give the answer away. */}
+          <span className="pic-in mx-auto flex w-fit items-center justify-center rounded-3xl p-3" style={{ background: C.bg }}>
+            <WordPicture emoji={item.emoji} imageUrl={item.imageUrl} size={176} label="Hình minh họa của từ cần chọn" />
+          </span>
+        </div>
+      )}
       {listening && speak && (
         <div className="space-y-3 text-center">
           <div className="font-extrabold" style={{ color: C.muted }}>
@@ -278,8 +289,9 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext, speak, o
           <div className="text-2xl font-black" style={{ color: lastCorrect ? C.mint : C.danger }}>
             {lastCorrect ? 'Đúng rồi! 🎉' : 'Chưa đúng rồi'}
           </div>
-          <div className="text-lg" style={{ color: C.ink }}>
-            <b>{item.word}</b>{item.meaning ? ` — ${item.meaning}` : ''}
+          <div className="flex items-center justify-center gap-3 text-lg" style={{ color: C.ink }}>
+            {question.kind !== 'pictureChoose' && <WordPicture emoji={item.emoji} imageUrl={item.imageUrl} size={56} label="" tile />}
+            <span><b>{item.word}</b>{item.meaning ? ` — ${item.meaning}` : ''}</span>
           </div>
           <WordSound item={item} />
           {speak && <SpeakButtons word={item.word} speak={speak} />}

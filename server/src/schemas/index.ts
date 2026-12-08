@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { POS_CODES, POS_MAX } from '../utils/dictionaryRules.js'
 import { GROUP_EMOJIS, GROUP_LIMITS } from '../utils/groupRules.js'
 import { SPEED_KINDS, SPEED_ROUND } from '../utils/speedRules.js'
+import { IMAGE_MAX_BASE64 } from '../utils/imageRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
 export const idParams = z.object({ id: objectId })
@@ -73,7 +74,16 @@ export const vocabUpdateBody = z.object({
   ipaUK: z.string().max(300).optional(),
   pos: z.array(z.enum(POS_CODES)).max(POS_MAX).optional(),
   kind: vocabKind.optional(),
+  // Teacher only (checked in the controller); content checked by emojiProblem (utils/imageRules.ts).
+  emoji: z.string().max(64).optional(),
 })
+
+// Word pictures (utils/imageRules.ts): base64 of the picture the device already shrank.
+export const wordImageBody = z.object({
+  data: z.string().min(1).max(IMAGE_MAX_BASE64 + 4, 'Ảnh quá nặng.').regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Ảnh không hợp lệ.'),
+})
+export const wordImageQuery = z.object({ s: z.string().max(64) })
+export const emojiFillBody = z.object({ date: lessonDate.optional() })
 
 // Dictionary: ?words=apple&words=ice%20cream (axios sends words[]=… — both accepted).
 export const dictionaryQuery = z.object({
@@ -88,7 +98,7 @@ export const reviewBody = z.object({
   answerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã câu trả lời không hợp lệ.'),
   wordId: objectId,
   // 'flashcard' is only shown, never graded — not accepted here.
-  mode: z.enum(['meaningToWord', 'wordToMeaning', 'typing', 'selfGrade', 'listenChoose', 'listenType']),
+  mode: z.enum(['meaningToWord', 'wordToMeaning', 'typing', 'selfGrade', 'listenChoose', 'listenType', 'pictureChoose']),
   correct: z.boolean(),
   msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
 })

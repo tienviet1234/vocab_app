@@ -18,6 +18,9 @@ export interface VocabWord {
   ipaUK: string
   /** Main part of speech first. */
   pos: PosCode[]
+  /** Picture set by the class's teacher (phase 10): '' = none. `imageUrl` is a signed address under /api. */
+  emoji: string
+  imageUrl: string
   createdAt: string
   studentId?: string
   studentName?: string
@@ -50,10 +53,24 @@ export const vocabService = {
   /** Every word the reader can see in the class, newest day first (group word picker). */
   allDays: (classId: string) => data<VocabWord[]>(api.get('/vocab-words', { params: { classId } })),
   create: (body: NewWords) => data<SaveResult>(api.post('/vocab-words', body)),
-  update: (id: string, body: { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: PosCode[] }) =>
+  update: (id: string, body: { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: PosCode[]; emoji?: string }) =>
     data<VocabWord>(api.put(`/vocab-words/${id}`, body)),
   remove: (id: string) => data<{ id: string }>(api.delete(`/vocab-words/${id}`)),
 }
+
+/** Pictures for words — the class's teacher only (the server checks). */
+export const pictureService = {
+  setEmoji: (id: string, emoji: string) => data<VocabWord>(api.put(`/vocab-words/${id}`, { emoji })),
+  /** `base64` = the picture already shrunk on this device (lib/imageShrink.ts). */
+  setImage: (id: string, base64: string) => data<VocabWord>(api.put(`/vocab-words/${id}/image`, { data: base64 })),
+  removeImage: (id: string) => data<VocabWord>(api.delete(`/vocab-words/${id}/image`)),
+  /** Give the suggested emoji to every word of the day that has none. */
+  fillEmoji: (classId: string, date?: string) =>
+    data<{ checked: number; filled: number }>(api.post(`/classes/${classId}/emoji-fills`, date ? { date } : {})),
+}
+
+/** Full address of a word picture (the server gives a path under /api). */
+export const pictureSrc = (imageUrl: string) => (imageUrl ? `${import.meta.env.VITE_API_URL ?? ''}${imageUrl}` : '')
 
 export const dictionaryService = {
   lookup: (words: string[]) => data<(DictEntry & { word: string })[]>(api.get('/dictionary-entries', { params: { words } })),

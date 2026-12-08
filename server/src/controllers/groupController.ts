@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import { Types } from 'mongoose'
 import { WordGroup, type IWordGroup } from '../models/WordGroup.js'
+import { imageUrlOf } from '../utils/imageSign.js'
 import { VocabWord } from '../models/VocabWord.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, conflict, forbidden, notFound } from '../utils/response.js'
@@ -19,10 +20,11 @@ type GroupDoc = Pick<IWordGroup, 'name' | 'emoji' | 'wordIds' | 'createdAt' | 'u
 async function viewGroups(groups: GroupDoc[], classId: unknown, owner: string) {
   const ids = [...new Set(groups.flatMap((g) => g.wordIds.map(String)))]
   const words = ids.length
-    ? await VocabWord.find({ _id: { $in: ids }, ...visibleToOwner(classId, owner) }, 'date scope word meaning ipaUS ipaUK pos').lean()
+    ? await VocabWord.find({ _id: { $in: ids }, ...visibleToOwner(classId, owner) }, 'date scope word meaning ipaUS ipaUK pos emoji imageId').lean()
     : []
   const byId = new Map(words.map((w) => [String(w._id), {
     id: String(w._id), date: w.date, scope: w.scope, word: w.word, meaning: w.meaning, ipaUS: w.ipaUS ?? '', ipaUK: w.ipaUK ?? '', pos: w.pos ?? [],
+    emoji: w.emoji ?? '', imageUrl: imageUrlOf(w.imageId),
   }]))
   return groups.map((g) => ({
     id: String(g._id), name: g.name, emoji: g.emoji, createdAt: g.createdAt, updatedAt: g.updatedAt,

@@ -2,6 +2,7 @@ import { C } from '@/constants/colors'
 import { shortDayLabel } from '@/business/lessonDays'
 import type { GroupWord } from '@/lib/groupService'
 import { IpaLine, PosChips } from '@/features/vocab/WordDetails'
+import { WordPicture } from '@/features/vocab/WordPicture'
 
 /** Words of one group — shared by the student's page and the teacher's read-only view. */
 export function GroupWords({ words, onRemove, busy, emptyText }: {
@@ -12,6 +13,7 @@ export function GroupWords({ words, onRemove, busy, emptyText }: {
     <ul className="divide-y" style={{ borderColor: C.line }}>
       {words.map((w) => (
         <li key={w.id} className="flex items-start gap-3 py-2" style={{ borderColor: C.line }}>
+          <WordPicture emoji={w.emoji} imageUrl={w.imageUrl} size={44} label="" tile />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-lg font-black" style={{ color: C.ink }}>{w.word}</span>

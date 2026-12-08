@@ -5,6 +5,7 @@ import { useSubmit } from '@/lib/useSubmit'
 import { KIND_INFO, STUDENT_KINDS, vocabService, type VocabKind, type VocabWord } from '@/lib/vocabService'
 import { STATUS_INFO, type WordStatus } from '@/lib/studyService'
 import { DetailsEditor, IpaLine, PosChips } from './WordDetails'
+import { PictureEditor, WordPicture } from './WordPicture'
 
 export function KindBadge({ kind, student = false }: { kind: VocabKind; student?: boolean }) {
   const info = KIND_INFO[kind]
@@ -16,7 +17,7 @@ export function KindBadge({ kind, student = false }: { kind: VocabKind; student?
 }
 
 export function WordList({
-  words, canEdit, showKind = false, onChanged, emptyText, statusOf,
+  words, canEdit, showKind = false, onChanged, emptyText, statusOf, canSetPicture = false,
 }: {
   words: VocabWord[]
   canEdit: (w: VocabWord) => boolean
@@ -25,19 +26,31 @@ export function WordList({
   emptyText: string
   /** Student view: learning status per word (Mới / Đang học / Đã thuộc). */
   statusOf?: (w: VocabWord) => WordStatus
+  /** Teacher of the class: may set each word's picture (phase 10). */
+  canSetPicture?: boolean
 }) {
   if (!words.length) return <p className="py-2" style={{ color: C.muted }}>{emptyText}</p>
+  // One picture column for the whole list, so words stay aligned when only some have one.
+  const pictureSlot = canSetPicture || words.some((w) => w.imageUrl || w.emoji)
   return (
     <ul className="divide-y" style={{ borderColor: C.line }}>
-      {words.map((w, i) => <WordRow key={w.id} index={i + 1} word={w} editable={canEdit(w)} showKind={showKind} onChanged={onChanged} status={statusOf?.(w)} />)}
+      {words.map((w, i) => (
+        <WordRow key={w.id} index={i + 1} word={w} editable={canEdit(w)} showKind={showKind} onChanged={onChanged} status={statusOf?.(w)}
+          pictureSlot={pictureSlot} canSetPicture={canSetPicture} />
+      ))}
     </ul>
   )
 }
 
-function WordRow({ word, index, editable, showKind, onChanged, status }: {
+const TILE = 52
+
+function WordRow({ word, index, editable, showKind, onChanged, status, pictureSlot, canSetPicture }: {
   word: VocabWord; index: number; editable: boolean; showKind: boolean; onChanged: () => Promise<unknown>; status?: WordStatus
+  pictureSlot: boolean; canSetPicture: boolean
 }) {
   const [editing, setEditing] = useState(false)
+  const [pictureOpen, setPictureOpen] = useState(false)
+  const hasPicture = !!(word.imageUrl || word.emoji)
   const initial = () => ({ word: word.word, meaning: word.meaning, example: word.example, kind: word.kind, ipaUS: word.ipaUS, ipaUK: word.ipaUK, pos: word.pos })
   const [form, setForm] = useState(initial)
   const { run, busy, error } = useSubmit()
@@ -89,12 +102,31 @@ function WordRow({ word, index, editable, showKind, onChanged, status }: {
     )
   }
 
+  const picture = canSetPicture ? (
+    <button
+      type="button" onClick={() => setPictureOpen((o) => !o)} aria-expanded={pictureOpen}
+      aria-label={hasPicture ? `Đổi hình của ${word.word}` : `Gắn hình cho ${word.word}`}
+      className="flex shrink-0 items-center justify-center rounded-xl transition hover:brightness-[0.95]"
+      style={{ width: TILE, height: TILE, background: C.bg, border: hasPicture ? 'none' : `2px dashed ${C.line}`, color: C.muted }}
+    >
+      {hasPicture
+        ? <WordPicture emoji={word.emoji} imageUrl={word.imageUrl} size={TILE} label="" tile />
+        : <span className="text-xs font-extrabold leading-tight">+ Hình</span>}
+    </button>
+  ) : hasPicture ? (
+    <WordPicture emoji={word.emoji} imageUrl={word.imageUrl} size={TILE} label="" tile />
+  ) : (
+    <span aria-hidden className="shrink-0" style={{ width: TILE }} />
+  )
+
   return (
-    <li className="flex items-start gap-3 py-3" style={{ borderColor: C.line }}>
+    <li className="flex flex-wrap items-start gap-3 py-3" style={{ borderColor: C.line }}>
       <span className="mt-1 w-6 shrink-0 text-right text-sm font-bold" style={{ color: C.muted }}>{index}</span>
+      {pictureSlot && picture}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <span className="text-lg font-black" style={{ color: C.ink }}>{word.word}</span>
+          {/* Long words ("photosynthesis") wrap instead of running under the buttons on a phone. */}
+          <span className="min-w-0 text-lg font-black" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{word.word}</span>
           <PosChips pos={word.pos} />
           {word.meaning && <span className="font-semibold" style={{ color: C.muted }}>{word.meaning}</span>}
           {status && <span className="text-xs font-bold" style={{ color: C.muted }} title={STATUS_INFO[status].label}>{STATUS_INFO[status].dot} {STATUS_INFO[status].label}</span>}
@@ -110,6 +142,9 @@ function WordRow({ word, index, editable, showKind, onChanged, status }: {
           <Btn kind="ghost" size="sm" onClick={() => setEditing(true)} aria-label={`Sửa ${word.word}`}>Sửa</Btn>
           <Btn kind="danger" size="sm" onClick={remove} disabled={busy} aria-label={`Xóa ${word.word}`}>Xóa</Btn>
         </div>
+      )}
+      {pictureOpen && canSetPicture && (
+        <div className="basis-full"><PictureEditor word={word} onSaved={onChanged} onClose={() => setPictureOpen(false)} /></div>
       )}
     </li>
   )

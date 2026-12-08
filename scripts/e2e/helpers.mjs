@@ -24,8 +24,9 @@ export const lastSpoken = (p) => p.evaluate(() => window.__spoken?.at(-1) ?? nul
 /**
  * Answer whatever study question is on screen (flashcard first if shown).
  * `words` = { word: meaning } of the words in the session. Returns the question kind.
+ * `pictures` = { emoji or picture id: word } for "👀 Nhìn hình chọn từ" questions.
  */
-export async function answerCurrent(p, right, words) {
+export async function answerCurrent(p, right, words, pictures = {}) {
   const meaningToWord = Object.fromEntries(Object.entries(words).map(([w, m]) => [m, w]))
   const card = p.getByRole('button', { name: 'Em nhớ rồi, kiểm tra thôi →' })
   // Wait until EITHER the flashcard OR a question is on screen — deciding before the
@@ -34,9 +35,23 @@ export async function answerCurrent(p, right, words) {
   const spokenBefore = await p.evaluate(() => window.__spoken?.length ?? 0)
   // Called with the listening question already up (and read): its reading is the last one.
   const alreadyUp = await listen.isVisible()
-  await card.or(p.locator('.text-4xl')).or(listen).first().waitFor({ timeout: 30_000 })
+  const picture = p.getByText('👀 Nhìn hình, chọn từ đúng')
+  await card.or(p.locator('.text-4xl')).or(listen).or(picture).first().waitFor({ timeout: 30_000 })
   if (await card.isVisible()) await card.click()
-  await p.locator('.text-4xl').or(listen).first().waitFor({ timeout: 30_000 })
+  await p.locator('.text-4xl').or(listen).or(picture).first().waitFor({ timeout: 30_000 })
+  if (await picture.isVisible()) {
+    // The picture is an emoji or an uploaded picture (its id is in the address).
+    const pic = p.getByTestId('word-picture').first()
+    const src = (await pic.locator('img').count()) ? await pic.locator('img').getAttribute('src') : ''
+    const key = src ? Object.keys(pictures).find((k) => src.includes(k)) : (await pic.textContent()).trim()
+    const correct = pictures[key]
+    const options = p.locator('button:has(span.rounded-lg)')
+    const texts = (await options.allTextContents()).map((t) => t.slice(1).trim())
+    if (!correct || !texts.includes(correct)) throw new Error(`picture question: no answer for "${key}" among ${texts.join(', ')}`)
+    const pick = right ? correct : texts.find((t) => t !== correct)
+    await options.nth(texts.indexOf(pick)).click()
+    return 'pictureChoose'
+  }
   if (await listen.isVisible()) {
     // Listening question: the word is what the app just read aloud (see speechStub).
     // Wait for THIS question's reading (the app reads right after showing it).

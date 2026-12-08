@@ -13,6 +13,9 @@ import {
 import type { AuthRequest } from '../middleware/auth.js'
 import { lookupWord } from '../services/dictionary.js'
 import { WordGroup } from '../models/WordGroup.js'
+import { WordImage } from '../models/WordImage.js'
+import { cleanEmoji, emojiProblem } from '../utils/imageRules.js'
+import { imageUrlOf } from '../utils/imageSign.js'
 
 /** Words returned when no day is given (the group word picker): all days, newest first. */
 const ALL_DAYS_LIMIT = 3000
@@ -39,11 +42,12 @@ function visibleFilter(classId: string, owner: string | undefined) {
     : base
 }
 
-function view(w: Pick<IVocabWord, 'date' | 'scope' | 'kind' | 'word' | 'meaning' | 'example' | 'ipaUS' | 'ipaUK' | 'pos' | 'createdAt'> & { _id: unknown; studentId?: unknown; createdBy: unknown }, names?: Map<string, string>) {
+export function view(w: Pick<IVocabWord, 'date' | 'scope' | 'kind' | 'word' | 'meaning' | 'example' | 'ipaUS' | 'ipaUK' | 'pos' | 'emoji' | 'createdAt'> & { _id: unknown; studentId?: unknown; createdBy: unknown; imageId?: unknown }, names?: Map<string, string>) {
   const studentId = w.studentId ? String(w.studentId) : undefined
   return {
     id: String(w._id), date: w.date, scope: w.scope, kind: w.kind,
     word: w.word, meaning: w.meaning, example: w.example, ipaUS: w.ipaUS ?? '', ipaUK: w.ipaUK ?? '', pos: w.pos ?? [], createdAt: w.createdAt,
+    emoji: w.emoji ?? '', imageUrl: imageUrlOf(w.imageId),
     ...(studentId ? { studentId, studentName: names?.get(studentId) ?? '', addedByTeacher: String(w.createdBy) !== studentId } : {}),
   }
 }
@@ -136,7 +140,7 @@ function withDictionary<T extends { word: string; ipaUS?: string; ipaUK?: string
   return { ...item, ipaUS: item.ipaUS ?? entry.us, ipaUK: item.ipaUK ?? entry.uk, pos: item.pos ?? entry.pos }
 }
 
-async function loadForWrite(req: Request, res: Response) {
+export async function loadForWrite(req: Request, res: Response) {
   const doc = await VocabWord.findById(req.params.id).lean()
   if (!doc) { notFound(res, 'Không tìm thấy từ này (có thể đã bị xóa).'); return null }
   const ctx = await actorFor(req, String(doc.classId))
@@ -151,7 +155,13 @@ async function loadForWrite(req: Request, res: Response) {
 export const updateVocabWord = asyncHandler(async (req: Request, res: Response) => {
   const doc = await loadForWrite(req, res)
   if (!doc) return
-  const body = req.body as { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: string[] }
+  const body = req.body as { word?: string; meaning?: string; example?: string; kind?: VocabKind; ipaUS?: string; ipaUK?: string; pos?: string[]; emoji?: string }
+  // Pictures are the teacher's (a student cannot change one, even on their own word).
+  if (body.emoji !== undefined) {
+    if ((req as AuthRequest).user!.role !== 'teacher') { forbidden(res, 'Chỉ cô/thầy của lớp gắn hình cho từ.'); return }
+    const emojiIssue = emojiProblem(body.emoji)
+    if (emojiIssue) { badRequest(res, emojiIssue); return }
+  }
   const next = {
     word: body.word !== undefined ? cleanWord(body.word) : doc.word,
     meaning: body.meaning !== undefined ? body.meaning.trim() : doc.meaning,
@@ -172,7 +182,7 @@ export const updateVocabWord = asyncHandler(async (req: Request, res: Response) 
       return
     }
   }
-  const updated = await VocabWord.findOneAndUpdate({ _id: doc._id }, { $set: { ...next, ...cleanWordDetails(body) } }, { new: true }).lean()
+  const updated = await VocabWord.findOneAndUpdate({ _id: doc._id }, { $set: { ...next, ...cleanWordDetails(body), ...(body.emoji !== undefined ? { emoji: cleanEmoji(body.emoji) } : {}) } }, { new: true }).lean()
   ok(res, view(updated!))
 })
 
@@ -185,5 +195,6 @@ export const deleteVocabWord = asyncHandler(async (req: Request, res: Response) 
   await WordProgress.deleteMany({ wordId: doc._id })
   // Students' own groups lose the word too (groups are read through visibility anyway).
   await WordGroup.updateMany({ wordIds: doc._id }, { $pull: { wordIds: doc._id } })
+  await WordImage.deleteMany({ wordId: doc._id })
   ok(res, { id: String(doc._id) })
 })

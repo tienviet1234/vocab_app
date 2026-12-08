@@ -9,6 +9,7 @@ import { DayPicker } from './DayPicker'
 import { KindBadge, WordList } from './WordList'
 import { useVocabDay } from './useVocabDay'
 import { AccentPicker, FillDetailsButton } from './WordDetails'
+import { EmojiFillButton } from './WordPicture'
 
 /** Teacher: the class list of each lesson day + every student's notebook of that day. */
 export function TeacherVocabTab({ classId, students }: { classId: string; students: ClassStudent[] }) {
@@ -30,10 +31,11 @@ export function TeacherVocabTab({ classId, students }: { classId: string; studen
           <AccentPicker />
         </div>
         {words.isLoading ? <Spinner /> : (
-          <WordList words={classWords} canEdit={() => true} onChanged={refresh} emptyText="Chưa có từ nào cho buổi này. Thêm ở bên dưới." />
+          <WordList words={classWords} canEdit={() => true} canSetPicture onChanged={refresh} emptyText="Chưa có từ nào cho buổi này. Thêm ở bên dưới." />
         )}
         {/* Teacher fill covers the class list AND the notebooks of this day. */}
         <FillDetailsButton key={`fill-${date}`} classId={classId} date={date} onDone={refresh} words={words.data ?? []} />
+        <EmojiFillButton key={`emoji-${date}`} classId={classId} date={date} onDone={refresh} words={words.data ?? []} />
         {/* key: a new day starts a fresh panel — no 'Đã lưu…' message carried over from another day. */}
         <AddWordsPanel
           key={date}
@@ -101,7 +103,7 @@ function NotebooksCard({ classId, date, students, notebook, loading, refresh }: 
               return n ? <span key={k} className="text-xs font-bold" style={{ color: C.muted }}>{KIND_INFO[k].emoji} {n}</span> : null
             })}
           </div>
-          <WordList words={g.words} canEdit={() => true} showKind onChanged={refresh} emptyText="" />
+          <WordList words={g.words} canEdit={() => true} canSetPicture showKind onChanged={refresh} emptyText="" />
         </section>
       ))}
 

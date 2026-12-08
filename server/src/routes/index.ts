@@ -13,10 +13,11 @@ import * as posSort from '../controllers/posSortController.js'
 import * as groups from '../controllers/groupController.js'
 import * as speed from '../controllers/speedController.js'
 import * as points from '../controllers/pointsController.js'
+import * as images from '../controllers/wordImageController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
-  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody,
+  groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -69,6 +70,13 @@ apiRouter.get('/vocab-words', authenticate, validate({ query: vocabListQuery }),
 apiRouter.post('/vocab-words', authenticate, validate({ body: vocabCreateBody }), vocab.createVocabWords)
 apiRouter.put('/vocab-words/:id', authenticate, validate({ params: idParams, body: vocabUpdateBody }), vocab.updateVocabWord)
 apiRouter.delete('/vocab-words/:id', authenticate, validate({ params: idParams }), vocab.deleteVocabWord)
+
+// Pictures for words (utils/imageRules.ts): the class's teacher only. Pictures are kept in
+// this app's database; the <img> address is signed (no login header on an <img>).
+apiRouter.put('/vocab-words/:id/image', authenticate, requireRole('teacher'), validate({ params: idParams, body: wordImageBody }), images.setWordImage)
+apiRouter.delete('/vocab-words/:id/image', authenticate, requireRole('teacher'), validate({ params: idParams }), images.removeWordImage)
+apiRouter.post('/classes/:id/emoji-fills', authenticate, requireRole('teacher'), validate({ params: idParams, body: emojiFillBody }), images.fillEmoji)
+apiRouter.get('/word-images/:id', validate({ params: idParams, query: wordImageQuery }), images.getWordImage)
 
 // Pronunciation + part of speech from the built-in dictionary (data/dictionary.tsv.gz):
 // nothing is sent to an outside service. A fill writes ONLY empty fields.

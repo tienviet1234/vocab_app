@@ -2,7 +2,7 @@ import { api } from './api'
 import type { PosCode } from '../../server/src/utils/dictionaryRules'
 import type { GroupEmoji } from '../../server/src/utils/groupRules'
 
-export interface GroupWord { id: string; date: string; scope: 'class' | 'student'; word: string; meaning: string; ipaUS: string; ipaUK: string; pos: PosCode[] }
+export interface GroupWord { id: string; date: string; scope: 'class' | 'student'; word: string; meaning: string; ipaUS: string; ipaUK: string; pos: PosCode[]; emoji?: string; imageUrl?: string }
 export interface WordGroup { id: string; name: string; emoji: GroupEmoji; words: GroupWord[]; createdAt: string; updatedAt: string }
 export interface AddWordsResult { group: WordGroup; added: number; alreadyIn: number; notVisible: number; overLimit: number }
 

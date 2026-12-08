@@ -11,6 +11,7 @@ import {
 import type { AuthRequest } from '../middleware/auth.js'
 import { grantRewards } from './boxController.js'
 import { WordGroup } from '../models/WordGroup.js'
+import { imageUrlOf } from '../utils/imageSign.js'
 
 const studentOf = (req: Request) => (req as AuthRequest).user!.id
 
@@ -23,7 +24,7 @@ async function studyWords(classId: string, studentId: string) {
   return VocabWord.find({
     classId,
     $or: [{ scope: 'class' }, { scope: 'student', studentId }],
-  }, 'date scope kind word meaning example ipaUS ipaUK pos createdAt').lean()
+  }, 'date scope kind word meaning example ipaUS ipaUK pos emoji imageId createdAt').lean()
 }
 
 async function progressMap(studentId: string, wordIds: unknown[]): Promise<Map<string, Progress>> {
@@ -58,10 +59,11 @@ export const studyItems = asyncHandler(async (req: Request, res: Response) => {
     ...(group ? { group: { id: String(group._id), name: group.name, emoji: group.emoji } } : {}),
     items: queue.map((w) => ({
       id: w.id, date: w.date, scope: w.scope, kind: w.kind, word: w.word, meaning: w.meaning, example: w.example, ipaUS: w.ipaUS ?? '', ipaUK: w.ipaUK ?? '', pos: w.pos ?? [],
+      emoji: w.emoji ?? '', imageUrl: imageUrlOf(w.imageId),
       progress: progress.get(w.id) ?? null,
     })),
     // Wrong options for multiple-choice questions: other words that have a meaning.
-    pool: words.filter((w) => w.meaning).slice(0, 400).map((w) => ({ id: String(w._id), word: w.word, meaning: w.meaning })),
+    pool: words.filter((w) => w.meaning).slice(0, 400).map((w) => ({ id: String(w._id), word: w.word, meaning: w.meaning, emoji: w.emoji ?? '' })),
   })
 })
 

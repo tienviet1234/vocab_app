@@ -13,7 +13,7 @@ import {
   avatarMascot, buildLeaderboard, DEFAULT_DAILY_GOAL, goalWeek, isDailyGoal, pointsByDay, weekStart, type DailyGoal,
 } from '../utils/pointsRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
-import { Assignment } from '../models/Homework.js'
+import { Assignment, HomeworkCompletion, Submission } from '../models/Homework.js'
 import { classProgress } from '../services/homeworkProgress.js'
 import { onTimeBonusAt } from '../utils/homeworkRules.js'
 
@@ -38,15 +38,41 @@ async function pointDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId)
   return pointsByDay({ study: toCounts(study), sort: toCounts(sort), speed: toCounts(speed), homework: await homeworkDays(studentIds, classId) })
 }
 
-/** Homework done on time (+20 ⭐ each), per student and day — every class of these students, or one. */
+/**
+ * Classes these students ever worked in — including one the teacher has since removed
+ * them from: ⭐ earned there are never taken back (owner rule), so the student's own
+ * total keeps the homework bonus of a class they left.
+ */
+async function classesWorkedIn(studentIds: Types.ObjectId[]): Promise<Types.ObjectId[]> {
+  const who = { studentId: { $in: studentIds } }
+  const [study, sort, speed, handedIn, kept] = await Promise.all([
+    ReviewLog.distinct('classId', who),
+    PosSortLog.distinct('classId', who),
+    SpeedRound.distinct('classId', who),
+    Submission.distinct('assignmentId', who),
+    HomeworkCompletion.distinct('assignmentId', who),
+  ])
+  const viaHomework = handedIn.length || kept.length
+    ? await Assignment.distinct('classId', { _id: { $in: [...handedIn, ...kept] } })
+    : []
+  return [...study, ...sort, ...speed, ...viaHomework] as Types.ObjectId[]
+}
+
+/**
+ * Homework done on time (+20 ⭐ each), per student and day. With `classId` (leaderboard):
+ * that class, its current students. Without (the student's own ⭐): every class they are
+ * in or ever worked in.
+ */
 async function homeworkDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId) {
-  const classes = await ClassModel.find(classId ? { _id: classId } : { studentIds: { $in: studentIds } }, 'studentIds posBoxes').lean()
+  const classes = classId
+    ? await ClassModel.find({ _id: classId }, 'studentIds posBoxes').lean()
+    : await ClassModel.find({ $or: [{ studentIds: { $in: studentIds } }, { _id: { $in: await classesWorkedIn(studentIds) } }] }, 'studentIds posBoxes').lean()
   const counts = new Map<string, number>()
   const wanted = new Set(studentIds.map(String))
   for (const cls of classes) {
     const assignments = await Assignment.find({ classId: cls._id }).lean()
     if (!assignments.length) continue
-    const students = cls.studentIds.map(String).filter((s) => wanted.has(s))
+    const students = classId ? cls.studentIds.map(String).filter((s) => wanted.has(s)) : [...wanted]
     const { statuses } = await classProgress(cls, assignments, students)
     for (const a of assignments) {
       for (const [student, status] of statuses.get(String(a._id)) ?? []) {

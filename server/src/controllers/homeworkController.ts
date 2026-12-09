@@ -2,7 +2,7 @@ import type { Request, Response } from 'express'
 import { ClassModel } from '../models/Class.js'
 import { User } from '../models/User.js'
 import { VocabWord } from '../models/VocabWord.js'
-import { Assignment, Submission, SubmissionPhoto } from '../models/Homework.js'
+import { Assignment, HomeworkCompletion, Submission, SubmissionPhoto } from '../models/Homework.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { badRequest, conflict, created, forbidden, notFound, ok } from '../utils/response.js'
 import {
@@ -11,6 +11,7 @@ import {
 import { isValidLessonDate } from '../utils/vocabRules.js'
 import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
 import { imageProblem, sniffImageType } from '../utils/imageRules.js'
+import { grantHomeworkBoxes } from './boxController.js'
 import { isValidPhotoSignature, photoUrlOf } from '../utils/imageSign.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
 import { classProgress, type AssignmentLean, type SubmissionLean } from '../services/homeworkProgress.js'
@@ -71,6 +72,7 @@ export const listAssignments = asyncHandler(async (req: Request, res: Response) 
   const filter = date
     ? { classId: ctx.cls._id, date }
     : { classId: ctx.cls._id, $or: [{ date: { $gte: since } }, { dueAt: { $gte: new Date() } }] }
+  if (ctx.isStudent) await grantHomeworkBoxes(ctx.userId)
   const assignments = await Assignment.find(filter).sort({ date: -1, dueAt: 1, _id: 1 }).lean()
   const students = ctx.isTeacher ? ctx.cls.studentIds.map(String) : [ctx.userId]
   const { statuses, submissions } = await classProgress(ctx.cls, assignments, students)
@@ -85,7 +87,9 @@ export const listAssignments = asyncHandler(async (req: Request, res: Response) 
 /** GET /api/me/homework — the student's homework not done yet, every class (home page card). */
 export const myHomework = asyncHandler(async (req: Request, res: Response) => {
   const me = userOf(req).id
-  const classes = await ClassModel.find({ studentIds: me, archived: { $ne: true } }, 'name posBoxes studentIds').lean()
+  await grantHomeworkBoxes(me)
+  // A closed class (archived) only stops new students joining: its students keep their homework.
+  const classes = await ClassModel.find({ studentIds: me }, 'name posBoxes studentIds').lean()
   const since = addDays(dayInZone(new Date()), -RECENT_DAYS)
   const out = []
   for (const cls of classes) {
@@ -185,6 +189,7 @@ export const deleteAssignment = asyncHandler(async (req: Request, res: Response)
   const drafts = await Submission.find({ assignmentId: loaded.a._id }, '_id').lean()
   await SubmissionPhoto.deleteMany({ submissionId: { $in: drafts.map((d) => d._id) } })
   await Submission.deleteMany({ assignmentId: loaded.a._id })
+  await HomeworkCompletion.deleteMany({ assignmentId: loaded.a._id })
   await Assignment.deleteOne({ _id: loaded.a._id })
   ok(res, { id: String(loaded.a._id) })
 })
@@ -334,7 +339,9 @@ export const handIn = asyncHandler(async (req: Request, res: Response) => {
   ).lean()
   // Lateness is judged on the FIRST hand-in: changing it later does not make it late.
   if (!updated!.submittedAt) await Submission.updateOne({ _id: updated!._id, submittedAt: null }, { $set: { submittedAt: new Date() } })
-  ok(res, submissionView(await Submission.findById(updated!._id).lean() as SubmissionLean))
+  // The last piece of the day handed in on time can earn the day's blind box.
+  const earnedBoxes = await grantHomeworkBoxes(ctx.userId)
+  ok(res, { ...submissionView(await Submission.findById(updated!._id).lean() as SubmissionLean), earnedBoxes })
 })
 
 /** GET /api/submission-photos/:id?s= — a photo for an <img>; the signed address is the permission. */

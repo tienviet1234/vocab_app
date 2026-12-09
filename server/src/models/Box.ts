@@ -5,9 +5,10 @@ export interface IBox extends Document {
   studentId: Types.ObjectId
   /** Class of the finished lesson day; absent for streak boxes (streaks count all classes). */
   classId?: Types.ObjectId
-  /** One box per achievement: "day:<class>:<date>" or "streak:<day>". */
+  /** One box per achievement: "day:<class>:<date>", "streak:<day>", "hw:<class>:<date>", "hwstreak:<class>:<date>". */
   key: string
-  reason: 'dayComplete' | 'streak'
+  /** homework = every assignment of a lesson day done on time; homeworkStreak = 3 such days in a row. */
+  reason: 'dayComplete' | 'streak' | 'homework' | 'homeworkStreak'
   tier: 'common' | 'rare'
   lessonDate?: string
   streakDays?: number
@@ -22,7 +23,7 @@ const BoxSchema = new Schema<IBox>({
   studentId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   classId: { type: Schema.Types.ObjectId, ref: 'Class' },
   key: { type: String, required: true },
-  reason: { type: String, enum: ['dayComplete', 'streak'], required: true },
+  reason: { type: String, enum: ['dayComplete', 'streak', 'homework', 'homeworkStreak'], required: true },
   tier: { type: String, enum: ['common', 'rare'], required: true },
   lessonDate: { type: String },
   streakDays: { type: Number },

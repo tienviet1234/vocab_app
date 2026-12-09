@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Card, Spinner } from '@/components/ui'
+import { Btn, Card, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { TodayStars } from '@/features/points/DailyGoalCard'
 import { errorMessage } from '@/lib/api'
@@ -39,7 +39,7 @@ export function PosSortPage() {
   })
 
   if (round.isLoading) return <Spinner label="Đang chuẩn bị bài..." />
-  if (round.isError || !round.data) return <Alert>{errorMessage(round.error, 'Không mở được bài xếp loại từ.')}</Alert>
+  if (round.isError || !round.data) return <PageError>{errorMessage(round.error, 'Không mở được bài xếp loại từ.')}</PageError>
   const title = mistakes ? '🧩 Luyện lại từ em hay xếp sai' : `🧩 Xếp loại từ ${date ? longDayLabel(date) : ''}`
   if (!round.data.items.length) {
     return (

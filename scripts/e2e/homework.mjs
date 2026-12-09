@@ -166,6 +166,13 @@ try {
   await an.getByLabel('Bài của em').fill('I have a cat.\nThe book is on the table.')
   await an.getByRole('button', { name: '📤 Nộp bài' }).click()
   await an.getByText(/Đã nộp! Cô chấm xong/).waitFor({ timeout: 10_000 })
+  check('B7b the last piece of the day, on time: "🎁 em được 1 hộp mù" right away (not waiting for grading)',
+    await ok(an.getByTestId('hw-box').waitFor({ timeout: 10_000 })) && /được 1 hộp mù/.test(await an.getByTestId('hw-box').textContent()))
+  await an.getByTestId('hw-box').click()
+  check('B7c the boxes page lists it as homework of that day', await ok(an.getByText(/Xong bài tập/).first().waitFor({ timeout: 15_000 })))
+  await an.screenshot({ path: path.join(shots, 'B_homework_box.png'), fullPage: true })
+  await an.goBack()
+  await an.getByRole('heading', { name: 'Viết câu trong app' }).waitFor({ timeout: 15_000 })
   await an.getByRole('link', { name: '← Về lớp' }).click()
   await section.waitFor({ timeout: 15_000 })
   // The page shows what it had in memory first, then the fresh list.

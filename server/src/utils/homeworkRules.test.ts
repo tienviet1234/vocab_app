@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allWordsCompletion, defaultDueAt, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
+  allWordsCompletion, defaultDueAt, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
   reminderText, remindersDue, scoreProblem, shareCompletion, speedCompletion, statusOf, urgencyOf, wordsNeeded,
 } from './homeworkRules'
 
@@ -25,6 +25,18 @@ describe('automatic kinds', () => {
     expect(shareCompletion(ids, first, 80)).toEqual({ doneAt: 9, done: 4, total: 5 })
     expect(shareCompletion(ids, first, 100).doneAt).toBeNull()
     expect(shareCompletion(ids, first, 50).doneAt).toBe(5) // 3 of 5 words: times 1, 3, 5
+  })
+  it('a word the teacher adds AFTER the student was done does not undo it (no ⭐ taken back)', () => {
+    const first = new Map([['a', 10], ['b', 20]])
+    const when = { addedAt: new Map([['a', 0], ['b', 0], ['c', 30]]), assignedAt: 5 }
+    expect(allWordsCompletion(['a', 'b', 'c'], first, when)).toEqual({ doneAt: 20, done: 2, total: 3 })
+    // added BEFORE the student got there: it has to be done too
+    expect(allWordsCompletion(['a', 'b', 'c'], first, { ...when, addedAt: new Map([['a', 0], ['b', 0], ['c', 15]]) }).doneAt).toBeNull()
+    // the student learnt 2 words in class, the teacher added a 3rd, THEN gave the homework: all 3
+    expect(allWordsCompletion(['a', 'b', 'c'], first, { addedAt: new Map([['a', 0], ['b', 0], ['c', 25]]), assignedAt: 26 }).doneAt).toBeNull()
+    // sorting: 80 % of the 4 words there were = all 4, done at 25; the 5th (added at 30) is not needed
+    const sorted = new Map([['a', 10], ['b', 20], ['c', 22], ['d', 25]])
+    expect(shareCompletion(['a', 'b', 'c', 'd', 'e'], sorted, 80, { addedAt: new Map([['e', 30]]), assignedAt: 0 }).doneAt).toBe(25)
   })
   it('speed: first round from the lesson day on with enough right answers; earlier rounds do not count', () => {
     const rounds = [
@@ -143,5 +155,31 @@ describe('defaults and checks', () => {
     expect(handInProblem('photo', 1, '')).toBeNull()
     expect(handInProblem('sentences', 0, '   ')).toMatch(/viết bài/)
     expect(handInProblem('sentences', 0, 'I like cats.')).toBeNull()
+  })
+})
+
+describe('blind boxes for homework', () => {
+  const done = (at: number, late = false) => ({ state: 'done' as const, late, at })
+  const waiting = (at: number) => ({ state: 'waiting' as const, late: false, at })
+  const missing = { state: 'missing' as const, late: false, at: null }
+  const h = (n: number) => at('2026-12-09T10:00Z') + n * 3600_000
+  it('a common box when every assignment of the day is done on time (hand-ins count when handed in)', () => {
+    expect(homeworkDayEarnedAt([])).toBeNull()
+    expect(homeworkDayEarnedAt([{ createdAt: new Date(h(0)), status: done(h(2)) }, { createdAt: new Date(h(0)), status: waiting(h(5)) }])).toBe(h(5))
+    expect(homeworkDayEarnedAt([{ createdAt: new Date(h(0)), status: done(h(2)) }, { createdAt: new Date(h(0)), status: missing }])).toBeNull()
+    expect(homeworkDayEarnedAt([{ createdAt: new Date(h(0)), status: done(h(2)) }, { createdAt: new Date(h(0)), status: done(h(30), true) }])).toBeNull()
+  })
+  it('work done before the homework was given: earned when it was given', () => {
+    expect(homeworkDayEarnedAt([{ createdAt: new Date(h(3)), status: done(h(-20)) }])).toBe(h(3))
+  })
+  it('ALL the assignments of the day: one done early is not enough once the teacher gives more', () => {
+    expect(homeworkDayEarnedAt([{ createdAt: new Date(h(0)), status: done(h(-5)) }, { createdAt: new Date(h(1)), status: missing }])).toBeNull()
+    // (a box already given stays — the server never takes one back: homework.int.test.ts)
+  })
+  it('a rare box on every 3rd homework day in a row; days without homework do not break it', () => {
+    const days = ['2026-12-01', '2026-12-03', '2026-12-05', '2026-12-08', '2026-12-10', '2026-12-12', '2026-12-15']
+    expect(homeworkStreakDays(days, new Set(['2026-12-01', '2026-12-03', '2026-12-05']))).toEqual([{ date: '2026-12-05', run: 3 }])
+    expect(homeworkStreakDays(days, new Set(days)).map((d) => d.date)).toEqual(['2026-12-05', '2026-12-12'])
+    expect(homeworkStreakDays(days, new Set(['2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10']))).toEqual([]) // 05/12 missed: the run starts again
   })
 })

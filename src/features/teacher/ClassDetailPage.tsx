@@ -5,7 +5,7 @@ import { MonitoringTab } from './MonitoringTab'
 import { SortingTab } from './SortingTab'
 import { HomeworkTab } from '@/features/homework/HomeworkTab'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
+import { Alert, Btn, Card, Field, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { passwordProblem } from '@/business/accountRules'
 import { errorMessage } from '@/lib/api'
@@ -21,7 +21,7 @@ export function ClassDetailPage() {
 
   if (detail.isLoading) return <Spinner />
   // A failed refresh (tab switch) keeps the page already shown; only a first load that fails shows the error.
-  if (!detail.data) return <Alert>{errorMessage(detail.error, 'Không mở được lớp này.')}</Alert>
+  if (!detail.data) return <PageError>{errorMessage(detail.error, 'Không mở được lớp này.')}</PageError>
   const cls = detail.data
   const tabs = [
     { key: 'vocab', label: '📚 Từ vựng' },

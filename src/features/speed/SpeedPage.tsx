@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Card, Spinner } from '@/components/ui'
+import { Btn, Card, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { TodayStars } from '@/features/points/DailyGoalCard'
 import { errorMessage } from '@/lib/api'
@@ -20,7 +20,7 @@ export function SpeedPage() {
   const { id = '' } = useParams()
   const set = useQuery({ queryKey: ['speed-review', id], queryFn: () => studyService.speedReview(id), refetchOnMount: 'always' })
   if (set.isLoading) return <Spinner label="Đang chuẩn bị..." />
-  if (set.isError || !set.data) return <Alert>{errorMessage(set.error, 'Không mở được phần ôn nhanh.')}</Alert>
+  if (set.isError || !set.data) return <PageError>{errorMessage(set.error, 'Không mở được phần ôn nhanh.')}</PageError>
   return <Game key={id} classId={id} data={set.data} />
 }
 

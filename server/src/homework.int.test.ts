@@ -112,6 +112,19 @@ describe('automatic kinds', () => {
     expect((await board()).body.data.cells[hw.listenDay][binhId]).toMatchObject({ state: 'done', late: true })
     expect((await board()).body.data.cells[hw.listenDay][anId]).toMatchObject({ state: 'done', late: false })
   })
+  it('a word the teacher adds after the students were done undoes nothing — no ⭐ taken back', async () => {
+    const points = async () => (await request(app).get('/api/me/points').set(bearer(an))).body.data.total as number
+    const before = await points()
+    expect((await request(app).post('/api/vocab-words').set(bearer(teacher)).send({
+      classId, date: TODAY, scope: 'class', kind: 'lesson', items: [{ word: 'sun', meaning: 'mặt trời' }],
+    })).status).toBe(201)
+    const cells = (await board()).body.data.cells
+    expect(cells[hw.learnDay][anId]).toMatchObject({ state: 'done', late: false })
+    expect(cells[hw.learnDay][binhId].state).toBe('done')
+    expect(cells[hw.listenDay][anId].state).toBe('done')
+    expect(cells[hw.sortDay][binhId].state).toBe('done')
+    expect(await points()).toBe(before)
+  })
   it('never takes ⭐ back: no deleting finished app work, no moving the due time into the past, no harder goal', async () => {
     const put = (id: string, body: Record<string, unknown>) => request(app).put(`/api/assignments/${id}`).set(bearer(teacher)).send(body)
     const del = await request(app).delete(`/api/assignments/${hw.learnDay}`).set(bearer(teacher))
@@ -242,5 +255,55 @@ describe('lists, points, reminders, clean-up', () => {
     const sub = await Submission.findOne({ assignmentId: hw.photo }).lean()
     expect(sub).toMatchObject({ score: 8.5, comment: 'Chữ đẹp!', photoIds: [] })
     expect(sub!.photosDeletedAt).not.toBeNull()
+  })
+})
+
+describe('blind boxes for homework (owner 09/12)', () => {
+  let t2 = ''
+  let cls2 = ''
+  let chi = ''
+  let dung = ''
+  const day = (n: number) => { const d = new Date(`${TODAY}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10) }
+  const days = [day(6), day(4), day(2)]
+  const sentences: Record<string, string> = {}
+  const boxes = async (token: string) => (await request(app).get('/api/boxes').set(bearer(token))).body.data.unopened as { reason: string; tier: string; lessonDate: string; streakDays?: number }[]
+  const write = (token: string, id: string) => request(app).put(`/api/assignments/${id}/submission`).set(bearer(token)).send({ text: 'I like cats.' })
+
+  beforeAll(async () => {
+    t2 = (await signUpTeacher(app, 'thu@a.vn')).accessToken
+    const c = await createClass(app, t2, 'Lớp 5A')
+    cls2 = c.id
+    chi = (await signUpStudent(app, c.joinCode, 'chi.vo', 'Võ Chi')).accessToken
+    dung = (await signUpStudent(app, c.joinCode, 'dung.ha', 'Hà Dũng')).accessToken
+    for (const d of days) {
+      const r = await request(app).post('/api/assignments').set(bearer(t2)).send({ classId: cls2, date: d, kind: 'sentences', instructions: 'Viết 2 câu.', dueAt: inHours(30) })
+      sentences[d] = r.body.data.id
+    }
+  })
+
+  it('every assignment of a day done on time → a common box; the 3rd day in a row → also a rare one', async () => {
+    const first = await write(chi, sentences[days[0]])
+    expect(first.body.data.earnedBoxes).toMatchObject([{ reason: 'homework', tier: 'common', lessonDate: days[0] }])
+    await write(chi, sentences[days[1]])
+    const third = await write(chi, sentences[days[2]])
+    expect(third.body.data.earnedBoxes.map((b: { reason: string }) => b.reason).sort()).toEqual(['homework', 'homeworkStreak'])
+    const mine = await boxes(chi)
+    expect(mine.filter((b) => b.reason === 'homework')).toHaveLength(3)
+    expect(mine.filter((b) => b.reason === 'homeworkStreak')).toMatchObject([{ tier: 'rare', lessonDate: days[2], streakDays: 3 }])
+  })
+  it('handing in again, looking again: never a second box for the same thing', async () => {
+    expect((await write(chi, sentences[days[2]])).body.data.earnedBoxes).toEqual([])
+    expect(await boxes(chi)).toHaveLength(4)
+  })
+  it('homework added after the box was earned does not take it back', async () => {
+    await request(app).post('/api/assignments').set(bearer(t2)).send({ classId: cls2, date: days[0], kind: 'speed', goal: 5, dueAt: inHours(30) })
+    expect(await boxes(chi)).toHaveLength(4)
+  })
+  it('a day with something not done: no box (Dũng hands in only 2 of the 3 days, the middle one is missing)', async () => {
+    await write(dung, sentences[days[0]]) // day 1 now also has the speed homework given before Dũng finished it → not complete
+    await write(dung, sentences[days[2]])
+    const mine = await boxes(dung)
+    expect(mine.map((b) => b.lessonDate)).toEqual([days[2]])
+    expect(mine.some((b) => b.reason === 'homeworkStreak')).toBe(false)
   })
 })

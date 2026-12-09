@@ -70,6 +70,9 @@ api.interceptors.response.use(
 )
 
 /** The server's Vietnamese message, or one chosen from the failure (see business/errorText.ts). */
+/** The server said this does not exist (or is not yours to see). */
+export const isNotFound = (err: unknown) => (err as AxiosError)?.response?.status === 404
+
 export function errorMessage(err: unknown, fallback = DEFAULT_ERROR): string {
   const e = err as AxiosError<{ message?: unknown }>
   const msg = e?.response?.data?.message

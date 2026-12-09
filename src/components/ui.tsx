@@ -1,4 +1,5 @@
 import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
+import { Link } from 'react-router-dom'
 import { C, APP_NAME } from '@/constants/colors'
 
 type BtnKind = 'primary' | 'ghost' | 'danger' | 'soft'
@@ -102,6 +103,19 @@ export function Alert({ kind = 'error', children }: { kind?: 'error' | 'success'
       ? { background: C.mintSoft, color: C.mint }
       : { background: C.sunSoft, color: C.ink }
   return <div role={kind === 'error' ? 'alert' : 'status'} className="rounded-2xl px-4 py-3 text-sm font-semibold" style={style}>{children}</div>
+}
+
+/** A whole page that could not open: what happened, an optional next step, and a way back. */
+export function PageError({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="space-y-3" data-testid="page-error">
+      <Alert>{children}</Alert>
+      {hint && <p className="px-1 text-sm font-semibold" style={{ color: C.muted }}>{hint}</p>}
+      <Link to="/app" className="inline-block rounded-2xl px-4 py-2.5 font-extrabold hover:brightness-[0.95]" style={{ background: C.brandSoft, color: C.brand }}>
+        ← Về trang chính
+      </Link>
+    </div>
+  )
 }
 
 export function Logo({ size = 40 }: { size?: number }) {

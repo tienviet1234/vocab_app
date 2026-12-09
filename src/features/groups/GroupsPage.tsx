@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
+import { Alert, Btn, Card, Field, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { useSubmit } from '@/lib/useSubmit'
@@ -28,7 +28,7 @@ export function GroupsPage() {
   })
 
   if (groups.isLoading) return <Spinner />
-  if (groups.isError) return <Alert>{errorMessage(groups.error, 'Không mở được nhóm từ.')}</Alert>
+  if (groups.isError) return <PageError>{errorMessage(groups.error, 'Không mở được nhóm từ.')}</PageError>
 
   return (
     <div className="space-y-5">

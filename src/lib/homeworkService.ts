@@ -1,5 +1,6 @@
 import { api } from './api'
 import type { HomeworkKind, HomeworkStatus } from '../../server/src/utils/homeworkRules'
+import type { Box } from './boxService'
 
 export interface Assignment {
   id: string
@@ -64,7 +65,8 @@ export const homeworkService = {
   /** `base64` = the photo already shrunk on this device (lib/imageShrink.ts, PHOTO_SHRINK). */
   addPhoto: (id: string, base64: string) => data<Submission>(api.post(`/assignments/${id}/submission-photos`, { data: base64 })),
   removePhoto: (photoId: string) => data<Submission>(api.delete(`/submission-photos/${photoId}`)),
-  handIn: (id: string, text: string) => data<Submission>(api.put(`/assignments/${id}/submission`, { text })),
+  /** `earnedBoxes`: blind boxes this hand-in completed (the whole day done on time). */
+  handIn: (id: string, text: string) => data<Submission & { earnedBoxes: Box[] }>(api.put(`/assignments/${id}/submission`, { text })),
 }
 
 export const pushService = {

@@ -69,6 +69,7 @@ function HandInForm({ a, now }: { a: AssignmentDetail; now: number }) {
   const [text, setText] = useState(sub?.text ?? '')
   const [photoStep, setPhotoStep] = useState<string | null>(null)
   const [justHandedIn, setJustHandedIn] = useState(false)
+  const [newBoxes, setNewBoxes] = useState(0)
   const photo = useSubmit()
   const send = useSubmit()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -113,8 +114,10 @@ function HandInForm({ a, now }: { a: AssignmentDetail; now: number }) {
     const issue = handInProblem(a.kind, photos.length, text)
     if (issue) { send.setError(issue); return }
     void send.run(async () => {
-      await refresh(await homeworkService.handIn(a.id, text))
+      const r = await homeworkService.handIn(a.id, text)
+      await Promise.all([refresh(r), qc.invalidateQueries({ queryKey: ['boxes'] })])
       setJustHandedIn(true)
+      setNewBoxes(r.earnedBoxes.length)
     })
   }
 
@@ -167,7 +170,16 @@ function HandInForm({ a, now }: { a: AssignmentDetail; now: number }) {
       </div>
       {send.error && <Alert>{send.error}</Alert>}
       {justHandedIn ? (
-        <Alert kind="success">🎉 Đã nộp! Cô chấm xong em sẽ thấy điểm ở đây. Trước khi cô chấm, em vẫn sửa được bài.</Alert>
+        <div className="space-y-2">
+          <Alert kind="success">🎉 Đã nộp! Cô chấm xong em sẽ thấy điểm ở đây. Trước khi cô chấm, em vẫn sửa được bài.</Alert>
+          {newBoxes > 0 && (
+            <Link to="/app/boxes" className="goal-pop flex items-center gap-3 rounded-2xl px-4 py-3 font-extrabold transition hover:brightness-[0.97]" style={{ background: C.sun, color: C.ink }} data-testid="hw-box">
+              <span className="text-3xl" aria-hidden="true">🎁</span>
+              <span className="flex-1">Xong hết bài tập của buổi đúng hạn — em được {newBoxes} hộp mù!</span>
+              <span>Bóc ngay →</span>
+            </Link>
+          )}
+        </div>
       ) : handedIn && (
         <p className="rounded-2xl px-4 py-3 text-sm font-bold" style={TONE.waiting}>
           ✍️ Em đã nộp lúc {timeAndDay(sub!.submittedAt!)} — cô chưa chấm, em vẫn sửa được.

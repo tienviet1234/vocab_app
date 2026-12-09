@@ -148,3 +148,26 @@ ReminderLogSchema.index({ assignmentId: 1, studentId: 1, key: 1 }, { unique: tru
 ReminderLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 24 * 60 * 60 })
 
 export const ReminderLog = model<IReminderLog>('ReminderLog', ReminderLogSchema)
+
+/**
+ * The moment a student first did an app-detected assignment (learnDay / listenDay / sortDay /
+ * speed), kept once seen: later edits (a word added, a part of speech changed, the class's
+ * sorting boxes changed) can never undo it — ⭐ and blind boxes are computed from it. Only
+ * the moment is kept; on time / late is judged against the CURRENT due time.
+ */
+export interface IHomeworkCompletion extends Document {
+  assignmentId: Types.ObjectId
+  studentId: Types.ObjectId
+  at: Date
+}
+const HomeworkCompletionSchema = new Schema<IHomeworkCompletion>(
+  {
+    assignmentId: { type: Schema.Types.ObjectId, ref: 'Assignment', required: true },
+    studentId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    at: { type: Date, required: true },
+  },
+  { timestamps: true },
+)
+HomeworkCompletionSchema.index({ assignmentId: 1, studentId: 1 }, { unique: true })
+
+export const HomeworkCompletion = model<IHomeworkCompletion>('HomeworkCompletion', HomeworkCompletionSchema)

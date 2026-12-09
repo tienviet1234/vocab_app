@@ -28,8 +28,9 @@ export async function sendDueReminders(now = new Date(), sender: PushSender | nu
   for (const a of assignments) byClass.set(String(a.classId), [...(byClass.get(String(a.classId)) ?? []), a])
 
   for (const [classId, list] of byClass) {
-    const cls = await ClassModel.findById(classId, 'studentIds posBoxes archived').lean()
-    if (!cls || cls.archived) continue
+    // A closed class (archived) only stops new students joining: its students are still reminded.
+    const cls = await ClassModel.findById(classId, 'studentIds posBoxes').lean()
+    if (!cls) continue
     const students = cls.studentIds.map(String)
     const { statuses } = await classProgress(cls, list, students)
     for (const a of list) {

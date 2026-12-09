@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Card, Spinner } from '@/components/ui'
+import { Alert, Btn, Card, Spinner, PageError } from '@/components/ui'
 import { C, RARITY_COLOR } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { boxService, type Box, type BoxesData } from '@/lib/boxService'
@@ -17,7 +17,7 @@ export function BoxesPage() {
   const [opening, setOpening] = useState<Box | null>(null)
 
   if (q.isLoading) return <Spinner />
-  if (q.isError || !q.data) return <Alert>{errorMessage(q.error)}</Alert>
+  if (q.isError || !q.data) return <PageError>{errorMessage(q.error)}</PageError>
   const d = q.data
 
   return (
@@ -61,7 +61,10 @@ export function BoxesPage() {
 }
 
 function reasonText(b: Box): string {
-  return b.reason === 'streak' ? `Chuỗi ${b.streakDays} ngày` : b.lessonDate ? `Học xong ${shortDayLabel(b.lessonDate)}` : 'Học xong 1 buổi'
+  if (b.reason === 'streak') return `Chuỗi ${b.streakDays} ngày`
+  if (b.reason === 'homework') return `Xong bài tập ${shortDayLabel(b.lessonDate ?? '')}`
+  if (b.reason === 'homeworkStreak') return `${b.streakDays} buổi liền xong bài tập`
+  return b.lessonDate ? `Học xong ${shortDayLabel(b.lessonDate)}` : 'Học xong 1 buổi'
 }
 
 export function StreakCard({ streak }: { streak: BoxesData['streak'] }) {
@@ -119,6 +122,7 @@ function HowToEarn({ odds }: { odds: BoxesData['odds'] }) {
       <ul className="space-y-1 font-semibold" style={{ color: C.ink }}>
         <li>🎁 <b>Hộp thường:</b> trả lời đúng hết các từ của một buổi học (từ cô dạy + sổ của em).</li>
         <li>💎 <b>Hộp hiếm:</b> học 3 ngày liền (rồi 6, 9… ngày).</li>
+        <li>📝 <b>Bài tập:</b> làm xong đúng hạn mọi bài cô giao của một buổi được 1 hộp thường; 3 buổi có bài tập liền nhau đều xong đúng hạn được thêm 1 hộp hiếm.</li>
         <li>🚫 Hộp không bán và không mua được, chỉ có khi em học.</li>
       </ul>
       <table className="w-full text-left text-sm">

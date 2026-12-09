@@ -8,7 +8,7 @@ import path from 'node:path'
 const root = path.resolve(import.meta.dirname, '../..')
 const shots = path.resolve(process.argv[2] ?? path.join(root, 'e2e-shots'))
 const PORTS = { mongo: 27091, api: 4191, web: 5191 }
-const SCENARIOS = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : ['accounts', 'vocab', 'details', 'sorting', 'study', 'practice', 'points', 'pictures', 'boxes', 'monitoring', 'homework']
+const SCENARIOS = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : ['accounts', 'vocab', 'details', 'sorting', 'study', 'practice', 'points', 'pictures', 'boxes', 'monitoring', 'homework', 'system']
 const logs = {}
 const children = []
 let stopping = false

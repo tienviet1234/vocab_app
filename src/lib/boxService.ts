@@ -4,7 +4,7 @@ import type { Rarity } from '../../server/src/utils/mascots'
 
 export interface Box {
   id: string
-  reason: 'dayComplete' | 'streak'
+  reason: 'dayComplete' | 'streak' | 'homework' | 'homeworkStreak'
   tier: BoxTier
   lessonDate?: string
   streakDays?: number

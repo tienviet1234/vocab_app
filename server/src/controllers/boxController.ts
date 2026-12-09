@@ -3,12 +3,16 @@ import type { Request, Response } from 'express'
 import { Box, type IBox } from '../models/Box.js'
 import { ReviewLog } from '../models/Study.js'
 import { VocabWord } from '../models/VocabWord.js'
+import { ClassModel } from '../models/Class.js'
+import { Assignment } from '../models/Homework.js'
+import { classProgress } from '../services/homeworkProgress.js'
+import { homeworkDayEarnedAt, homeworkStreakDays } from '../utils/homeworkRules.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, notFound } from '../utils/response.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
 import {
-  currentStreak, dayBoxKey, dayCompleted, daysToNextStreakBox, ODDS, pickMascot, STREAK_EVERY, streakBoxKey,
-  streakMilestoneToday,
+  currentStreak, dayBoxKey, dayCompleted, daysToNextStreakBox, homeworkBoxKey, homeworkStreakBoxKey, ODDS, pickMascot, STREAK_EVERY,
+  streakBoxKey, streakMilestoneToday,
 } from '../utils/rewardRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
@@ -69,10 +73,53 @@ export async function grantRewards(studentId: string, classId: string, lessonDat
   return earned
 }
 
+/** Homework of the last HOMEWORK_BOX_DAYS lesson days is checked for its box. */
+const HOMEWORK_BOX_DAYS = 60
+
+/**
+ * Grant the homework boxes this student has earned (and not got yet), every class. Homework
+ * "done" is computed when read, so this runs where the student looks (boxes, homework lists,
+ * after a hand-in). Idempotent: one box per key.
+ */
+export async function grantHomeworkBoxes(studentId: string) {
+  const earned = []
+  const since = addDays(dayInZone(new Date()), -HOMEWORK_BOX_DAYS)
+  const classes = await ClassModel.find({ studentIds: studentId }, 'name posBoxes studentIds').lean()
+  for (const cls of classes) {
+    const classId = String(cls._id)
+    const recent = await Assignment.find({ classId: cls._id, date: { $gte: since } }).lean()
+    if (!recent.length) continue
+    const { statuses } = await classProgress(cls, recent, [studentId])
+    const byDate = new Map<string, typeof recent>()
+    for (const a of recent) byDate.set(a.date, [...(byDate.get(a.date) ?? []), a])
+    for (const [date, list] of byDate) {
+      const at = homeworkDayEarnedAt(list.map((a) => ({
+        createdAt: a.createdAt, status: statuses.get(String(a._id))?.get(studentId) ?? { state: 'missing', late: false, at: null },
+      })))
+      if (at === null) continue
+      const box = await grantOnce(studentId, homeworkBoxKey(classId, date), { classId: classId as never, reason: 'homework', tier: 'common', lessonDate: date })
+      if (box) earned.push(boxView(box))
+    }
+    // The run is counted on the boxes already given (they never go away): the same answer every time.
+    const [days, boxes] = await Promise.all([
+      Assignment.distinct('date', { classId: cls._id }) as Promise<string[]>,
+      Box.find({ studentId, classId: cls._id, reason: 'homework' }, 'lessonDate').lean(),
+    ])
+    for (const m of homeworkStreakDays(days, new Set(boxes.map((b) => b.lessonDate!)))) {
+      const box = await grantOnce(studentId, homeworkStreakBoxKey(classId, m.date), {
+        classId: classId as never, reason: 'homeworkStreak', tier: 'rare', lessonDate: m.date, streakDays: m.run,
+      })
+      if (box) earned.push(boxView(box))
+    }
+  }
+  return earned
+}
+
 /** GET /api/boxes — my boxes, collection, streak and the odds. */
 export const listBoxes = asyncHandler(async (req: Request, res: Response) => {
   const studentId = studentOf(req)
   const today = dayInZone(new Date())
+  await grantHomeworkBoxes(studentId)
   const boxes = await Box.find({ studentId }).sort({ earnedAt: -1 }).lean()
   const days = await ReviewLog.distinct('day', { studentId, day: { $gte: addDays(today, -400) } })
   const streak = currentStreak(days, today)

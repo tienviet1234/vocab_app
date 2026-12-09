@@ -87,30 +87,45 @@ export interface Completion {
 }
 
 /**
- * Every word answered right at least once (learnDay / listenDay). `firstRight` = earliest
- * right answer per word id. Done when the LAST missing word got its first right answer.
- * An empty list cannot be done (assigning it is refused).
+ * When the day's words were added and when the homework was given. "Done" is an EVENT in
+ * time: it counts the words of the day as they were when the homework was given, or later
+ * up to the moment the student got there. A word the teacher adds AFTER that moment does
+ * not undo it (⭐ already earned are never taken back — pointsController computes them when
+ * read). Without it every word counts from the start.
  */
-export function allWordsCompletion(wordIds: readonly string[], firstRight: ReadonlyMap<string, Date | string | number>): Completion {
-  let last = 0
-  let done = 0
-  for (const id of wordIds) {
-    const at = firstRight.get(id)
-    if (at === undefined) continue
-    done++
-    last = Math.max(last, toMs(at))
-  }
-  return { doneAt: wordIds.length && done === wordIds.length ? last : null, done, total: wordIds.length }
-}
+export interface WordTimes { addedAt: ReadonlyMap<string, Date | string | number>; assignedAt: Date | string | number }
 
 /** Number of words that make `percent` % of `total` (at least 1). */
 export const wordsNeeded = (total: number, percent: number) => Math.max(1, Math.ceil((total * percent) / 100 - 1e-9))
 
-/** "Xếp loại từ": done when `goal` % of the sortable words have been sorted right. Progress in words. */
-export function shareCompletion(wordIds: readonly string[], firstRight: ReadonlyMap<string, Date | string | number>, percent: number): Completion {
-  const times = wordIds.map((id) => firstRight.get(id)).filter((t) => t !== undefined).map(toMs).sort((a, b) => a - b)
-  const need = wordsNeeded(wordIds.length, percent)
-  return { doneAt: wordIds.length && times.length >= need ? times[need - 1] : null, done: times.length, total: wordIds.length }
+/**
+ * "Xếp loại từ": done at the first moment T when `percent` % of the words of the day (as
+ * of max(T, given)) had been sorted right by T. Progress = today's words.
+ */
+export function shareCompletion(
+  wordIds: readonly string[], firstRight: ReadonlyMap<string, Date | string | number>, percent: number, when?: WordTimes,
+): Completion {
+  const right = wordIds.filter((id) => firstRight.has(id))
+  const progress = { done: right.length, total: wordIds.length }
+  const assigned = when ? toMs(when.assignedAt) : Number.NEGATIVE_INFINITY
+  const added = (id: string) => (when?.addedAt.has(id) ? toMs(when.addedAt.get(id)!) : Number.NEGATIVE_INFINITY)
+  const moments = [...new Set(right.map((id) => toMs(firstRight.get(id)!)))].sort((a, b) => a - b)
+  for (const t of moments) {
+    const cutoff = Math.max(t, assigned)
+    const pool = wordIds.filter((id) => added(id) <= cutoff)
+    if (!pool.length) continue
+    const byThen = pool.filter((id) => firstRight.has(id) && toMs(firstRight.get(id)!) <= t).length
+    if (byThen >= wordsNeeded(pool.length, percent)) return { doneAt: t, ...progress }
+  }
+  return { doneAt: null, ...progress }
+}
+
+/**
+ * Every word answered right at least once (learnDay / listenDay). `firstRight` = earliest
+ * right answer per word id. An empty list cannot be done (assigning it is refused).
+ */
+export function allWordsCompletion(wordIds: readonly string[], firstRight: ReadonlyMap<string, Date | string | number>, when?: WordTimes): Completion {
+  return shareCompletion(wordIds, firstRight, 100, when)
 }
 
 /** "⚡ Ôn nhanh": the first round from the lesson day on with ≥ goal right answers. Progress = best round. */
@@ -285,4 +300,42 @@ export function handInProblem(kind: HomeworkKind, photoCount: number, text: stri
   if (kind === 'sentences' && !text.trim()) return 'Em viết bài vào ô trước khi nộp nhé.'
   if (text.length > HOMEWORK_LIMITS.text) return `Bài viết dài quá (tối đa ${HOMEWORK_LIMITS.text} ký tự).`
   return null
+}
+
+// ─── Blind boxes for homework (owner 09/12) ─────────────────────────────────
+
+/** Rare box after this many homework days in a row (of one class) all done on time. */
+export const HOMEWORK_STREAK_EVERY = 3
+
+/**
+ * When a lesson day's homework earned its common box, or null: EVERY assignment the day
+ * has now is done on time (hand-ins: when handed in, not graded). Checked where the
+ * student looks and right after a hand-in; a box once given is never taken back, so
+ * homework the teacher adds later does not cost it. (Not "was there a moment when all
+ * given so far were done": a student who had done the first assignment before the teacher
+ * gave the other two would get the box from the first one alone.)
+ */
+export function homeworkDayEarnedAt(items: { createdAt: Date | string; status: Pick<HomeworkStatus, 'state' | 'late' | 'at'> }[]): number | null {
+  if (!items.length) return null
+  let t = Number.NEGATIVE_INFINITY
+  for (const { createdAt, status: s } of items) {
+    if (s.state === 'missing' || s.late || s.at === null) return null
+    t = Math.max(t, s.at, toMs(createdAt))
+  }
+  return t
+}
+
+/**
+ * Lesson days (of one class) whose rare box is due: the 3rd, 6th… homework day in a row
+ * that earned its common box. Days with no homework are not in `homeworkDays`, so they
+ * neither count nor break the run.
+ */
+export function homeworkStreakDays(homeworkDays: Iterable<string>, earned: Set<string>): { date: string; run: number }[] {
+  const out: { date: string; run: number }[] = []
+  let run = 0
+  for (const date of [...new Set(homeworkDays)].sort()) {
+    run = earned.has(date) ? run + 1 : 0
+    if (run > 0 && run % HOMEWORK_STREAK_EVERY === 0) out.push({ date, run })
+  }
+  return out
 }

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Btn, Card, Spinner } from '@/components/ui'
+import { Alert, Btn, Card, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
-import { errorMessage } from '@/lib/api'
+import { errorMessage, isNotFound } from '@/lib/api'
 import { classService } from '@/lib/services'
 import { studyService, type MyProgress, type WordStatus } from '@/lib/studyService'
 import { KIND_INFO, STUDENT_KINDS, vocabService, type StudentVocabKind, type VocabWord } from '@/lib/vocabService'
@@ -41,8 +41,10 @@ export function StudentClassPage() {
   const speech = useSpeech()
 
   if (cls.isLoading || days.isLoading) return <Spinner />
-  if (cls.isError) return <Alert>{errorMessage(cls.error, 'Không mở được lớp này.')}</Alert>
-  if (days.isError) return <Alert>{errorMessage(days.error)}</Alert>
+  if (cls.isError) {
+    return <PageError hint={isNotFound(cls.error) ? 'Nếu cô vừa cho em ra khỏi lớp hoặc đổi mã lớp, em hỏi cô mã lớp rồi nhập ở trang chính để vào lại. Sao và hộp mù của em vẫn còn nguyên.' : undefined}>{errorMessage(cls.error, 'Không mở được lớp này.')}</PageError>
+  }
+  if (days.isError) return <PageError>{errorMessage(days.error)}</PageError>
 
   const dayTotal = classWords.length + mine.length
   const boxes = posBoxesOf(cls.data ?? {})

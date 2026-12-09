@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Spinner } from '@/components/ui'
+import { Alert, Btn, Spinner, PageError } from '@/components/ui'
 import { BOARD, C } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { classService } from '@/lib/services'
@@ -41,7 +41,7 @@ export function LeaderboardPage() {
   }, [setParams])
 
   if (board.isLoading || cls.isLoading) return <Spinner />
-  if (!board.data) return <Alert>{errorMessage(board.error, 'Không mở được bảng thi đua.')}</Alert>
+  if (!board.data) return <PageError>{errorMessage(board.error, 'Không mở được bảng thi đua.')}</PageError>
   const data = board.data
   const className = cls.data?.name ?? ''
 

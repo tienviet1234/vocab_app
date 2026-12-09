@@ -9,7 +9,7 @@ import { VocabWord } from '../models/VocabWord.js'
 import { ReviewLog } from '../models/Study.js'
 import { PosSortLog } from '../models/PosSort.js'
 import { SpeedRound } from '../models/SpeedRound.js'
-import { Submission, type IAssignment, type ISubmission } from '../models/Homework.js'
+import { HomeworkCompletion, Submission, type IAssignment, type ISubmission } from '../models/Homework.js'
 import {
   allWordsCompletion, goalOf, isAutoKind, isHearable, shareCompletion, speedCompletion, statusOf, type HomeworkStatus,
 } from '../utils/homeworkRules.js'
@@ -49,13 +49,14 @@ export async function classProgress(
 
   // The lesson days' class lists.
   const dates = [...new Set(assignments.filter((a) => ['learnDay', 'sortDay', 'listenDay'].includes(a.kind)).map((a) => a.date))]
-  const words = dates.length ? await VocabWord.find({ classId: cls._id, scope: 'class', date: { $in: dates } }, 'date word pos').lean() : []
+  const words = dates.length ? await VocabWord.find({ classId: cls._id, scope: 'class', date: { $in: dates } }, 'date word pos createdAt').lean() : []
   const byDate = new Map<string, typeof words>()
   for (const w of words) byDate.set(w.date, [...(byDate.get(w.date) ?? []), w])
   for (const d of dates) dayWordCount.set(d, byDate.get(d)?.length ?? 0)
   const boxes = posBoxesOf(cls)
 
-  const [reviews, sorts, rounds, subs] = await Promise.all([
+  const autoIds = assignments.filter((a) => isAutoKind(a.kind)).map((a) => a._id)
+  const [reviews, sorts, rounds, subs, kept] = await Promise.all([
     has('learnDay') || has('listenDay')
       ? ReviewLog.aggregate<{ _id: { s: unknown; w: unknown }; first: Date; firstListen: Date | null }>([
           { $match: { studentId: { $in: students }, wordId: { $in: words.map((w) => w._id) }, correct: true } },
@@ -70,7 +71,10 @@ export async function classProgress(
       : [],
     has('speed') ? SpeedRound.find({ classId: cls._id, studentId: { $in: students } }, 'studentId day correct createdAt').lean() : [],
     Submission.find({ assignmentId: { $in: assignments.filter((a) => !isAutoKind(a.kind)).map((a) => a._id) }, studentId: { $in: students } }).lean(),
+    autoIds.length ? HomeworkCompletion.find({ assignmentId: { $in: autoIds }, studentId: { $in: students } }, 'assignmentId studentId at').lean() : [],
   ])
+  const keptAt = new Map(kept.map((k) => [key(k.assignmentId, k.studentId), k.at.getTime()]))
+  const toKeep: { assignmentId: Types.ObjectId; studentId: Types.ObjectId; at: Date }[] = []
   const firstRight = new Map<string, Date>()
   const firstListen = new Map<string, Date>()
   for (const r of reviews) {
@@ -93,25 +97,39 @@ export async function classProgress(
     const id = String(a._id)
     const row = new Map<string, HomeworkStatus>()
     const dayWords = byDate.get(a.date) ?? []
+    // Words added after a student was done do not undo it (WordTimes in homeworkRules.ts).
+    const when = { addedAt: new Map(dayWords.map((w) => [String(w._id), w.createdAt])), assignedAt: a.createdAt }
     for (const student of studentIds) {
       let status: HomeworkStatus
       if (a.kind === 'learnDay') {
         const ids = dayWords.map((w) => String(w._id))
-        status = statusOf(a, { completion: allWordsCompletion(ids, perStudent(firstRight, student, ids)) })
+        status = statusOf(a, { completion: allWordsCompletion(ids, perStudent(firstRight, student, ids), when) })
       } else if (a.kind === 'listenDay') {
         const ids = dayWords.filter((w) => isHearable(w.word)).map((w) => String(w._id))
-        status = statusOf(a, { completion: allWordsCompletion(ids, perStudent(firstListen, student, ids)) })
+        status = statusOf(a, { completion: allWordsCompletion(ids, perStudent(firstListen, student, ids), when) })
       } else if (a.kind === 'sortDay') {
         const ids = dayWords.filter((w) => isSortable(w.pos, boxes)).map((w) => String(w._id))
-        status = statusOf(a, { completion: shareCompletion(ids, perStudent(firstSorted, student, ids), goalOf(a.kind, a.goal)!) })
+        status = statusOf(a, { completion: shareCompletion(ids, perStudent(firstSorted, student, ids), goalOf(a.kind, a.goal)!, when) })
       } else if (a.kind === 'speed') {
         status = statusOf(a, { completion: speedCompletion(roundsOf.get(student) ?? [], a.date, goalOf(a.kind, a.goal)!) })
       } else {
         status = statusOf(a, { submission: submissions.get(id)?.get(student) ?? null })
       }
+      if (isAutoKind(a.kind)) {
+        // Done once = done for good (HomeworkCompletion): edits made later cannot undo it.
+        const k = keptAt.get(key(a._id, student))
+        if (k !== undefined) status = { ...status, state: 'done', at: k, late: k > new Date(a.dueAt).getTime() }
+        else if (status.state === 'done' && status.at !== null) toKeep.push({ assignmentId: a._id, studentId: new Types.ObjectId(student), at: new Date(status.at) })
+      }
       row.set(student, status)
     }
     statuses.set(id, row)
+  }
+  if (toKeep.length) {
+    // Parallel reads may both try: the unique index keeps one, the other is ignored.
+    await HomeworkCompletion.insertMany(toKeep, { ordered: false }).catch((err: { code?: number; writeErrors?: unknown[] }) => {
+      if (err?.code !== 11000 && !err?.writeErrors) throw err
+    })
   }
   return { statuses, submissions, dayWordCount }
 }

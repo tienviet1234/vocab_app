@@ -9,6 +9,9 @@
  *   Only days that have a teacher list count, so a student cannot make boxes by
  *   creating one-word days in their notebook.
  * - Rare box: every STREAK_EVERY consecutive study days (3, 6, 9…).
+ * - Homework (phase 11, owner 09/12): a common box when every assignment of a lesson
+ *   day is done on time; a rare box on every 3rd such homework day in a row
+ *   (homeworkDayEarnedAt / homeworkStreakDays in homeworkRules.ts).
  */
 import { addDays } from './srsRules.js'
 import { MASCOTS, RARITIES, type Mascot, type Rarity } from './mascots.js'
@@ -25,6 +28,8 @@ export const ODDS: Record<BoxTier, Record<Rarity, number>> = {
 /** Unique key of a box: the same achievement can never pay twice. */
 export const dayBoxKey = (classId: string, date: string) => `day:${classId}:${date}`
 export const streakBoxKey = (day: string) => `streak:${day}`
+export const homeworkBoxKey = (classId: string, date: string) => `hw:${classId}:${date}`
+export const homeworkStreakBoxKey = (classId: string, date: string) => `hwstreak:${classId}:${date}`
 
 /**
  * Is this lesson day finished? `classWordIds` = the teacher's list of the day,

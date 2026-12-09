@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Btn, Card, Spinner } from '@/components/ui'
+import { Alert, Btn, Card, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { TodayStars } from '@/features/points/DailyGoalCard'
 import { errorMessage } from '@/lib/api'
@@ -40,7 +40,7 @@ export function StudyPage() {
   })
 
   if (set.isLoading) return <Spinner label="Đang chuẩn bị bài học..." />
-  if (set.isError || !set.data) return <Alert>{errorMessage(set.error, 'Không mở được bài học.')}</Alert>
+  if (set.isError || !set.data) return <PageError>{errorMessage(set.error, 'Không mở được bài học.')}</PageError>
   const base = set.data.group ? `${set.data.group.emoji} Học nhóm "${set.data.group.name}"`
     : difficult ? '😣 Luyện từ khó' : date ? `Học từ ${longDayLabel(date)}` : 'Ôn tập hôm nay'
   return (

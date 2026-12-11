@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  REFRESH_GRACE_MS, refreshTokenUsable,
   JOIN_CODE_ALPHABET, generateJoinCode, isJoinCodeShape, loginAttemptKey, loginLookup, normalizeJoinCode,
   normalizeUsername, passwordProblem, usernameProblem,
 } from './accountRules.js'
@@ -60,5 +61,18 @@ describe('loginLookup', () => {
   it('email for teachers, username for students', () => {
     expect(loginLookup(' Co.Lan@Gmail.com ')).toEqual({ email: 'co.lan@gmail.com' })
     expect(loginLookup('Bao.Anh')).toEqual({ username: 'bao.anh' })
+  })
+})
+
+describe('refresh token grace (a lost reply must not sign the child out)', () => {
+  const now = Date.UTC(2026, 11, 11, 8)
+  const later = new Date(now + 3600_000)
+  it('unused: usable; rotated: usable until graceUntil; revoked without grace (sign-out, reset): not; expired: never', () => {
+    expect(refreshTokenUsable({ expiresAt: later }, now)).toBe(true)
+    expect(refreshTokenUsable({ expiresAt: later, revokedAt: new Date(now - 1000), graceUntil: new Date(now + REFRESH_GRACE_MS - 1000) }, now)).toBe(true)
+    expect(refreshTokenUsable({ expiresAt: later, revokedAt: new Date(now - REFRESH_GRACE_MS - 1), graceUntil: new Date(now - 1) }, now)).toBe(false)
+    expect(refreshTokenUsable({ expiresAt: later, revokedAt: new Date(now - 1000) }, now)).toBe(false)
+    expect(refreshTokenUsable({ expiresAt: new Date(now - 1) }, now)).toBe(false)
+    expect(refreshTokenUsable({ expiresAt: new Date(now), revokedAt: new Date(now - 10), graceUntil: later }, now)).toBe(false)
   })
 })

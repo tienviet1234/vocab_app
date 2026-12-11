@@ -118,11 +118,19 @@ describe('accounts and classes', () => {
   })
 
   it('teacher resets a forgotten password; old password stops working', async () => {
+    // The child is signed in on a device and has just renewed (old token in its grace minute).
+    const device = request.agent(app)
+    const signIn = await device.post('/api/auth/sessions').send({ identifier: 'baoanh', password: '123456' })
+    const rotated = signIn.headers['set-cookie']
+    expect((await device.post('/api/auth/refresh')).status).toBe(200)
     const res = await request(app).put(`/api/classes/${classId}/students/${studentId}/password`)
       .set(bearer(t1.accessToken)).send({ password: 'moi123' })
     expect(res.status).toBe(200)
     expect((await request(app).post('/api/auth/sessions').send({ identifier: 'baoanh', password: '123456' })).status).toBe(401)
     expect((await request(app).post('/api/auth/sessions').send({ identifier: 'BAOANH', password: 'moi123' })).status).toBe(200)
+    // Signed out on every device at once — the grace of the just-rotated token included.
+    expect((await device.post('/api/auth/refresh')).status).toBe(401)
+    expect((await request(app).post('/api/auth/refresh').set('Cookie', rotated)).status).toBe(401)
   })
 
   it('regenerating the code kills the old one', async () => {
@@ -144,9 +152,25 @@ describe('accounts and classes', () => {
     const oldCookie = login.headers['set-cookie']
     const r1 = await agent.post('/api/auth/refresh')
     expect(r1.status).toBe(200)
+    // The reply of r1 may never have reached the device: the old token still works for a minute…
+    const lostReply = await request(app).post('/api/auth/refresh').set('Cookie', oldCookie)
+    expect(lostReply.status).toBe(200)
+    // …but not after the grace (moved into the past here instead of waiting a minute).
+    const { RefreshToken } = await import('./models/RefreshToken.js')
+    await RefreshToken.updateMany({ graceUntil: { $exists: true } }, { $set: { graceUntil: new Date(Date.now() - 1000) } })
     const replay = await request(app).post('/api/auth/refresh').set('Cookie', oldCookie)
     expect(replay.status).toBe(401)
     expect((await agent.post('/api/auth/refresh')).status).toBe(200)
+  })
+
+  it('signing out ends the grace at once: the just-rotated token is refused too', async () => {
+    const agent = request.agent(app)
+    const login = await agent.post('/api/auth/sessions').send({ identifier: 'lan@a.vn', password: 'matkhau123' })
+    const oldCookie = login.headers['set-cookie']
+    expect((await agent.post('/api/auth/refresh')).status).toBe(200)
+    expect((await agent.delete('/api/auth/sessions')).status).toBe(200)
+    expect((await request(app).post('/api/auth/refresh').set('Cookie', oldCookie)).status).toBe(401)
+    expect((await agent.post('/api/auth/refresh')).status).toBe(401)
   })
 
   it('removing a student keeps the account but hides the class', async () => {

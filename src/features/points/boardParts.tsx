@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { BOARD } from '@/constants/colors'
 import { MascotArt } from '@/features/boxes/MascotArt'
+import { AvatarFrame } from '@/features/boxes/AvatarFrame'
 import { MASCOTS, MASCOT_BY_ID } from '../../../server/src/utils/mascots'
 import { countUpValue, formatStars } from '@/business/leaderboardView'
 
@@ -45,8 +46,12 @@ export function Stars({ value, t, className = '', style }: { value: number; t: n
   )
 }
 
-/** The child's picture on the board: their rarest mascot, or a "?" silhouette before their first box. */
-export function MascotAvatar({ mascotId, size }: { mascotId: string | null; size: number }) {
+/**
+ * The child's picture on the board: their rarest mascot, or a "?" silhouette before their
+ * first box — inside the frame they chose when they have one (a complete mascot set).
+ */
+export function MascotAvatar({ mascotId, size, frame = null }: { mascotId: string | null; size: number; frame?: string | null }) {
   const mascot = mascotId ? MASCOT_BY_ID.get(mascotId) : undefined
-  return <MascotArt mascot={mascot ?? MASCOTS[0]} size={size} hidden={!mascot} />
+  const art = (s: number) => <MascotArt mascot={mascot ?? MASCOTS[0]} size={s} hidden={!mascot} />
+  return frame ? <AvatarFrame frame={frame} size={size}>{art}</AvatarFrame> : art(size)
 }

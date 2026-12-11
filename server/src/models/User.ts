@@ -12,6 +12,8 @@ export interface IUser extends Document {
   passwordHash: string
   isActive: boolean
   dailyGoal?: number
+  /** Avatar frame the student chose (a complete mascot set, utils/collectionRules.ts). */
+  avatarFrame?: string
   createdAt: Date
   updatedAt: Date
 }
@@ -27,6 +29,7 @@ const UserSchema = new Schema<IUser>(
     isActive: { type: Boolean, default: true },
     /** Student's daily ⭐ goal (utils/pointsRules.ts DAILY_GOALS); absent = the default. */
     dailyGoal: { type: Number },
+    avatarFrame: { type: String, maxlength: 40 },
   },
   { timestamps: true },
 )

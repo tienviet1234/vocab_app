@@ -3,6 +3,7 @@
  * themselves (done / late / reminders) live in server/src/utils/homeworkRules.ts.
  */
 import { dueLabel, urgencyOf, type HomeworkKind, type HomeworkStatus, type Urgency } from '../../server/src/utils/homeworkRules'
+import { shortDayLabel } from './lessonDays'
 
 export interface KindInfo {
   emoji: string
@@ -106,3 +107,27 @@ export function timeAndDay(iso: string): string {
 
 /** Class summary of one assignment for the board header: "18/24 đã xong". */
 export const countText = (c: { students: number; handedIn: number }) => `${c.handedIn}/${c.students} đã xong`
+
+// ─── Follow-ups (teacher) ────────────────────────────────────────────────────
+export interface FollowUpView {
+  studentId: string
+  name: string
+  overdue: { id: string; kind: HomeworkKind; date: string; dueAt: string }[]
+  late: number
+}
+
+/** "Chưa làm: 📷 Ảnh vở (T2 · 08/12), 📚 Học từ (T3 · 09/12) · nộp muộn 2 lần" — at most 3 named. */
+export function followUpLine(f: Pick<FollowUpView, 'overdue' | 'late'>): string {
+  const parts: string[] = []
+  if (f.overdue.length) {
+    const named = f.overdue.slice(0, 3).map((a) => `${HOMEWORK_KIND_INFO[a.kind].emoji} ${HOMEWORK_KIND_INFO[a.kind].short} (${shortDayLabel(a.date)})`)
+    const more = f.overdue.length - named.length
+    parts.push(`Chưa làm: ${named.join(', ')}${more > 0 ? ` và ${more} bài khác` : ''}`)
+  }
+  if (f.late) parts.push(`nộp muộn ${f.late} lần`)
+  const line = parts.join(' · ')
+  return line.charAt(0).toUpperCase() + line.slice(1)
+}
+
+/** Badge on the teacher's class card; null when nobody needs following up. */
+export const followUpBadge = (count: number): string | null => (count > 0 ? `🔔 ${count} em cần nhắc bài tập` : null)

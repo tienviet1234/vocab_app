@@ -1,4 +1,5 @@
 import { api } from './api'
+import type { FollowUpView } from '@/business/homeworkView'
 import type { HomeworkKind, HomeworkStatus } from '../../server/src/utils/homeworkRules'
 import type { Box } from './boxService'
 
@@ -55,6 +56,8 @@ export const homeworkService = {
   /** Student: with their own status and hand-in. */
   forStudent: (classId: string, date?: string) => data<StudentAssignment[]>(api.get(`/classes/${classId}/assignments`, { params: date ? { date } : {} })),
   mine: () => data<MyHomework[]>(api.get('/me/homework')),
+  /** Teacher: who to follow up (past-due homework not done, often late), last `days` days. */
+  followUps: (classId: string) => data<{ days: number; students: FollowUpView[] }>(api.get(`/classes/${classId}/homework-followups`)),
   board: (classId: string, date: string) => data<HomeworkBoard>(api.get(`/classes/${classId}/homework-board`, { params: { date } })),
   get: (id: string) => data<AssignmentDetail>(api.get(`/assignments/${id}`)),
   create: (body: NewAssignment) => data<Assignment>(api.post('/assignments', body)),

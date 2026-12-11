@@ -17,6 +17,8 @@ export interface Box {
 
 export interface BoxesData {
   today: string
+  /** Picture on the leaderboard: rarest opened mascot + the frame worn (null = none). */
+  avatar: { mascotId: string | null; frame: string | null }
   unopened: Box[]
   opened: Box[]
   collection: { mascotId: string; count: number; firstAt: string }[]
@@ -29,4 +31,6 @@ const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.dat
 export const boxService = {
   list: () => data<BoxesData>(api.get('/boxes')),
   open: (id: string) => data<Box>(api.post(`/boxes/${id}/opening`)),
+  /** Wear the frame of a complete mascot set; null takes it off. */
+  setFrame: (frame: string | null) => data<{ frame: string | null }>(api.put('/me/avatar-frame', { frame })),
 }

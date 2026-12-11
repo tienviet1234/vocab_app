@@ -59,4 +59,12 @@ export const RARITY_COLOR = {
   legendary: '#F4B400',
 } as const
 
+/** Avatar frames, one per mascot set (ids in server/src/utils/collectionRules.ts): ring from → to, inner disc. */
+export const FRAME: Record<string, { from: string; to: string; inner: string }> = {
+  'vuon-nho': { from: '#3FAE55', to: '#B6E86A', inner: '#F1FBEA' },
+  'ban-thu': { from: '#FF7A59', to: '#FFC83D', inner: '#FFF4EC' },
+  'bau-troi': { from: '#4FB3F2', to: '#B8A6FF', inner: '#EEF6FF' },
+  'lau-dai-chu': { from: '#F4B400', to: '#A855F7', inner: '#FFF8E1' },
+}
+
 export const APP_NAME = 'Sổ Từ'

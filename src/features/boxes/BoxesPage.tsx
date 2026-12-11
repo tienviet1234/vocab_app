@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Spinner, PageError } from '@/components/ui'
-import { C, RARITY_COLOR } from '@/constants/colors'
+import { C, FRAME, RARITY_COLOR } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { boxService, type Box, type BoxesData } from '@/lib/boxService'
 import { useSubmit } from '@/lib/useSubmit'
@@ -10,6 +10,8 @@ import { MASCOTS, MASCOT_BY_ID, RARITIES, RARITY_INFO } from '../../../server/sr
 import { shortDayLabel } from '@/business/lessonDays'
 import { BoxArt } from './BoxArt'
 import { MascotArt, RarityLabel } from './MascotArt'
+import { MascotAvatar } from '@/features/points/boardParts'
+import { MASCOT_SETS, MASCOT_SET_BY_ID, setProgress, setsCompletedBy } from '../../../server/src/utils/collectionRules'
 
 /** /app/boxes — streak, boxes to open, the collection, how to earn and the odds. */
 export function BoxesPage() {
@@ -92,26 +94,85 @@ export function StreakCard({ streak }: { streak: BoxesData['streak'] }) {
 
 function Collection({ data }: { data: BoxesData }) {
   const owned = new Map(data.collection.map((c) => [c.mascotId, c.count]))
+  const progress = new Map(setProgress(owned.keys()).map((p) => [p.id, p]))
+  const worn = data.avatar.frame
+  const wear = useWearFrame()
   return (
-    <Card className="space-y-4">
+    <Card className="space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-black" style={{ color: C.ink }}>Bộ sưu tập</h2>
         <span className="font-extrabold" style={{ color: C.brand }}>{owned.size}/{MASCOTS.length} linh vật</span>
       </div>
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-6">
-        {MASCOTS.map((m) => {
-          const count = owned.get(m.id) ?? 0
-          return (
-            <div key={m.id} className="flex flex-col items-center rounded-2xl p-2 text-center" style={{ border: `2px solid ${count ? RARITY_COLOR[m.rarity] : C.line}`, background: C.white }} data-testid={count ? 'owned-mascot' : 'missing-mascot'}>
-              <MascotArt mascot={m} size={72} hidden={!count} />
-              <div className="text-xs font-extrabold" style={{ color: count ? C.ink : C.muted }}>{count ? m.name : '???'}</div>
-              <div className="text-[10px] font-bold" style={{ color: RARITY_COLOR[m.rarity] }}>{'★'.repeat(RARITY_INFO[m.rarity].stars)}{count > 1 ? ` · x${count}` : ''}</div>
-            </div>
-          )
-        })}
+
+      <div className="flex items-center gap-4 rounded-2xl p-3" style={{ background: C.brandSoft }} data-testid="my-avatar">
+        <MascotAvatar mascotId={data.avatar.mascotId} frame={worn} size={84} />
+        <div className="min-w-0 space-y-1">
+          <div className="font-black" style={{ color: C.ink }}>
+            {worn ? `Em đang đeo khung ${MASCOT_SET_BY_ID.get(worn)?.emoji} ${MASCOT_SET_BY_ID.get(worn)?.name}` : 'Ảnh đại diện của em'}
+          </div>
+          <p className="text-sm font-semibold" style={{ color: C.muted }}>
+            Gom đủ 1 bộ linh vật bên dưới để mở khung ảnh đại diện. Khung hiện trên Bảng thi đua của lớp.
+          </p>
+          {worn && <button type="button" className="text-sm font-bold underline" style={{ color: C.brand }} onClick={() => void wear.run(null)} disabled={wear.busy}>Tháo khung</button>}
+        </div>
       </div>
+      {wear.error && <Alert>{wear.error}</Alert>}
+
+      {MASCOT_SETS.map((set) => {
+        const p = progress.get(set.id)!
+        const colours = FRAME[set.id]
+        return (
+          <section key={set.id} className="space-y-3 rounded-2xl p-3" style={{ border: `2px solid ${p.complete ? colours.from : C.line}` }} data-testid={`set-${set.id}`} aria-label={`Bộ ${set.name}`}>
+            <div className="flex items-start gap-3">
+              {/* How the student would look in this frame. */}
+              <span className={`shrink-0 ${p.complete ? '' : 'opacity-40 grayscale'}`}><MascotAvatar mascotId={data.avatar.mascotId} frame={set.id} size={52} /></span>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-black" style={{ color: C.ink }}>{set.emoji} {set.name}</span>
+                  <span className="shrink-0 text-sm font-extrabold tabular-nums" style={{ color: p.complete ? C.mintInk : C.muted }}>{p.have}/{p.total}</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full" style={{ background: C.line }} role="progressbar" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.have} aria-label={`${p.have} trên ${p.total} linh vật`}>
+                  <div className="h-full rounded-full" style={{ width: `${(p.have / p.total) * 100}%`, background: `linear-gradient(90deg, ${colours.from}, ${colours.to})` }} />
+                </div>
+                {!p.complete && <p className="text-sm font-semibold" style={{ color: C.muted }}>Còn {p.total - p.have} linh vật nữa là mở khung.</p>}
+                {p.complete && (worn === set.id
+                  ? <span className="inline-block rounded-full px-3 py-1 text-sm font-extrabold" style={{ background: C.mintSoft, color: C.mintInk }}>✓ Đang đeo</span>
+                  : <Btn size="sm" onClick={() => void wear.run(set.id)} disabled={wear.busy}>Đeo khung</Btn>)}
+              </div>
+            </div>
+            <div className="grid max-w-2xl gap-2 sm:gap-3" style={{ gridTemplateColumns: `repeat(${set.mascots.length}, minmax(0, 1fr))` }}>
+              {set.mascots.map((id) => {
+                const m = MASCOT_BY_ID.get(id)!
+                const count = owned.get(m.id) ?? 0
+                return (
+                  <div key={m.id} className="flex flex-col items-center rounded-2xl p-1.5 text-center sm:p-2 [&>svg]:h-auto [&>svg]:max-w-full" style={{ border: `2px solid ${count ? RARITY_COLOR[m.rarity] : C.line}`, background: C.white }} data-testid={count ? 'owned-mascot' : 'missing-mascot'}>
+                    <MascotArt mascot={m} size={72} hidden={!count} />
+                    <div className="text-[11px] font-extrabold leading-tight sm:text-xs" style={{ color: count ? C.ink : C.muted }}>{count ? m.name : '???'}</div>
+                    <div className="text-[10px] font-bold" style={{ color: RARITY_COLOR[m.rarity] }}>{'★'.repeat(RARITY_INFO[m.rarity].stars)}{count > 1 ? ` · x${count}` : ''}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )
+      })}
     </Card>
   )
+}
+
+/** Wear / take off a frame; the boxes page and every leaderboard refresh. */
+function useWearFrame() {
+  const qc = useQueryClient()
+  const { run, busy, error } = useSubmit()
+  return {
+    busy, error,
+    /** `onSaved` runs only once the server has accepted (run() swallows errors into `error`). */
+    run: (frame: string | null, onSaved?: () => void) => run(async () => {
+      await boxService.setFrame(frame)
+      onSaved?.()
+      await Promise.all([qc.invalidateQueries({ queryKey: ['boxes'] }), qc.invalidateQueries({ queryKey: ['leaderboard'] })])
+    }),
+  }
 }
 
 function HowToEarn({ odds }: { odds: BoxesData['odds'] }) {
@@ -154,10 +215,17 @@ function OpenDialog({ box, onClose }: { box: Box; onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [busy, onClose])
 
+  // Mascots owned before this box: did it finish a set?
+  const before = useState(() => (qc.getQueryData<BoxesData>(['boxes'])?.collection ?? []).map((c) => c.mascotId))[0]
+  const [fullSets, setFullSets] = useState<string[]>([])
+  const wear = useWearFrame()
+  const [wearing, setWearing] = useState(false)
+
   const open = () => run(async () => {
     setBurst(true)
     const [opened] = await Promise.all([boxService.open(box.id), new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 900))])
     setResult(opened)
+    if (opened.mascotId) setFullSets(setsCompletedBy(before, opened.mascotId))
     await qc.invalidateQueries({ queryKey: ['boxes'] })
   })
 
@@ -180,6 +248,22 @@ function OpenDialog({ box, onClose }: { box: Box; onClose: () => void }) {
             <div className="text-2xl font-black" style={{ color: C.ink }} data-testid="revealed-name">{mascot.name}</div>
             <RarityLabel mascot={mascot} />
             <p className="text-sm italic" style={{ color: C.muted }}>{mascot.blurb}</p>
+            {fullSets.map((id) => {
+              const set = MASCOT_SET_BY_ID.get(id)!
+              return (
+                <div key={id} className="flex items-center gap-3 rounded-2xl p-3 text-left" style={{ background: C.sunSoft }} data-testid="set-complete">
+                  <MascotAvatar mascotId={mascot.id} frame={id} size={64} />
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-black" style={{ color: C.ink }}>🎉 Em gom đủ bộ {set.emoji} {set.name}!</div>
+                    <p className="text-sm font-semibold" style={{ color: C.ink }}>Em mở được khung ảnh đại diện mới.</p>
+                    {wearing
+                      ? <span className="text-sm font-extrabold" style={{ color: C.mintInk }}>✓ Đã đeo khung</span>
+                      : <Btn size="sm" disabled={wear.busy} onClick={() => void wear.run(id, () => setWearing(true))}>Đeo khung ngay</Btn>}
+                  </div>
+                </div>
+              )
+            })}
+            {wear.error && <Alert>{wear.error}</Alert>}
             <Btn size="lg" className="w-full" onClick={onClose} autoFocus>Tuyệt!</Btn>
           </>
         )}

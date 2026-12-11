@@ -8,7 +8,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, unauthorized, conflict, notFound, forbidden } from '../utils/response.js'
 import { hashToken, newRefreshToken, signAccessToken } from '../utils/tokens.js'
 import {
-  loginLookup, normalizeEmail, normalizeJoinCode, normalizeUsername, passwordProblem, usernameProblem,
+  REFRESH_GRACE_MS, loginLookup, normalizeEmail, normalizeJoinCode, normalizeUsername, passwordProblem, refreshTokenUsable, usernameProblem,
 } from '../utils/accountRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
@@ -96,10 +96,13 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
 export const refresh = asyncHandler(async (req: Request, res: Response) => {
   const token = (req.cookies as Record<string, string> | undefined)?.[COOKIE]
   if (!token) { unauthorized(res, 'Chưa đăng nhập.'); return }
+  const now = new Date()
+  const tokenHash = hashToken(token)
+  // First use rotates it (with a grace: see REFRESH_GRACE_MS); a lost reply lets the device retry.
   const record = await RefreshToken.findOneAndUpdate(
-    { tokenHash: hashToken(token), revokedAt: { $exists: false }, expiresAt: { $gt: new Date() } },
-    { $set: { revokedAt: new Date() } },
-  )
+    { tokenHash, revokedAt: { $exists: false }, expiresAt: { $gt: now } },
+    { $set: { revokedAt: now, graceUntil: new Date(now.getTime() + REFRESH_GRACE_MS) } },
+  ) ?? await RefreshToken.findOne({ tokenHash }).then((t) => (t && refreshTokenUsable(t, now.getTime()) ? t : null))
   if (!record) {
     res.clearCookie(COOKIE, { ...cookieOptions(), maxAge: undefined })
     unauthorized(res, 'Phiên đăng nhập đã hết hạn, đăng nhập lại.')
@@ -113,7 +116,11 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
 /** DELETE /api/auth/sessions — logout. */
 export const logout = asyncHandler(async (req: Request, res: Response) => {
   const token = (req.cookies as Record<string, string> | undefined)?.[COOKIE]
-  if (token) await RefreshToken.updateOne({ tokenHash: hashToken(token) }, { $set: { revokedAt: new Date() } })
+  if (token) {
+    const record = await RefreshToken.findOneAndUpdate({ tokenHash: hashToken(token) }, { $set: { revokedAt: new Date() }, $unset: { graceUntil: 1 } })
+    // Signing out also ends the grace of this device's previous (just rotated) token.
+    if (record) await RefreshToken.updateMany({ userId: record.userId, graceUntil: { $exists: true } }, { $unset: { graceUntil: 1 } })
+  }
   res.clearCookie(COOKIE, { ...cookieOptions(), maxAge: undefined })
   ok(res, { loggedOut: true })
 })

@@ -41,6 +41,8 @@ export const classUpdateBody = z.object({
 })
 // Daily ⭐ goal: one of DAILY_GOALS (utils/pointsRules.ts).
 export const dailyGoalBody = z.object({ goal: z.union([z.literal(50), z.literal(100), z.literal(200)]) })
+// Avatar frame: a set id, or null to take it off — checked by frameProblem (utils/collectionRules.ts).
+export const avatarFrameBody = z.object({ frame: z.string().max(40).nullable() })
 export const resetPasswordBody = z.object({ password: z.string().max(100) })
 
 // ─── Vocabulary — limits mirror VOCAB_LIMITS (utils/vocabRules.ts) ──────────

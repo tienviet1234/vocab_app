@@ -6,7 +6,29 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import { answerCurrent, speechStub } from './helpers.mjs'
+
+// The scenario's own in-memory database (never a real one): used only to hand a student a full mascot set.
+const mongoose = createRequire(path.resolve(import.meta.dirname, '../../server/package.json'))('mongoose')
+async function withDb(fn) {
+  const uri = process.env.E2E_MONGO_URI
+  if (!uri || !/127\.0\.0\.1:27091\//.test(uri)) throw new Error('E2E_MONGO_URI must be the e2e in-memory database')
+  const conn = await mongoose.createConnection(uri).asPromise()
+  try { return await fn(conn) } finally { await conn.close() }
+}
+/** Time passes: the homework's due time is now behind us (the API never moves it into the past). */
+const dueHasPassed = (assignmentId) => withDb((conn) => conn.collection('assignments').updateOne(
+  { _id: new mongoose.Types.ObjectId(assignmentId) }, { $set: { dueAt: new Date(Date.now() - 3600_000) } }))
+async function giveMascots(username, mascots) {
+  await withDb(async (conn) => {
+    const user = await conn.collection('users').findOne({ username })
+    const now = new Date()
+    await conn.collection('boxes').insertMany(mascots.map((m, i) => ({
+      studentId: user._id, key: `e2e-set:${m}:${i}`, reason: 'dayComplete', tier: 'common', earnedAt: now, openedAt: now, mascotId: m, wasNew: true,
+    })))
+  })
+}
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -131,6 +153,13 @@ try {
   check('R6 a student of the class sees no teacher tools (code, reset, remove, board)', !(await an.getByTestId('join-code').count())
     && !(await an.getByRole('button', { name: /Đặt lại mật khẩu|Xóa khỏi lớp|Giao bài/ }).count()))
   await tb.screenshot({ path: path.join(shots, 'R_other_teacher.png'), fullPage: true })
+  // A child tapping from page to page before the app finished loading (the renew reply gets lost).
+  for (const to of ['/app', '/app/boxes', classUrl.replace(BASE, ''), '/app', '/app/boxes', '/app']) {
+    await an.goto(`${BASE}${to}`, { waitUntil: 'commit' }).catch(() => {})
+    await an.waitForTimeout(120)
+  }
+  await an.goto(`${BASE}/app`)
+  check('R7 quick page changes (pages left half-loaded) do not sign the student out', await ok(an.getByText(CLASS).first().waitFor({ timeout: 15_000 })) && !/\/login/.test(an.url()))
 
   // ── F. The chain ──────────────────────────────────────────────────────
   await an.goto(`${BASE}/app`)
@@ -221,6 +250,56 @@ try {
   await visitor.goto(`${BASE}/join?code=${code2}`)
   check('F20 reopened: the code works again', await ok(visitor.getByText('Em sắp vào lớp').waitFor({ timeout: 10_000 })))
   await an.screenshot({ path: path.join(shots, 'F_closed_class_student.png'), fullPage: true })
+
+  // ── G. Mascot sets → avatar frame on the leaderboard ──────────────────
+  await giveMascots(`an.${stamp}`, ['mam-xanh', 'be-nam', 'coc-com'])
+  await an.goto(`${BASE}/app/boxes`)
+  const garden = an.getByTestId('set-vuon-nho')
+  await garden.waitFor({ timeout: 15_000 })
+  check('G1 a set not yet full: 3/4, "còn 1 linh vật nữa", no button to wear it', /3\/4/.test(await garden.textContent())
+    && await garden.getByText(/Còn 1 linh vật nữa/).isVisible() && !(await garden.getByRole('button', { name: 'Đeo khung' }).count()))
+  await giveMascots(`an.${stamp}`, ['keo-bong'])
+  await an.reload()
+  await garden.waitFor({ timeout: 15_000 })
+  await garden.getByRole('button', { name: 'Đeo khung' }).click()
+  check('G2 full set → "Đeo khung" → worn, shown on the picture of An', await ok(garden.getByText('✓ Đang đeo').waitFor({ timeout: 10_000 }))
+    && await an.getByTestId('my-avatar').locator('[data-frame="vuon-nho"]').count() === 1)
+  check('G3 phone: the collection fits the screen', await an.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await an.screenshot({ path: path.join(shots, 'G_frame_boxes.png'), fullPage: true })
+  await t.goto(`${classUrl}/leaderboard`)
+  await t.getByText('Lê Minh An').first().waitFor({ timeout: 15_000 })
+  check('G4 the leaderboard of the teacher shows An in the frame (and nobody else)', await t.locator('[data-frame="vuon-nho"]').count() >= 1
+    && await t.locator('[data-frame]').count() === await t.locator('[data-frame="vuon-nho"]').count())
+  await t.screenshot({ path: path.join(shots, 'G_frame_leaderboard.png'), fullPage: true })
+  await an.getByRole('button', { name: 'Tháo khung' }).click()
+  check('G5 taking it off', await ok(garden.getByRole('button', { name: 'Đeo khung' }).waitFor({ timeout: 10_000 })))
+
+  // ── H. The teacher is told who to follow up ───────────────────────────
+  await t.goto(`${BASE}/app`)
+  await t.getByText(CLASS).first().waitFor({ timeout: 15_000 })
+  check('H1 nothing past due yet: no badge on the class card', !(await t.getByTestId('followup-badge').count()))
+  await dueHasPassed(hwHref.split('/').pop())
+  await t.reload()
+  const badge = t.getByTestId('followup-badge')
+  check('H2 due time passed, An wrote nothing: "🔔 1 em cần nhắc bài tập" on the class card', await ok(badge.waitFor({ timeout: 15_000 }))
+    && (await badge.textContent()).includes('1 em cần nhắc bài tập'))
+  await t.getByText(CLASS).first().click()
+  await t.getByRole('tab', { name: '📝 Bài tập' }).click()
+  const follow = t.getByTestId('homework-followups')
+  await follow.waitFor({ timeout: 15_000 })
+  check('H3 the homework tab names An and what is missing; Bình (on time) is not there',
+    await follow.getByText('Lê Minh An').isVisible() && /Chưa làm: ✍️ Viết câu/.test(await follow.textContent()) && !(await follow.getByText('Trần Thanh Bình').count()))
+  await t.screenshot({ path: path.join(shots, 'H_followups.png'), fullPage: true })
+  await an.goto(`${BASE}${hwHref}`)
+  await an.getByLabel('Bài của em').fill('My cat is small.')
+  await an.getByRole('button', { name: '📤 Nộp bài' }).click()
+  await an.getByText(/Đã nộp/).first().waitFor({ timeout: 10_000 })
+  await t.reload()
+  await t.getByRole('tab', { name: '📝 Bài tập' }).click()
+  await board.waitFor({ timeout: 15_000 })
+  check('H4 An hands in (late): off the list — late once is not "often late"', !(await t.getByTestId('homework-followups').count())
+    && /Muộn|Chờ chấm/.test(await board.locator('tbody tr').filter({ hasText: 'Lê Minh An' }).textContent()))
+  check('H5 a late hand-in gives no homework box', !(await an.getByTestId('hw-box').count()))
 } catch (err) {
   check('SCENARIO CRASHED', false, String(err).split('\n').slice(0, 3).join(' '))
   for (const [i, p] of pages.entries()) await p.screenshot({ path: path.join(shots, `CRASH_${i}.png`), fullPage: true }).catch(() => {})

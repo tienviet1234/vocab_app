@@ -21,7 +21,7 @@ import {
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
   groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
   assignmentListQuery, assignmentCreateBody, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
-  pushSubscribeBody, pushUnsubscribeQuery,
+  pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -104,6 +104,7 @@ apiRouter.put('/me/daily-goal', authenticate, requireRole('student'), validate({
 
 // Blind boxes (students only). Earned by learning only — no purchase route exists.
 apiRouter.get('/boxes', authenticate, requireRole('student'), boxes.listBoxes)
+apiRouter.put('/me/avatar-frame', authenticate, requireRole('student'), validate({ body: avatarFrameBody }), boxes.setAvatarFrame)
 apiRouter.post('/boxes/:id/opening', authenticate, requireRole('student'), validate({ params: idParams }), boxes.openBox)
 
 // "Xếp loại từ": the server grades every answer (utils/posSortRules.ts); the class's
@@ -123,6 +124,7 @@ apiRouter.delete('/word-groups/:id/words/:wordId', authenticate, validate({ para
 // Homework (utils/homeworkRules.ts): the class's teacher gives it per lesson day; the
 // automatic kinds are worked out from the answers, photo / sentences are handed in and graded.
 apiRouter.get('/classes/:id/assignments', authenticate, validate({ params: idParams, query: assignmentListQuery }), homework.listAssignments)
+apiRouter.get('/classes/:id/homework-followups', authenticate, requireRole('teacher'), validate({ params: idParams }), homework.homeworkFollowUpList)
 apiRouter.get('/classes/:id/homework-board', authenticate, requireRole('teacher'), validate({ params: idParams, query: boardQuery }), homework.homeworkBoard)
 apiRouter.get('/me/homework', authenticate, requireRole('student'), homework.myHomework)
 apiRouter.post('/assignments', authenticate, requireRole('teacher'), validate({ body: assignmentCreateBody }), homework.createAssignment)

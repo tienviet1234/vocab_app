@@ -1,0 +1,178 @@
+// Whole-system check on the REAL app (https://so-tu-six.vercel.app → Render → Atlas).
+// The owner runs it on their own machine: it asks for the teacher invite code with hidden
+// typing (never printed, never saved, never sent anywhere but the app's own sign-up).
+//
+// What it creates: 2 test teacher accounts, 3 test student accounts, 2 classes named
+// "[THỬ] …", 4 words, 1 homework, a few answers / ⭐ / boxes. Every password is random and
+// kept only in memory, so nobody can sign in to these accounts afterwards. At the end the
+// students are taken out of the classes and both classes are CLOSED (the app has no
+// "delete class"). Real classes and real students are never read or touched.
+//
+//   node scripts/live/smoke.mjs            (asks before creating anything)
+import readline from 'node:readline'
+import crypto from 'node:crypto'
+import { chromium } from 'playwright-core'
+
+// LOCAL = run by `npm run e2e` (scripts/e2e/livecheck.mjs) against its own throw-away stack,
+// so this script is itself tested before the owner runs it on the real app.
+const LOCAL = process.env.LIVE_TEST_LOCAL === '1' && /^http:\/\/localhost:\d+$/.test(process.env.E2E_BASE ?? '')
+const BASE = LOCAL ? process.env.E2E_BASE : 'https://so-tu-six.vercel.app'
+const API = `${BASE}/api`
+const results = []
+const check = (name, cond, detail = '') => { results.push({ name, ok: !!cond }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`) }
+const stamp = Date.now().toString(36)
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const secret = () => crypto.randomBytes(12).toString('base64url')
+const answerId = () => `live-${stamp}-${crypto.randomBytes(4).toString('hex')}`
+
+function ask(question, hidden = false) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+  if (hidden) rl._writeToOutput = (s) => { if (s.includes(question)) process.stdout.write(s) }
+  return new Promise((resolve) => rl.question(question, (a) => { rl.close(); if (hidden) process.stdout.write('\n'); resolve(a.trim()) }))
+}
+
+async function call(method, path, token, body, query) {
+  const url = new URL(`${API}${path}`)
+  for (const [k, v] of Object.entries(query ?? {})) url.searchParams.set(k, v)
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  let json = null
+  try { json = await res.json() } catch { /* empty body */ }
+  return { status: res.status, body: json, data: json?.data }
+}
+const isOk = (s) => s >= 200 && s < 300
+const isNo = (s) => s === 401 || s === 403 || s === 404
+
+console.log(`
+Kiểm tra toàn hệ thống trên app THẬT: ${BASE}
+Lệnh sẽ tạo 2 tài khoản cô + 3 tài khoản học sinh THỬ (mật khẩu ngẫu nhiên, không ai đăng nhập lại được)
+và 2 lớp "[THỬ] …". Chạy xong: các em thử ra khỏi lớp, 2 lớp thử được ĐÓNG. Không đụng lớp/học sinh thật.
+`)
+if (!LOCAL && (await ask('Gõ CO rồi Enter để chạy, phím khác để thôi: ')).toUpperCase() !== 'CO') { console.log('Đã thôi, không tạo gì.'); process.exit(0) }
+const invite = LOCAL ? 'GV-DEV' : await ask('Mã mời giáo viên (gõ không hiện chữ): ', true)
+if (!invite) { console.log('Chưa nhập mã mời.'); process.exit(1) }
+
+const cleanup = []
+let browser
+try {
+  // ── 0. Wake the server (Render free sleeps) ──────────────────────────
+  let up = false
+  for (let i = 0; i < 18 && !up; i++) {
+    up = (await call('GET', '/health').catch(() => ({ status: 0 }))).status === 200
+    if (!up) await new Promise((r) => setTimeout(r, 5000))
+  }
+  check('0 server answers through Vercel → Render', up)
+  if (!up) throw new Error('server not reachable')
+
+  // ── 1. People ─────────────────────────────────────────────────────────
+  const tPass = secret(), sPass = secret()
+  const teacher = async (name, who) => {
+    const r = await call('POST', '/auth/teachers', null, { name, email: `kiemtra.${who}.${stamp}@example.com`, password: tPass, inviteCode: invite })
+    if (r.status !== 201) throw new Error(`teacher sign-up refused (${r.status}): ${r.body?.message ?? ''}`)
+    return r.data.accessToken
+  }
+  const tA = await teacher('Cô Kiểm Tra (thử)', 'a')
+  const tB = await teacher('Cô Bên Cạnh (thử)', 'b')
+  const A = (await call('POST', '/classes', tA, { name: `[THỬ] Kiểm tra ${today}` })).data
+  const B = (await call('POST', '/classes', tB, { name: `[THỬ] Lớp bên cạnh ${today}` })).data
+  cleanup.push(async () => { await call('PUT', `/classes/${A.id}`, tA, { archived: true }); await call('PUT', `/classes/${B.id}`, tB, { archived: true }) })
+  const student = async (code, name, who) => {
+    const r = await call('POST', '/auth/students', null, { name, username: `thu.${stamp}.${who}`, password: sPass, joinCode: code })
+    if (r.status !== 201) throw new Error(`student sign-up refused (${r.status}): ${r.body?.message ?? ''}`)
+    return { token: r.data.accessToken, id: r.data.user.id, username: `thu.${stamp}.${who}` }
+  }
+  const an = await student(A.joinCode, 'Em An (thử)', 'an')
+  const binh = await student(A.joinCode, 'Em Bình (thử)', 'binh')
+  const chi = await student(B.joinCode, 'Em Chi (thử)', 'chi')
+  cleanup.unshift(async () => {
+    for (const s of [an, binh]) await call('DELETE', `/classes/${A.id}/students/${s.id}`, tA)
+    await call('DELETE', `/classes/${B.id}/students/${chi.id}`, tB)
+  })
+  check('1 two test teachers, two [THỬ] classes, three test students', !!A?.id && !!B?.id)
+
+  const words = { apple: 'quả táo', cat: 'con mèo', dog: 'con chó', book: 'quyển sách' }
+  const added = await call('POST', '/vocab-words', tA, { classId: A.id, date: today, scope: 'class', kind: 'lesson', items: Object.entries(words).map(([word, meaning]) => ({ word, meaning })) })
+  check('2 words saved (built-in dictionary filled IPA / word type)', added.status === 201 && added.data.added.length === 4
+    && added.data.added.some((w) => w.ipaUS || (w.pos && w.pos.length)), `${added.status}`)
+  const wordIds = (added.data?.added ?? []).map((w) => w.id)
+  const hw = await call('POST', '/assignments', tA, { classId: A.id, date: today, kind: 'sentences', instructions: 'Đặt 1 câu với từ mới (thử).', dueAt: new Date(Date.now() + 30 * 3600_000).toISOString() })
+  check('3 homework given', hw.status === 201)
+
+  // ── 2. Nobody sees what is not theirs ────────────────────────────────
+  const refusals = [
+    ['another teacher → class A', await call('GET', `/classes/${A.id}`, tB)],
+    ['another teacher → words of A', await call('GET', '/vocab-words', tB, null, { classId: A.id, date: today })],
+    ['another teacher → homework board of A', await call('GET', `/classes/${A.id}/homework-board`, tB, null, { date: today })],
+    ['another teacher → monitoring of A', await call('GET', `/classes/${A.id}/monitoring`, tB)],
+    ['student of another class → class A', await call('GET', `/classes/${A.id}`, chi.token)],
+    ['student of another class → leaderboard of A', await call('GET', `/classes/${A.id}/leaderboard`, chi.token)],
+    ['student of another class → homework of A', await call('GET', `/assignments/${hw.data.id}`, chi.token)],
+    ['student of another class → answer a word of A', await call('POST', '/reviews', chi.token, { answerId: answerId(), wordId: wordIds[0], mode: 'typing', correct: true, msSpent: 800 })],
+    ['student → give homework', await call('POST', '/assignments', an.token, { classId: A.id, date: today, kind: 'photo', instructions: 'x', dueAt: new Date(Date.now() + 3600_000).toISOString() })],
+    ['student → reset a classmate password', await call('PUT', `/classes/${A.id}/students/${binh.id}/password`, an.token, { password: 'abcdef' })],
+    ['not signed in → class A', await call('GET', `/classes/${A.id}`, null)],
+  ]
+  for (const [name, r] of refusals) check(`4 refused: ${name}`, isNo(r.status), String(r.status))
+
+  // ── 3. The chain ──────────────────────────────────────────────────────
+  for (const w of wordIds) await call('POST', '/reviews', an.token, { answerId: answerId(), wordId: w, mode: 'typing', correct: true, msSpent: 900 })
+  const anPts = (await call('GET', '/me/points', an.token)).data
+  check('5 study → ⭐', anPts?.total > 0, `${anPts?.total} ⭐`)
+  const anBoxes = (await call('GET', '/boxes', an.token)).data
+  check('6 a finished lesson day → a box', anBoxes?.unopened.length >= 1)
+  const opened = await call('POST', `/boxes/${anBoxes.unopened[0].id}/opening`, an.token)
+  check('7 opening the box → a mascot (twice = the same one)', !!opened.data?.mascotId
+    && (await call('POST', `/boxes/${anBoxes.unopened[0].id}/opening`, an.token)).data?.mascotId === opened.data.mascotId)
+  const handIn = await call('PUT', `/assignments/${hw.data.id}/submission`, binh.token, { text: 'I have a cat.' })
+  check('8 homework handed in on time → a homework box at once', handIn.status === 200 && handIn.data.earnedBoxes?.length === 1)
+  const binhPts = (await call('GET', '/me/points', binh.token)).data.total
+  check('9 on time → +20 ⭐', binhPts >= 20, `${binhPts} ⭐`)
+  const board = (await call('GET', `/classes/${A.id}/leaderboard`, tA)).data.students
+  check('10 the leaderboard lists both students', board.length === 2)
+  check('11 nothing past due → nobody to follow up', (await call('GET', `/classes/${A.id}/homework-followups`, tA)).data?.students.length === 0)
+  await call('DELETE', `/classes/${A.id}/students/${binh.id}`, tA)
+  check('12 removed from the class: keeps every ⭐ (homework bonus too)', (await call('GET', '/me/points', binh.token)).data.total === binhPts)
+  check('13 …and cannot open the class any more', isNo((await call('GET', `/classes/${A.id}`, binh.token)).status))
+  const fresh = (await call('POST', `/classes/${A.id}/join-code`, tA)).data.joinCode
+  check('14 new join code: the old one stops working', (await call('GET', `/join-codes/${A.joinCode}`)).status === 404 && (await call('GET', `/join-codes/${fresh}`)).status === 200)
+  check('15 the student joins again with the new code', (await call('POST', '/class-memberships', binh.token, { joinCode: fresh })).status === 201)
+  await call('PUT', `/classes/${A.id}`, tA, { archived: true })
+  check('16 closed class: nobody new joins, students keep studying', (await call('GET', `/join-codes/${fresh}`)).status === 404
+    && isOk((await call('GET', `/classes/${A.id}/study-items`, an.token, null, { date: today })).status))
+  await call('PUT', `/classes/${A.id}`, tA, { archived: false })
+
+  // ── 4. The pages themselves, in Edge ─────────────────────────────────
+  browser = await chromium.launch({ channel: 'msedge', headless: true })
+  const errors = []
+  const page = async () => {
+    const p = await (await browser.newContext({ locale: 'vi-VN', viewport: { width: 390, height: 844 } })).newPage()
+    p.on('pageerror', (e) => errors.push(String(e)))
+    p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
+    return p
+  }
+  const s = await page()
+  await s.goto(`${BASE}/login`)
+  await s.getByLabel('Tên đăng nhập hoặc email').fill(an.username)
+  await s.getByLabel('Mật khẩu').fill(sPass)
+  await s.getByRole('button', { name: 'Đăng nhập' }).click()
+  check('17 the student signs in on the real site and sees the class', await s.getByText(`[THỬ] Kiểm tra`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false))
+  await s.goto(`${BASE}/app/boxes`)
+  check('18 boxes page: the collection by sets', await s.getByTestId('set-vuon-nho').waitFor({ timeout: 20_000 }).then(() => true, () => false))
+  await s.goto(`${BASE}/app/classes/${A.id}/leaderboard`)
+  check('19 leaderboard page opens', await s.getByRole('heading', { name: '🏆 Bảng thi đua' }).waitFor({ timeout: 20_000 }).then(() => true, () => false))
+  await s.goto(`${BASE}/app/classes/${B.id}`)
+  check('20 opening the other class: refused with a way home', await s.getByTestId('page-error').waitFor({ timeout: 20_000 }).then(() => true, () => false))
+  check('21 no errors in the pages', errors.length === 0, errors.slice(0, 2).join(' | '))
+} catch (err) {
+  check('RUN STOPPED', false, String(err?.message ?? err).split('\n')[0])
+} finally {
+  if (browser) await browser.close().catch(() => {})
+  for (const step of cleanup) await step().catch(() => {})
+  if (cleanup.length) console.log('\nĐã dọn: các em thử ra khỏi lớp, 2 lớp [THỬ] đã ĐÓNG.')
+}
+const failed = results.filter((r) => !r.ok)
+console.log(`\n${results.length - failed.length}/${results.length} đạt${failed.length ? ` — ${failed.length} KHÔNG ĐẠT` : ''}`)
+process.exit(failed.length ? 1 : 0)

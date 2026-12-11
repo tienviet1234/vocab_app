@@ -10,8 +10,9 @@ import type { TeacherClassDetail } from '@/lib/services'
 import { useSubmit } from '@/lib/useSubmit'
 import { DayPicker } from '@/features/vocab/DayPicker'
 import { useVocabDay } from '@/features/vocab/useVocabDay'
+import { shortDayLabel } from '@/business/lessonDays'
 import {
-  HOMEWORK_KIND_INFO, HOMEWORK_KIND_ORDER, cellView, countText, formatScore, fromLocalInput, taskText, timeAndDay, toLocalInput,
+  HOMEWORK_KIND_INFO, HOMEWORK_KIND_ORDER, cellView, countText, followUpLine, formatScore, fromLocalInput, taskText, timeAndDay, toLocalInput,
 } from '@/business/homeworkView'
 import {
   DAY_WORD_KINDS, GOALS, HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, defaultDueAt, dueLabel, goalProblem, isAutoKind, scoreProblem, urgencyOf,
@@ -41,7 +42,10 @@ export function HomeworkTab({ cls }: { cls: TeacherClassDetail }) {
     refetchInterval: tv ? 60_000 : false,
   })
   const [grading, setGrading] = useState<{ assignmentId: string; studentId?: string } | null>(null)
-  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: ['homework-board', cls.id] }), [qc, cls.id])
+  const refresh = useCallback(() => Promise.all([
+    qc.invalidateQueries({ queryKey: ['homework-board', cls.id] }),
+    qc.invalidateQueries({ queryKey: ['homework-followups', cls.id] }),
+  ]), [qc, cls.id])
 
   const setTv = useCallback((on: boolean) => {
     setParams((prev) => {
@@ -63,6 +67,7 @@ export function HomeworkTab({ cls }: { cls: TeacherClassDetail }) {
 
   return (
     <div className="space-y-5">
+      <FollowUpCard classId={cls.id} onOpenDay={(d) => { setDate(d); setGrading(null) }} />
       <DayPicker days={days.data ?? []} selected={date} today={today} onSelect={(d) => { setDate(d); setGrading(null) }} countOf={(d) => d.classCount} />
       {tv && board.data && <HomeworkTv board={board.data} updatedAt={board.dataUpdatedAt} onExit={() => setTv(false)} />}
       <GiveCard
@@ -83,6 +88,43 @@ export function HomeworkTab({ cls }: { cls: TeacherClassDetail }) {
         />
       )}
     </div>
+  )
+}
+
+// ─── Follow-ups ──────────────────────────────────────────────────────────────
+
+const FOLLOW_UP_SHOWN = 5
+
+/** "🔔 Cần nhắc bài tập": who has past-due homework not done, or is often late. Hidden when nobody. */
+function FollowUpCard({ classId, onOpenDay }: { classId: string; onOpenDay: (date: string) => void }) {
+  const q = useQuery({ queryKey: ['homework-followups', classId], queryFn: () => homeworkService.followUps(classId) })
+  const [all, setAll] = useState(false)
+  const list = q.data?.students ?? []
+  if (!list.length) return null
+  const shown = all ? list : list.slice(0, FOLLOW_UP_SHOWN)
+  return (
+    <section className="space-y-3 rounded-3xl p-4" style={{ background: C.sunSoft, border: `2px solid ${C.sun}` }} data-testid="homework-followups" aria-labelledby="followups-title">
+      <div>
+        <h2 id="followups-title" className="text-lg font-black" style={{ color: C.ink }}>🔔 Cần nhắc bài tập ({list.length} em)</h2>
+        <p className="text-sm font-semibold" style={{ color: C.muted }}>Bài đã hết hạn mà em chưa làm, hoặc em nộp muộn từ 2 lần, trong {q.data!.days} ngày qua.</p>
+      </div>
+      <ul className="space-y-2">
+        {shown.map((f) => (
+          <li key={f.studentId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2" style={{ background: C.white }}>
+            <div className="min-w-0">
+              <div className="font-extrabold" style={{ color: C.ink }}>{f.name}</div>
+              <div className="text-sm font-semibold" style={{ color: C.muted }}>{followUpLine(f)}</div>
+            </div>
+            {f.overdue[0] && <Btn kind="ghost" size="sm" onClick={() => onOpenDay(f.overdue[0].date)}>Xem buổi {shortDayLabel(f.overdue[0].date)}</Btn>}
+          </li>
+        ))}
+      </ul>
+      {list.length > FOLLOW_UP_SHOWN && (
+        <button type="button" className="text-sm font-bold underline" style={{ color: C.brand }} onClick={() => setAll((v) => !v)}>
+          {all ? 'Thu gọn' : `Xem cả ${list.length} em`}
+        </button>
+      )}
+    </section>
   )
 }
 

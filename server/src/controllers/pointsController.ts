@@ -16,6 +16,7 @@ import type { AuthRequest } from '../middleware/auth.js'
 import { Assignment, HomeworkCompletion, Submission } from '../models/Homework.js'
 import { classProgress } from '../services/homeworkProgress.js'
 import { onTimeBonusAt } from '../utils/homeworkRules.js'
+import { wornFrame } from '../utils/collectionRules.js'
 
 const userOf = (req: Request) => (req as AuthRequest).user!
 
@@ -106,7 +107,7 @@ export const leaderboard = asyncHandler(async (req: Request, res: Response) => {
   if (!on && !isTeacher) { ok(res, { ...base, students: [] }); return }
 
   const [students, days, boxes] = await Promise.all([
-    User.find({ _id: { $in: cls.studentIds } }, 'name').lean(),
+    User.find({ _id: { $in: cls.studentIds } }, 'name avatarFrame').lean(),
     pointDays(cls.studentIds, new Types.ObjectId(String(cls._id))),
     Box.find({ studentId: { $in: cls.studentIds }, openedAt: { $ne: null }, mascotId: { $ne: null } }, 'studentId mascotId openedAt').lean(),
   ])
@@ -116,7 +117,10 @@ export const leaderboard = asyncHandler(async (req: Request, res: Response) => {
     ...base,
     students: buildLeaderboard({
       today,
-      students: students.map((s) => ({ id: String(s._id), name: s.name, mascotId: avatarMascot(opened.get(String(s._id)) ?? []) })),
+      students: students.map((s) => {
+        const mine = opened.get(String(s._id)) ?? []
+        return { id: String(s._id), name: s.name, mascotId: avatarMascot(mine), frame: wornFrame(s.avatarFrame, mine.map((b) => b.mascotId!)) }
+      }),
       days,
     }),
   })

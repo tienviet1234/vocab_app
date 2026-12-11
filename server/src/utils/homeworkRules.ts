@@ -339,3 +339,44 @@ export function homeworkStreakDays(homeworkDays: Iterable<string>, earned: Set<s
   }
   return out
 }
+
+// ─── Follow-ups for the teacher ─────────────────────────────────────────────
+/** Window of homework the teacher is told about, and how many late hand-ins = "often late". */
+export const FOLLOW_UP_DAYS = 14
+export const OFTEN_LATE = 2
+
+export interface FollowUpAssignment { id: string; kind: HomeworkKind; date: string; dueAt: Date | string | number }
+export interface FollowUp {
+  studentId: string
+  name: string
+  /** Past due and not done / not handed in at all. */
+  overdue: FollowUpAssignment[]
+  /** Done or handed in after the due time. */
+  late: number
+}
+
+/**
+ * Who the teacher should follow up: a student with homework past due and nothing done,
+ * or late OFTEN_LATE times or more. Only assignments already past due count — one still
+ * open is nobody's fault yet. Most overdue first.
+ */
+export function homeworkFollowUps(input: {
+  assignments: FollowUpAssignment[]
+  students: { id: string; name: string }[]
+  status: (assignmentId: string, studentId: string) => Pick<HomeworkStatus, 'state' | 'late'> | undefined
+  now: number
+}): FollowUp[] {
+  const past = input.assignments.filter((a) => toMs(a.dueAt) < input.now).sort((x, y) => toMs(x.dueAt) - toMs(y.dueAt))
+  const out: FollowUp[] = []
+  for (const s of input.students) {
+    const overdue: FollowUpAssignment[] = []
+    let late = 0
+    for (const a of past) {
+      const st = input.status(a.id, s.id)
+      if (!st || st.state === 'missing') overdue.push(a)
+      else if (st.late) late += 1
+    }
+    if (overdue.length || late >= OFTEN_LATE) out.push({ studentId: s.id, name: s.name, overdue, late })
+  }
+  return out.sort((x, y) => y.overdue.length - x.overdue.length || y.late - x.late || x.name.localeCompare(y.name, 'vi'))
+}

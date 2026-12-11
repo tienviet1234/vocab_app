@@ -125,6 +125,7 @@ const READS: Row[] = [
   { name: 'homework board A', method: 'get', path: () => `/classes/${id.A}/homework-board`, query: () => ({ date: TODAY }), want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'my homework', method: 'get', path: () => '/me/homework', want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: 'assignment hA', method: 'get', path: () => `/assignments/${id.hA}`, want: T('ok', 'no', 'ok', 'no', 'no') },
+  { name: 'homework follow-ups A', method: 'get', path: () => `/classes/${id.A}/homework-followups`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'submissions of hA', method: 'get', path: () => `/assignments/${id.hA}/submissions`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'submission photo, bad signature', method: 'get', path: () => `/submission-photos/${id.pA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
   { name: 'word picture, bad signature', method: 'get', path: () => `/word-images/${id.wA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
@@ -154,6 +155,7 @@ const WRITES: Row[] = [
   { name: "review sA's own note", method: 'post', path: () => '/reviews', body: () => ({ answerId: answerId(), wordId: id.noteA, mode: 'typing', correct: true, msSpent: 700 }), want: { anon: 'no', tA: 'no', tB: 'no', sB: 'no', gone: 'no' } },
   { name: 'speed round in A', method: 'post', path: () => '/speed-rounds', body: () => ({ answerId: answerId(), classId: id.A, answers: [], msPlayed: 60_000 }), want: T('no', 'no', 'ok', 'no', 'no') },
   { name: 'sort answer on wA', method: 'post', path: () => '/pos-sort-answers', body: () => ({ answerId: answerId(), wordId: id.wA, chosen: 'noun', msSpent: 600 }), want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: 'avatar frame (none)', method: 'put', path: () => '/me/avatar-frame', body: () => ({ frame: null }), want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: 'daily goal', method: 'put', path: () => '/me/daily-goal', body: () => ({ goal: 100 }), want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: "open sA's box", method: 'post', path: () => `/boxes/${id.boxA}/opening`, want: { anon: 'no', tA: 'no', tB: 'no', sB: 'no', gone: 'no' } },
   { name: "open gone's own box", method: 'post', path: () => `/boxes/${id.boxGone}/opening`, want: { anon: 'no', tA: 'no', tB: 'no', sA: 'no', sB: 'no' } },
@@ -223,6 +225,7 @@ describe('what each role sees', () => {
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/monitoring`)).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/homework-board`, undefined, { date: TODAY })).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/pos-sort-report`)).body.data),
+      JSON.stringify((await call('tA', 'get', `/classes/${id.A}/homework-followups`)).body.data),
     ]
     for (const l of lists) expect(l).not.toContain('Em Đã Rời')
   })
@@ -299,5 +302,37 @@ describe('features talking to each other', () => {
     expect((await call('tA', 'put', `/classes/${id.A}/students/${id.sA}/password`, { password: '654321' })).status).toBe(200)
     expect((await call('anon', 'post', '/auth/sessions', { identifier: 'sa.em', password: '123456' })).status).toBe(401)
     expect((await call('anon', 'post', '/auth/sessions', { identifier: 'sa.em', password: '654321' })).status).toBe(200)
+  })
+})
+
+describe('mascot sets → avatar frame', () => {
+  const GARDEN = ['mam-xanh', 'be-nam', 'coc-com', 'keo-bong']
+  const give = (studentId: string, mascots: string[]) => Box.insertMany(mascots.map((m, i) => ({
+    studentId, key: `set:${m}:${i}:${Date.now()}`, reason: 'dayComplete', tier: 'common', earnedAt: new Date(), openedAt: new Date(), mascotId: m,
+  })))
+  it('a frame of a set not yet complete is refused', async () => {
+    await give(id.sA, GARDEN.slice(0, 3))
+    const r = await call('sA', 'put', '/me/avatar-frame', { frame: 'vuon-nho' })
+    expect(r.status).toBe(400)
+    expect(r.body.message).toMatch(/gom đủ bộ Khu vườn nhỏ/)
+    expect((await call('sA', 'put', '/me/avatar-frame', { frame: 'khong-co' })).status).toBe(400)
+    const boxes = (await call('sA', 'get', '/boxes')).body.data
+    expect(boxes.sets.find((x: { id: string }) => x.id === 'vuon-nho')).toMatchObject({ have: 3, total: 4, complete: false })
+    expect(boxes.avatar.frame).toBeNull()
+  })
+  it('the full set unlocks the frame: worn on the boxes page and on the class leaderboard', async () => {
+    await give(id.sA, [GARDEN[3]])
+    expect((await call('sA', 'put', '/me/avatar-frame', { frame: 'vuon-nho' })).status).toBe(200)
+    const boxes = (await call('sA', 'get', '/boxes')).body.data
+    expect(boxes.avatar.frame).toBe('vuon-nho')
+    expect(boxes.sets.find((x: { id: string }) => x.id === 'vuon-nho').complete).toBe(true)
+    const board = (await call('tA', 'get', `/classes/${id.A}/leaderboard`)).body.data.students
+    expect(board.find((x: { id: string }) => x.id === id.sA).frame).toBe('vuon-nho')
+    expect(board.filter((x: { id: string }) => x.id !== id.sA).every((x: { frame: unknown }) => x.frame === null)).toBe(true)
+  })
+  it('taking it off works; a teacher has no frame', async () => {
+    expect((await call('sA', 'put', '/me/avatar-frame', { frame: null })).status).toBe(200)
+    expect((await call('sA', 'get', '/boxes')).body.data.avatar.frame).toBeNull()
+    expect((await call('tA', 'put', '/me/avatar-frame', { frame: 'vuon-nho' })).status).toBe(403)
   })
 })

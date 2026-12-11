@@ -174,7 +174,7 @@ function StarOfWeek({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
 function MyStrip({ row, t }: { row: LeaderRow; t: number }) {
   return (
     <div className="flex items-center gap-3 rounded-2xl p-3 sm:p-4" style={{ background: C.white, boxShadow: `0 0 0 4px ${BOARD.gold}` }} data-testid="my-rank">
-      <MascotAvatar mascotId={row.mascotId} size={60} />
+      <MascotAvatar mascotId={row.mascotId} frame={row.frame} size={60} />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="text-xl font-black sm:text-2xl" style={{ color: C.ink }}>
           {row.total > 0 ? `Em đứng hạng ${row.rank}` : 'Học 1 từ là em có ⭐ đầu tiên!'}
@@ -201,7 +201,7 @@ function Podium({ spots, me, t }: { spots: PodiumSpot[]; me: string | null; t: n
         return (
           <li key={row.id} className="flex min-w-0 flex-col items-center gap-1 text-center" aria-label={`${step.label}: ${row.name}`}>
             {row.topOfWeek && <StarOfWeek />}
-            <MascotAvatar mascotId={row.mascotId} size={place === 1 ? 88 : 68} />
+            <MascotAvatar mascotId={row.mascotId} frame={row.frame} size={place === 1 ? 88 : 68} />
             <div className="w-full text-base leading-tight font-black break-words sm:text-lg" style={{ color: C.white }} title={row.name}>
               <span className="sm:hidden">{shortName(row.name)}</span><span className="hidden sm:inline">{row.name}</span>
               {mine && <span style={{ color: BOARD.gold }}> (em)</span>}
@@ -224,8 +224,8 @@ function Tile({ row, mine, t, index }: { row: LeaderRow; mine: boolean; t: numbe
     <li className="relative flex min-w-0 items-center gap-2 rounded-2xl px-2.5 pt-5 pb-2.5 sm:px-3 sm:pb-3"
       style={{ background: C.white, boxShadow: mine ? `0 0 0 4px ${BOARD.gold}` : '0 3px 10px rgba(0,0,0,0.18)' }}
       aria-label={row.total > 0 ? `Hạng ${row.rank}: ${row.name}` : `${row.name}: chưa có sao`}>
-      <div className="shrink-0 sm:hidden"><MascotAvatar mascotId={row.mascotId} size={40} /></div>
-      <div className="hidden shrink-0 sm:block"><MascotAvatar mascotId={row.mascotId} size={48} /></div>
+      <div className="shrink-0 sm:hidden"><MascotAvatar mascotId={row.mascotId} frame={row.frame} size={40} /></div>
+      <div className="hidden shrink-0 sm:block"><MascotAvatar mascotId={row.mascotId} frame={row.frame} size={48} /></div>
       {row.total > 0 && <span className="absolute top-1.5 left-3 text-xs font-black" style={{ color: C.muted }}>#{row.rank}</span>}
       <div className="min-w-0 flex-1">
         <div className="line-clamp-2 leading-tight font-extrabold break-words" style={{ color: C.ink }} title={row.name}>
@@ -295,7 +295,7 @@ function TvBoard({ className, weekStart, rows, t, updatedAt, onExit }: {
             {podium.map(({ row, place }) => (
               <li key={row.id} className="flex min-w-0 flex-1 flex-col items-center gap-[0.6vh] text-center">
                 {row.topOfWeek && <span className="rounded-full px-[1vh] py-[0.3vh] font-black whitespace-nowrap" style={{ background: C.white, color: BOARD.fieldDeep, border: `0.3vh solid ${BOARD.gold}`, fontSize: '1.8vh' }}>🌟 Ngôi sao tuần</span>}
-                <MascotAvatar mascotId={row.mascotId} size={Math.round(screenH * (place === 1 ? 0.15 : 0.115))} />
+                <MascotAvatar mascotId={row.mascotId} frame={row.frame} size={Math.round(screenH * (place === 1 ? 0.15 : 0.115))} />
                 <div className="w-full leading-tight font-black break-words" style={{ color: C.white, fontSize: '2.9vh' }} title={row.name}>{shortName(row.name)}</div>
                 <div className="font-black" style={{ color: C.white, fontSize: '4.2vh', lineHeight: 1 }}><Stars value={row.total} t={t} /> ⭐</div>
                 <div className="podium-rise flex w-full flex-col items-center gap-[1vh] rounded-t-[2vh] pt-[1.2vh]"
@@ -314,7 +314,7 @@ function TvBoard({ className, weekStart, rows, t, updatedAt, onExit }: {
                 <li key={r.id} className="relative flex min-w-0 items-center rounded-[1.6vh]" aria-label={r.total > 0 ? `Hạng ${r.rank}: ${r.name}` : `${r.name}: chưa có sao`}
                   style={{ background: C.white, gap: th * 0.08, padding: `0 ${th * 0.1}px` }}>
                   {r.total > 0 && <span className="absolute font-black" style={{ top: th * 0.06, left: th * 0.1, color: C.muted, fontSize: th * 0.13 }}>#{r.rank}</span>}
-                  <MascotAvatar mascotId={r.mascotId} size={Math.round(th * 0.62)} />
+                  <MascotAvatar mascotId={r.mascotId} frame={r.frame} size={Math.round(th * 0.62)} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-extrabold" style={{ color: C.ink, fontSize: th * 0.21, lineHeight: 1.15 }} title={r.name}>{shortName(r.name)}</div>
                     <div className="font-black" style={{ color: C.ink, fontSize: th * 0.3, lineHeight: 1.05 }}><Stars value={r.total} t={t} /> ⭐</div>

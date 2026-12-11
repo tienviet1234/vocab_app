@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionFor, cellView, dueCard, fromLocalInput, progressText, taskText, timeAndDay, toLocalInput } from './homeworkView'
+import { actionFor, cellView, followUpBadge, followUpLine, dueCard, fromLocalInput, progressText, taskText, timeAndDay, toLocalInput } from './homeworkView'
 
 const now = new Date('2026-12-10T03:00:00Z') // 10:00 in Vietnam
 const tonight = '2026-12-10T14:00:00.000Z'
@@ -48,5 +48,19 @@ describe('student side', () => {
     expect(fromLocalInput('')).toBe('')
     expect(fromLocalInput('10/12/2026')).toBe('')
     expect(timeAndDay(new Date(2026, 11, 9, 0, 33).toISOString())).toBe('00:33 · 09/12')
+  })
+})
+
+describe('follow-ups for the teacher', () => {
+  const a = (kind: 'photo' | 'learnDay' | 'speed', date: string) => ({ id: `${kind}${date}`, kind, date, dueAt: '2026-12-09T14:00:00Z' })
+  it('names up to 3 overdue pieces with their day, then "và N bài khác"; late count after', () => {
+    expect(followUpLine({ overdue: [a('photo', '2026-12-07'), a('learnDay', '2026-12-08')], late: 0 })).toBe('Chưa làm: 📷 Ảnh vở (T2 · 07/12), 📚 Học từ (T3 · 08/12)')
+    expect(followUpLine({ overdue: [a('photo', '2026-12-07'), a('learnDay', '2026-12-08'), a('speed', '2026-12-08'), a('photo', '2026-12-09')], late: 2 }))
+      .toBe('Chưa làm: 📷 Ảnh vở (T2 · 07/12), 📚 Học từ (T3 · 08/12), ⚡ Ôn nhanh (T3 · 08/12) và 1 bài khác · nộp muộn 2 lần')
+    expect(followUpLine({ overdue: [], late: 3 })).toBe('Nộp muộn 3 lần')
+  })
+  it('badge only when someone needs following up', () => {
+    expect(followUpBadge(0)).toBeNull()
+    expect(followUpBadge(2)).toBe('🔔 2 em cần nhắc bài tập')
   })
 })

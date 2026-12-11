@@ -70,3 +70,17 @@ export function loginAttemptKey(identifier: unknown): string {
   const lookup = loginLookup(identifier.slice(0, 200))
   return 'email' in lookup ? `login:email:${lookup.email}` : `login:user:${lookup.username}`
 }
+
+/**
+ * A refresh token is single-use, but its REPLY can be lost (weak signal, the child taps to
+ * another page while the app is renewing): the device then still holds the token just
+ * rotated, and would be signed out. So a rotated token stays usable for REFRESH_GRACE_MS
+ * after its first use. Signing out or a password reset ends that grace at once.
+ */
+export const REFRESH_GRACE_MS = 60_000
+
+export function refreshTokenUsable(t: { revokedAt?: Date | null; graceUntil?: Date | null; expiresAt: Date }, now: number): boolean {
+  if (t.expiresAt.getTime() <= now) return false
+  if (!t.revokedAt) return true
+  return !!t.graceUntil && t.graceUntil.getTime() > now
+}

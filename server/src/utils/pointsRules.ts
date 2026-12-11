@@ -94,6 +94,8 @@ export interface LeaderRow {
   rank: number
   /** The rarest mascot the student has opened — their picture on the board. */
   mascotId: string | null
+  /** Avatar frame worn (a complete mascot set), or null. */
+  frame: string | null
   /** Most points this week in the class (only when someone has any). */
   topOfWeek: boolean
 }
@@ -104,7 +106,7 @@ export interface LeaderRow {
  */
 export function buildLeaderboard(input: {
   today: string
-  students: { id: string; name: string; mascotId?: string | null }[]
+  students: { id: string; name: string; mascotId?: string | null; frame?: string | null }[]
   days: Map<string, Map<string, number>>
 }): LeaderRow[] {
   const monday = weekStart(input.today)
@@ -115,7 +117,7 @@ export function buildLeaderboard(input: {
       if (day >= monday && day <= input.today) week += pts
       if (day === input.today) today += pts
     }
-    return { id: s.id, name: s.name, total, week, today, rank: 0, mascotId: s.mascotId ?? null, topOfWeek: false }
+    return { id: s.id, name: s.name, total, week, today, rank: 0, mascotId: s.mascotId ?? null, frame: s.frame ?? null, topOfWeek: false }
   })
   rows.sort((a, b) => b.total - a.total || b.week - a.week || a.name.localeCompare(b.name, 'vi'))
   rows.forEach((r, i) => {

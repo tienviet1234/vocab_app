@@ -125,6 +125,7 @@ export const resetStudentPassword = asyncHandler(async (req: Request, res: Respo
   if (problem) { badRequest(res, problem); return }
   await User.updateOne({ _id: studentId, role: 'student' }, { $set: { passwordHash: await bcrypt.hash(req.body.password, 10) } })
   await RefreshToken.updateMany({ userId: studentId, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } })
+  await RefreshToken.updateMany({ userId: studentId, graceUntil: { $exists: true } }, { $unset: { graceUntil: 1 } })
   ok(res, { reset: true })
 })
 

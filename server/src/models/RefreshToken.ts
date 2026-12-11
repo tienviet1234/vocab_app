@@ -6,6 +6,8 @@ export interface IRefreshToken extends Document {
   tokenHash: string
   expiresAt: Date
   revokedAt?: Date
+  /** Set when rotated: the token may be used again until then (its reply may have been lost). */
+  graceUntil?: Date
 }
 
 const RefreshTokenSchema = new Schema<IRefreshToken>(
@@ -14,6 +16,7 @@ const RefreshTokenSchema = new Schema<IRefreshToken>(
     tokenHash: { type: String, required: true, unique: true },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date },
+    graceUntil: { type: Date },
   },
   { timestamps: true },
 )

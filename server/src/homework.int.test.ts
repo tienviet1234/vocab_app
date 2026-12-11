@@ -306,4 +306,16 @@ describe('blind boxes for homework (owner 09/12)', () => {
     expect(mine.map((b) => b.lessonDate)).toEqual([days[2]])
     expect(mine.some((b) => b.reason === 'homeworkStreak')).toBe(false)
   })
+  it('the teacher is told who to follow up: past due and nothing done (homework still open does not count)', async () => {
+    const followUps = async () => (await request(app).get(`/api/classes/${cls2}/homework-followups`).set(bearer(t2))).body.data.students as { name: string; overdue: { id: string }[]; late: number }[]
+    expect(await followUps()).toEqual([]) // everything is still before its due time
+    // Due time passed (moved directly in the database: the API never moves it into the past).
+    await Assignment.updateOne({ _id: sentences[days[1]] }, { $set: { dueAt: new Date(Date.now() - 3600_000) } })
+    const list = await followUps()
+    expect(list.map((f) => f.name)).toEqual(['Hà Dũng'])
+    expect(list[0].overdue.map((x) => x.id)).toEqual([sentences[days[1]]])
+    await write(dung, sentences[days[1]]) // late, but done: off the "not done" list
+    expect(await followUps()).toEqual([])
+    expect((await request(app).get(`/api/classes/${cls2}/homework-followups`).set(bearer(teacher))).status).toBe(403)
+  })
 })

@@ -8,7 +8,7 @@ import path from 'node:path'
 const root = path.resolve(import.meta.dirname, '../..')
 const shots = path.resolve(process.argv[2] ?? path.join(root, 'e2e-shots'))
 const PORTS = { mongo: 27091, api: 4191, web: 5191 }
-const SCENARIOS = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : ['accounts', 'vocab', 'details', 'sorting', 'study', 'practice', 'points', 'pictures', 'boxes', 'monitoring', 'homework', 'system']
+const SCENARIOS = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : ['accounts', 'vocab', 'details', 'sorting', 'study', 'practice', 'points', 'pictures', 'boxes', 'monitoring', 'homework', 'system', 'livecheck']
 const logs = {}
 const children = []
 let stopping = false
@@ -81,7 +81,7 @@ try {
   for (const name of SCENARIOS) {
     console.log(`\n━━ ${name} ━━`)
     const r = spawnSync(process.execPath, [path.join(root, `scripts/e2e/${name}.mjs`), path.join(shots, name)], {
-      cwd: root, stdio: 'inherit', env: { ...process.env, E2E_BASE: `http://localhost:${PORTS.web}` },
+      cwd: root, stdio: 'inherit', env: { ...process.env, E2E_BASE: `http://localhost:${PORTS.web}`, E2E_MONGO_URI: `mongodb://127.0.0.1:${PORTS.mongo}/vocab-e2e?replicaSet=testset` },
     })
     if (r.status !== 0) failed += 1
     // A server that died mid-run makes every later scenario fail for the wrong reason: stop here.

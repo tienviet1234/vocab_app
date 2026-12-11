@@ -6,7 +6,7 @@ import { Assignment, HomeworkCompletion, Submission, SubmissionPhoto } from '../
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { badRequest, conflict, created, forbidden, notFound, ok } from '../utils/response.js'
 import {
-  DAY_WORD_KINDS, HOMEWORK_LIMITS, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkKind, type HomeworkStatus,
+  DAY_WORD_KINDS, FOLLOW_UP_DAYS, HOMEWORK_LIMITS, homeworkFollowUps, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkKind, type HomeworkStatus,
 } from '../utils/homeworkRules.js'
 import { isValidLessonDate } from '../utils/vocabRules.js'
 import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
@@ -219,6 +219,31 @@ export const homeworkBoard = asyncHandler(async (req: Request, res: Response) =>
       const id = String(a._id)
       return [id, Object.fromEntries(studentIds.map((sid) => [sid, { ...statuses.get(id)!.get(sid)!, submissionId: submissions.get(id)?.get(sid) ? String(submissions.get(id)!.get(sid)!._id) : null }]))]
     })),
+  })
+})
+
+/**
+ * GET /api/classes/:id/homework-followups — who the teacher should follow up: homework
+ * past due (last FOLLOW_UP_DAYS days) with nothing done, or often late.
+ */
+export const homeworkFollowUpList = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await classFor(req, req.params.id)
+  if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return }
+  if (!ctx.isTeacher) { forbidden(res, 'Đây không phải lớp của bạn.'); return }
+  const now = Date.now()
+  const [assignments, students] = await Promise.all([
+    Assignment.find({ classId: ctx.cls._id, dueAt: { $gte: new Date(now - FOLLOW_UP_DAYS * 86_400_000), $lt: new Date(now) } }).lean(),
+    User.find({ _id: { $in: ctx.cls.studentIds } }, 'name').lean(),
+  ])
+  const { statuses } = await classProgress(ctx.cls, assignments, students.map((s) => String(s._id)))
+  ok(res, {
+    days: FOLLOW_UP_DAYS,
+    students: homeworkFollowUps({
+      assignments: assignments.map((a) => ({ id: String(a._id), kind: a.kind, date: a.date, dueAt: a.dueAt })),
+      students: students.map((s) => ({ id: String(s._id), name: s.name })),
+      status: (a, s) => statuses.get(a)?.get(s),
+      now,
+    }),
   })
 })
 

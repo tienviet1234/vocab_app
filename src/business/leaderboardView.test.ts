@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LeaderRow } from '../../server/src/utils/pointsRules'
 import { countUpValue, formatStars, goalProgress, podiumOf, shortName, tvGrid, weekdayLabel, weekRangeLabel } from './leaderboardView'
 
-const row = (id: string, total: number, rank: number): LeaderRow => ({ id, name: id, total, week: 0, today: 0, rank, mascotId: null, topOfWeek: false })
+const row = (id: string, total: number, rank: number): LeaderRow => ({ id, name: id, total, week: 0, today: 0, rank, mascotId: null, frame: null, topOfWeek: false })
 
 describe('podium', () => {
   it('top 3 shown 2nd · 1st · 3rd; everyone else in the grid', () => {

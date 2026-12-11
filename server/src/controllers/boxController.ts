@@ -7,8 +7,11 @@ import { ClassModel } from '../models/Class.js'
 import { Assignment } from '../models/Homework.js'
 import { classProgress } from '../services/homeworkProgress.js'
 import { homeworkDayEarnedAt, homeworkStreakDays } from '../utils/homeworkRules.js'
+import { User } from '../models/User.js'
+import { frameProblem, setProgress, wornFrame } from '../utils/collectionRules.js'
+import { avatarMascot } from '../utils/pointsRules.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
-import { ok, notFound } from '../utils/response.js'
+import { ok, notFound, badRequest } from '../utils/response.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
 import {
   currentStreak, dayBoxKey, dayCompleted, daysToNextStreakBox, homeworkBoxKey, homeworkStreakBoxKey, ODDS, pickMascot, STREAK_EVERY,
@@ -130,14 +133,29 @@ export const listBoxes = asyncHandler(async (req: Request, res: Response) => {
     c.count += 1
     collection.set(b.mascotId, c)
   }
+  const owned = [...collection.keys()]
+  const me = await User.findById(studentId, 'avatarFrame').lean()
   ok(res, {
     today,
+    avatar: { mascotId: avatarMascot(boxes.filter((b) => b.openedAt)), frame: wornFrame(me?.avatarFrame, owned) },
+    sets: setProgress(owned),
     unopened: boxes.filter((b) => !b.openedAt).map(boxView),
     opened: boxes.filter((b) => b.openedAt).slice(0, 30).map(boxView),
     collection: [...collection.values()],
     streak: { days: streak, studiedToday: days.includes(today), toNextBox: daysToNextStreakBox(streak), every: STREAK_EVERY },
     odds: ODDS,
   })
+})
+
+/** PUT /api/me/avatar-frame { frame } — wear the frame of a complete set (null = none). */
+export const setAvatarFrame = asyncHandler(async (req: Request, res: Response) => {
+  const studentId = studentOf(req)
+  const frame = (req.body as { frame: string | null }).frame
+  const owned = (await Box.distinct('mascotId', { studentId, mascotId: { $exists: true } })).map(String)
+  const problem = frameProblem(frame, owned)
+  if (problem) { badRequest(res, problem); return }
+  await User.updateOne({ _id: studentId }, frame === null ? { $unset: { avatarFrame: 1 } } : { $set: { avatarFrame: frame } })
+  ok(res, { frame })
 })
 
 const secureRandom = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32

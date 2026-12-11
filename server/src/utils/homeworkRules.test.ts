@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allWordsCompletion, defaultDueAt, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
+  allWordsCompletion, defaultDueAt, homeworkFollowUps, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
   reminderText, remindersDue, scoreProblem, shareCompletion, speedCompletion, statusOf, urgencyOf, wordsNeeded,
 } from './homeworkRules'
 
@@ -181,5 +181,30 @@ describe('blind boxes for homework', () => {
     expect(homeworkStreakDays(days, new Set(['2026-12-01', '2026-12-03', '2026-12-05']))).toEqual([{ date: '2026-12-05', run: 3 }])
     expect(homeworkStreakDays(days, new Set(days)).map((d) => d.date)).toEqual(['2026-12-05', '2026-12-12'])
     expect(homeworkStreakDays(days, new Set(['2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10']))).toEqual([]) // 05/12 missed: the run starts again
+  })
+})
+
+describe('who the teacher should follow up', () => {
+  const H = 3600_000
+  const now = Date.UTC(2026, 11, 10, 8)
+  const a = (id: string, dueInHours: number) => ({ id, kind: 'photo' as const, date: '2026-12-08', dueAt: now + dueInHours * H })
+  const students = [{ id: 'an', name: 'An' }, { id: 'binh', name: 'Bình' }, { id: 'chi', name: 'Chi' }, { id: 'dung', name: 'Dũng' }]
+  const table: Record<string, Record<string, { state: 'missing' | 'waiting' | 'done'; late: boolean }>> = {
+    h1: { an: { state: 'done', late: false }, binh: { state: 'missing', late: false }, chi: { state: 'done', late: true }, dung: { state: 'done', late: true } },
+    h2: { an: { state: 'done', late: false }, binh: { state: 'missing', late: false }, chi: { state: 'missing', late: false }, dung: { state: 'waiting', late: true } },
+    open: { an: { state: 'missing', late: false }, binh: { state: 'missing', late: false }, chi: { state: 'missing', late: false }, dung: { state: 'missing', late: false } },
+  }
+  const run = () => homeworkFollowUps({ assignments: [a('h1', -30), a('h2', -2), a('open', 5)], students, status: (x, s) => table[x][s], now })
+  it('past due and nothing done; often late; homework still open is nobody\'s fault yet', () => {
+    const r = run()
+    expect(r.map((f) => f.name)).toEqual(['Bình', 'Chi', 'Dũng'])
+    expect(r[0].overdue.map((x) => x.id)).toEqual(['h1', 'h2'])
+    expect(r[1]).toMatchObject({ overdue: [{ id: 'h2' }], late: 1 })
+    expect(r[2]).toMatchObject({ overdue: [], late: 2 })
+  })
+  it('late once with nothing overdue is not flagged; a student with no status counts as missing', () => {
+    table.h1.dung = { state: 'done', late: false }
+    expect(run().map((f) => f.name)).toEqual(['Bình', 'Chi'])
+    expect(homeworkFollowUps({ assignments: [a('h1', -1)], students: [{ id: 'moi', name: 'Mới' }], status: () => undefined, now })[0].overdue.length).toBe(1)
   })
 })

@@ -2,7 +2,7 @@
  * How homework is shown (phase 11) — pure, unit tested (homeworkView.test.ts). The rules
  * themselves (done / late / reminders) live in server/src/utils/homeworkRules.ts.
  */
-import { dueLabel, urgencyOf, type HomeworkKind, type HomeworkStatus, type Urgency } from '../../server/src/utils/homeworkRules'
+import { columnLabels, dueLabel, urgencyOf, type HomeworkKind, type HomeworkStatus, type Urgency } from '../../server/src/utils/homeworkRules'
 import { shortDayLabel } from './lessonDays'
 
 export interface KindInfo {
@@ -25,6 +25,11 @@ export const HOMEWORK_KIND_INFO: Record<HomeworkKind, KindInfo> = {
   sentences: { emoji: '✍️', label: 'Viết câu trong app', task: 'Viết bài vào ô rồi nộp', short: 'Viết câu', auto: false },
 }
 export const HOMEWORK_KIND_ORDER: HomeworkKind[] = ['learnDay', 'listenDay', 'sortDay', 'speed', 'photo', 'sentences']
+
+/** What one piece is called: its own name, else the kind's label. */
+export const pieceName = (a: { kind: HomeworkKind; title?: string | null }) => a.title?.trim() || HOMEWORK_KIND_INFO[a.kind].label
+/** Board / TV column headers of one day's pieces ("Ảnh vở 1", "Ảnh vở 2" when unnamed). */
+export const boardLabels = (pieces: readonly { kind: HomeworkKind; title?: string | null }[]) => columnLabels(pieces, (k) => HOMEWORK_KIND_INFO[k].short)
 
 export const taskText = (kind: HomeworkKind, goal: number | null) => HOMEWORK_KIND_INFO[kind].task.replace('{goal}', String(goal ?? ''))
 

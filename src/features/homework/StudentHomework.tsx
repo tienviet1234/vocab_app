@@ -42,7 +42,7 @@ function DueRow({ a, now }: { a: MyHomework; now: number }) {
       <Link to={action.to} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition hover:brightness-[0.97]" style={{ background: C.white }}>
         <span className="text-2xl leading-none" aria-hidden="true">{info.emoji}</span>
         <span className="min-w-0 flex-1">
-          <span className="block font-extrabold" style={{ color: C.ink }}>{info.label}</span>
+          <span className="block font-extrabold" style={{ color: C.ink }}>{info.label}{a.title && <span style={{ color: C.brand }}> · {a.title}</span>}</span>
           <span className="block text-sm font-semibold" style={{ color: C.muted }}>{a.className} · hạn {dueLabel(a.dueAt, now)}</span>
         </span>
         <span className="shrink-0 font-extrabold" style={{ color: C.brand }}>{action.label} →</span>
@@ -97,7 +97,7 @@ function HomeworkItem({ a, now }: { a: StudentAssignment; now: number }) {
       {/* Phone: the button goes under the text (beside it, the text was squeezed into a narrow column). */}
       <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="font-extrabold" style={{ color: C.ink }}>{info.label}</div>
+          <div className="font-extrabold" style={{ color: C.ink }}>{info.label}{a.title && <span style={{ color: C.brand }}> · {a.title}</span>}</div>
           <div className="text-sm" style={{ color: C.muted }}>{taskText(a.kind, a.goal)} · buổi {shortDayLabel(a.date).split(' · ')[1]}</div>
           {a.instructions && <p className="text-sm whitespace-pre-wrap" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{a.instructions}</p>}
           <StatusLine a={a} now={now} progress={progress} overdue={overdue} />

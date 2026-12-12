@@ -9,6 +9,8 @@ export interface IAssignment extends Document {
   kind: HomeworkKind
   /** sortDay: % of words; speed: right answers. Absent = the kind's default. */
   goal?: number
+  /** Short name ("Bài 3 tr.12"); '' = the kind's label. */
+  title: string
   instructions: string
   dueAt: Date
   createdBy: Types.ObjectId
@@ -22,6 +24,7 @@ const AssignmentSchema = new Schema<IAssignment>(
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     kind: { type: String, enum: HOMEWORK_KINDS, required: true },
     goal: { type: Number },
+    title: { type: String, default: '', trim: true, maxlength: HOMEWORK_LIMITS.title },
     instructions: { type: String, default: '', trim: true, maxlength: HOMEWORK_LIMITS.instructions },
     dueAt: { type: Date, required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },

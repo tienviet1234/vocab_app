@@ -1,0 +1,95 @@
+/**
+ * Gathers everything a "Phiếu tiến độ" CAN show for some children of one class over the
+ * last `days` days (utils/reportRules.ts → FullReport). The teacher then picks the parts;
+ * nothing here is sent as is. Numbers come from the same code as the teacher's own screens
+ * (⭐ = pointsController.pointDays, words = the monitoring, homework = classProgress),
+ * so a report never disagrees with the app.
+ */
+import { Types } from 'mongoose'
+import { User } from '../models/User.js'
+import { Box } from '../models/Box.js'
+import { Assignment } from '../models/Homework.js'
+import { pointDays } from '../controllers/pointsController.js'
+import { loadMonitoring } from '../controllers/monitoringController.js'
+import { classProgress } from './homeworkProgress.js'
+import { addDays, dayInZone } from '../utils/srsRules.js'
+import { MASCOTS } from '../utils/mascots.js'
+import { MASCOT_SETS, setProgress, wornFrame } from '../utils/collectionRules.js'
+import { avatarMascot } from '../utils/pointsRules.js'
+import { childName, homeworkCounts, isGradedKind, parentStateOf, type FullReport, type ReportHomeworkItem } from '../utils/reportRules.js'
+import type { PosCode } from '../utils/dictionaryRules.js'
+
+const KIND_NAME: Record<string, string> = {
+  learnDay: 'Học hết từ của buổi', sortDay: 'Xếp loại từ của buổi', speed: 'Ôn nhanh 60 giây',
+  listenDay: 'Nghe & gõ từ của buổi', photo: 'Chụp vở bài tập', sentences: 'Viết câu trong app',
+}
+
+export async function buildFullReports(
+  cls: { _id: Types.ObjectId; name: string; teacherId: Types.ObjectId; studentIds: Types.ObjectId[]; posBoxes?: PosCode[] | null },
+  studentIds: string[],
+  days: number,
+  now = new Date(),
+): Promise<Map<string, FullReport>> {
+  const today = dayInZone(now)
+  const from = addDays(today, -(days - 1))
+  const ids = studentIds.map((s) => new Types.ObjectId(s))
+  const [students, teacher, points, monitoring, assignments, boxes] = await Promise.all([
+    User.find({ _id: { $in: ids } }, 'name avatarFrame').lean(),
+    User.findById(cls.teacherId, 'name').lean(),
+    pointDays(ids),
+    loadMonitoring(cls, days),
+    Assignment.find({ classId: cls._id, date: { $gte: from, $lte: today } }).sort({ date: 1, createdAt: 1 }).lean(),
+    Box.find({ studentId: { $in: ids }, openedAt: { $ne: null }, mascotId: { $ne: null } }, 'studentId mascotId openedAt').lean(),
+  ])
+  const progress = await classProgress(cls, assignments, studentIds)
+  const rows = new Map(monitoring.students.map((r) => [r.id, r]))
+  const opened = new Map<string, { mascotId?: string; openedAt?: Date }[]>()
+  for (const b of boxes) opened.set(String(b.studentId), [...(opened.get(String(b.studentId)) ?? []), b])
+
+  const out = new Map<string, FullReport>()
+  for (const s of students) {
+    const id = String(s._id)
+    const byDayAll = points.get(id) ?? new Map<string, number>()
+    const byDay: { day: string; points: number }[] = []
+    for (let d = from; d <= today; d = addDays(d, 1)) byDay.push({ day: d, points: byDayAll.get(d) ?? 0 })
+    let total = 0
+    for (const p of byDayAll.values()) total += p
+    const row = rows.get(id)
+
+    const items: ReportHomeworkItem[] = []
+    const grades: FullReport['grades']['items'] = []
+    for (const a of assignments) {
+      const status = progress.statuses.get(String(a._id))?.get(id)
+      if (!status) continue
+      const name = a.title?.trim() || KIND_NAME[a.kind]
+      items.push({ date: a.date, kind: a.kind, name, dueAt: new Date(a.dueAt).toISOString(), state: parentStateOf(status, a.dueAt, now) })
+      const sub = progress.submissions.get(String(a._id))?.get(id)
+      if (isGradedKind(a.kind) && sub?.gradedAt && sub.score != null) grades.push({ date: a.date, name, score: sub.score, comment: sub.comment ?? '' })
+    }
+
+    const mine = opened.get(id) ?? []
+    const owned = new Set(mine.map((b) => b.mascotId!))
+    const sets = setProgress(owned)
+    out.set(id, {
+      child: { name: childName(s.name), mascotId: avatarMascot(mine), frame: wornFrame(s.avatarFrame, owned) },
+      className: cls.name,
+      teacherName: teacher?.name ?? '',
+      period: { from, to: today, days },
+      stars: { inPeriod: byDay.reduce((n, d) => n + d.points, 0), total, activeDays: byDay.filter((d) => d.points > 0).length, byDay },
+      words: {
+        total: row?.totalWords ?? 0, mastered: row?.mastered ?? 0, learning: row?.learning ?? 0,
+        studyDays: row?.studyDaysInRange ?? 0, minutes: row?.minutesInRange ?? 0, accuracy: row?.accuracyInRange ?? null,
+      },
+      homework: { counts: homeworkCounts(items), items },
+      grades: { items: grades },
+      collection: {
+        mascots: owned.size, ofTotal: MASCOTS.length,
+        sets: MASCOT_SETS.map((set) => {
+          const p = sets.find((x) => x.id === set.id)!
+          return { id: set.id, name: set.name, emoji: set.emoji, have: p.have, total: p.total, complete: p.complete }
+        }),
+      },
+    })
+  }
+  return out
+}

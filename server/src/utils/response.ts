@@ -15,3 +15,4 @@ export const unauthorized = (res: Response, message = 'Bạn cần đăng nhập
 export const forbidden = (res: Response, message = 'Bạn không có quyền làm việc này.') => fail(res, 403, message, 'FORBIDDEN')
 export const notFound = (res: Response, message = 'Không tìm thấy.') => fail(res, 404, message, 'NOT_FOUND')
 export const conflict = (res: Response, message: string, code = 'CONFLICT') => fail(res, 409, message, code)
+export const gone = (res: Response, message: string, code = 'GONE') => fail(res, 410, message, code)

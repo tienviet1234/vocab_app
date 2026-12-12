@@ -10,6 +10,8 @@ export interface Assignment {
   date: string
   kind: HomeworkKind
   goal: number | null
+  /** Short name ("Bài 3 tr.12"); '' = the kind's label. */
+  title: string
   instructions: string
   dueAt: string
   createdAt: string
@@ -46,7 +48,9 @@ export interface AssignmentDetail extends Assignment {
   status?: HomeworkStatus
   submission?: Submission | null
 }
-export interface NewAssignment { classId: string; date: string; kind: HomeworkKind; goal?: number; instructions?: string; dueAt: string }
+export interface NewPiece { kind: HomeworkKind; goal?: number; title?: string; instructions?: string }
+/** Several pieces for one lesson day, one due time ("giỏ bài"). */
+export interface NewBundle { date: string; dueAt: string; items: NewPiece[] }
 
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
 
@@ -60,8 +64,8 @@ export const homeworkService = {
   followUps: (classId: string) => data<{ days: number; students: FollowUpView[] }>(api.get(`/classes/${classId}/homework-followups`)),
   board: (classId: string, date: string) => data<HomeworkBoard>(api.get(`/classes/${classId}/homework-board`, { params: { date } })),
   get: (id: string) => data<AssignmentDetail>(api.get(`/assignments/${id}`)),
-  create: (body: NewAssignment) => data<Assignment>(api.post('/assignments', body)),
-  update: (id: string, body: { dueAt?: string; instructions?: string; goal?: number }) => data<Assignment>(api.put(`/assignments/${id}`, body)),
+  give: (classId: string, body: NewBundle) => data<Assignment[]>(api.post(`/classes/${classId}/assignments`, body)),
+  update: (id: string, body: { title?: string; dueAt?: string; instructions?: string; goal?: number }) => data<Assignment>(api.put(`/assignments/${id}`, body)),
   remove: (id: string) => data<{ id: string }>(api.delete(`/assignments/${id}`)),
   submissions: (id: string) => data<{ assignment: Assignment; submissions: GradingSubmission[] }>(api.get(`/assignments/${id}/submissions`)),
   grade: (submissionId: string, score: number, comment: string) => data<Submission>(api.put(`/submissions/${submissionId}/grade`, { score, comment })),

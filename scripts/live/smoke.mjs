@@ -112,6 +112,8 @@ try {
     ['student of another class → homework of A', await call('GET', `/assignments/${hw.data.id}`, chi.token)],
     ['student of another class → answer a word of A', await call('POST', '/reviews', chi.token, { answerId: answerId(), wordId: wordIds[0], mode: 'typing', correct: true, msSpent: 800 })],
     ['student → give homework', await call('POST', '/assignments', an.token, { classId: A.id, date: today, kind: 'photo', instructions: 'x', dueAt: new Date(Date.now() + 3600_000).toISOString() })],
+    ['another teacher → parents report of A', await call('POST', `/classes/${A.id}/progress-reports`, tB, { studentIds: [an.id], days: 7, sections: ['stars'] })],
+    ['student → parents report', await call('POST', `/classes/${A.id}/progress-reports`, an.token, { studentIds: [an.id], days: 7, sections: ['stars'] })],
     ['student → reset a classmate password', await call('PUT', `/classes/${A.id}/students/${binh.id}/password`, an.token, { password: 'abcdef' })],
     ['not signed in → class A', await call('GET', `/classes/${A.id}`, null)],
   ]
@@ -130,6 +132,11 @@ try {
   check('8 homework handed in on time → a homework box at once', handIn.status === 200 && handIn.data.earnedBoxes?.length === 1)
   const binhPts = (await call('GET', '/me/points', binh.token)).data.total
   check('9 on time → +20 ⭐', binhPts >= 20, `${binhPts} ⭐`)
+  const basket = await call('POST', `/classes/${A.id}/assignments`, tA, {
+    date: today, dueAt: new Date(Date.now() + 30 * 3600_000).toISOString(),
+    items: [{ kind: 'photo', title: 'Bài 1 (thử)', instructions: 'Chụp vở bài 1 (thử).' }, { kind: 'photo', title: 'Bài 2 (thử)', instructions: 'Chụp vở bài 2 (thử).' }],
+  })
+  check('9b two workbook photos given in one click, each with its own name', basket.status === 201 && basket.data?.map((a) => a.title).join('|') === 'Bài 1 (thử)|Bài 2 (thử)')
   const board = (await call('GET', `/classes/${A.id}/leaderboard`, tA)).data.students
   check('10 the leaderboard lists both students', board.length === 2)
   check('11 nothing past due → nobody to follow up', (await call('GET', `/classes/${A.id}/homework-followups`, tA)).data?.students.length === 0)
@@ -143,6 +150,12 @@ try {
   check('16 closed class: nobody new joins, students keep studying', (await call('GET', `/join-codes/${fresh}`)).status === 404
     && isOk((await call('GET', `/classes/${A.id}/study-items`, an.token, null, { date: today })).status))
   await call('PUT', `/classes/${A.id}`, tA, { archived: false })
+  const report = await call('POST', `/classes/${A.id}/progress-reports`, tA, { studentIds: [an.id], days: 7, sections: ['stars', 'homework'], note: 'Phiếu thử.' })
+  const reportToken = report.data?.[0]?.token ?? ''
+  const shared = await call('GET', `/shared-reports/${reportToken}`, null)
+  const sharedText = JSON.stringify(shared.body ?? {})
+  check('16b parents report: a private link, opened with no account, only the chosen parts',
+    report.status === 201 && shared.status === 200 && !!shared.data?.data?.stars && !shared.data?.data?.words && !sharedText.includes(an.username), `${report.status}/${shared.status}`)
 
   // ── 4. The pages themselves, in Edge ─────────────────────────────────
   browser = await chromium.launch({ channel: 'msedge', headless: true })
@@ -165,6 +178,12 @@ try {
   check('19 leaderboard page opens', await s.getByRole('heading', { name: '🏆 Bảng thi đua' }).waitFor({ timeout: 20_000 }).then(() => true, () => false))
   await s.goto(`${BASE}/app/classes/${B.id}`)
   check('20 opening the other class: refused with a way home', await s.getByTestId('page-error').waitFor({ timeout: 20_000 }).then(() => true, () => false))
+  const parent = await page()
+  await parent.goto(`${BASE}/phieu/${reportToken}`)
+  check('20b a parent opens the link on a phone, no login', await parent.getByTestId('report-stars').waitFor({ timeout: 20_000 }).then(() => true, () => false)
+    && !(await parent.getByTestId('report-words').count()))
+  await call('DELETE', `/progress-reports/${report.data[0].id}`, tA)
+  check('20c taken back: the link stops at once', (await call('GET', `/shared-reports/${reportToken}`, null)).status === 410)
   check('21 no errors in the pages', errors.length === 0, errors.slice(0, 2).join(' | '))
 } catch (err) {
   check('RUN STOPPED', false, String(err?.message ?? err).split('\n')[0])

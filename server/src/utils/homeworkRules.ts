@@ -24,7 +24,12 @@ export const isAutoKind = (k: HomeworkKind) => AUTO_KINDS.includes(k)
 export const DAY_WORD_KINDS: readonly HomeworkKind[] = ['learnDay', 'sortDay', 'listenDay']
 
 export const HOMEWORK_LIMITS = {
-  title: 120,
+  /** Short name of one piece of homework ("Bài 3 tr.12") — the board column header. */
+  title: 40,
+  /** Pieces given in one go ("giỏ bài"). */
+  perBundle: 8,
+  /** Pieces one lesson day can hold (the board stays readable). */
+  perDay: 12,
   instructions: 1000,
   text: 3000,
   photos: 3,
@@ -64,6 +69,66 @@ export function goalProblem(kind: HomeworkKind, goal: number | undefined | null)
   return null
 }
 export const goalOf = (kind: HomeworkKind, goal: number | undefined | null) => goal ?? GOALS[kind]?.default ?? null
+
+// ─── Giving several pieces at once ("giỏ bài") ───────────────────────────────
+
+/**
+ * One piece of a bundle. Several `photo` / `sentences` pieces can go to the same lesson
+ * day (each with its own instructions — "Bài 3 tr.12" and "Bài 5 tr.14"); an app-detected
+ * kind only once per day (it is about the day's words, two would be the same work).
+ */
+export interface BundleItem { kind: HomeworkKind; goal?: number | null; title?: string | null; instructions?: string | null }
+export interface BundleDay {
+  /** Kinds the day already has. */
+  given: readonly HomeworkKind[]
+  /** Class words of the day, and how many of them can be sorted into the class's boxes. */
+  dayWords: number
+  sortableWords: number
+}
+
+/** First problem of the bundle (Vietnamese, shown as is), or null — nothing is given unless every piece is fine. */
+export function bundleProblem(items: readonly BundleItem[], day: BundleDay): string | null {
+  if (!items.length) return 'Chọn ít nhất 1 bài để giao.'
+  if (items.length > HOMEWORK_LIMITS.perBundle) return `Mỗi lần giao tối đa ${HOMEWORK_LIMITS.perBundle} bài.`
+  if (day.given.length + items.length > HOMEWORK_LIMITS.perDay) {
+    return `Mỗi buổi tối đa ${HOMEWORK_LIMITS.perDay} bài — buổi này đã có ${day.given.length} bài.`
+  }
+  const seen = new Set<HomeworkKind>()
+  for (const [i, item] of items.entries()) {
+    // "Bài 2: …" when there are several; a lone piece reads as a sentence.
+    const n = (m: string) => (items.length > 1 ? `Bài ${i + 1}: ${m}` : m[0].toUpperCase() + m.slice(1))
+    const goalIssue = goalProblem(item.kind, item.goal)
+    if (goalIssue) return items.length > 1 ? `Bài ${i + 1}: ${goalIssue}` : goalIssue
+    if (isAutoKind(item.kind)) {
+      if (day.given.includes(item.kind)) return n(`buổi này đã có bài loại này rồi — sửa hạn nộp ở bài đó.`)
+      if (seen.has(item.kind)) return n(`bài loại này chỉ giao 1 lần mỗi buổi (cùng là từ của buổi).`)
+      seen.add(item.kind)
+    }
+    if ((item.title ?? '').trim().length > HOMEWORK_LIMITS.title) return n(`tên bài tối đa ${HOMEWORK_LIMITS.title} ký tự.`)
+    if ((item.instructions ?? '').length > HOMEWORK_LIMITS.instructions) return n(`đề bài dài quá.`)
+    if (!isAutoKind(item.kind) && !(item.instructions ?? '').trim()) return n(`ghi đề bài để học sinh biết phải làm gì nhé.`)
+    if (DAY_WORD_KINDS.includes(item.kind) && !day.dayWords) return n(`buổi này chưa có từ của lớp — thêm từ trước rồi giao bài.`)
+    if (item.kind === 'sortDay' && !day.sortableWords) return n(`từ của buổi này chưa có loại từ nằm trong các hộp của lớp — chưa xếp loại được.`)
+  }
+  return null
+}
+
+/**
+ * Header of each board column: the piece's own name, else the kind's short label —
+ * numbered when the day has several of the same kind without a name ("Ảnh vở 1", "Ảnh vở 2").
+ */
+export function columnLabels(pieces: readonly { kind: HomeworkKind; title?: string | null }[], shortOf: (k: HomeworkKind) => string): string[] {
+  const unnamed = new Map<HomeworkKind, number>()
+  for (const p of pieces) if (!p.title?.trim()) unnamed.set(p.kind, (unnamed.get(p.kind) ?? 0) + 1)
+  const seen = new Map<HomeworkKind, number>()
+  return pieces.map((p) => {
+    const title = p.title?.trim()
+    if (title) return title
+    const k = (seen.get(p.kind) ?? 0) + 1
+    seen.set(p.kind, k)
+    return (unnamed.get(p.kind) ?? 0) > 1 ? `${shortOf(p.kind)} ${k}` : shortOf(p.kind)
+  })
+}
 
 /** Photos are deleted this many days after the teacher graded them (score + comment stay). */
 export const PHOTO_KEEP_DAYS_AFTER_GRADING = 60

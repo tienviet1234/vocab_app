@@ -22,7 +22,11 @@ export const classMonitoring = asyncHandler(async (req: Request, res: Response) 
   if (!cls) { notFound(res, 'Không tìm thấy lớp.'); return }
   if (String(cls.teacherId) !== user.id) { forbidden(res, 'Đây không phải lớp của bạn.'); return }
 
-  const rangeDays = Number(req.query.days ?? 14)
+  ok(res, await loadMonitoring(cls, Number(req.query.days ?? 14)))
+})
+
+/** The class's monitoring over the last `rangeDays` days (also used by the parents' report). */
+export async function loadMonitoring(cls: { _id: unknown; studentIds: Types.ObjectId[] }, rangeDays: number) {
   const today = dayInZone(new Date())
   const from = addDays(today, -(rangeDays - 1))
   const classId = new Types.ObjectId(String(cls._id))
@@ -42,7 +46,7 @@ export const classMonitoring = asyncHandler(async (req: Request, res: Response) 
     ]),
   ])
 
-  ok(res, buildMonitoring({
+  return buildMonitoring({
     today,
     rangeDays,
     students: students.map((s) => ({ id: String(s._id), name: s.name, username: s.username ?? '' })),
@@ -53,5 +57,5 @@ export const classMonitoring = asyncHandler(async (req: Request, res: Response) 
     progress: progress.map((p) => ({ studentId: String(p.studentId), wordId: String(p.wordId), box: p.box, dueDate: p.dueDate })),
     pairs: pairs.map((p) => ({ studentId: String(p._id.s), wordId: String(p._id.w), answers: p.answers, correct: p.correct, lastDay: p.lastDay })),
     days: days.map((d) => ({ studentId: String(d._id.s), day: d._id.d, answers: d.answers, correct: d.correct, ms: d.ms })),
-  }))
-})
+  })
+}

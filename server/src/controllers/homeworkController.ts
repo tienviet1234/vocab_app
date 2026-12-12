@@ -6,7 +6,7 @@ import { Assignment, HomeworkCompletion, Submission, SubmissionPhoto } from '../
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { badRequest, conflict, created, forbidden, notFound, ok } from '../utils/response.js'
 import {
-  DAY_WORD_KINDS, FOLLOW_UP_DAYS, HOMEWORK_LIMITS, homeworkFollowUps, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkKind, type HomeworkStatus,
+  DAY_WORD_KINDS, FOLLOW_UP_DAYS, bundleProblem, type BundleItem, HOMEWORK_LIMITS, homeworkFollowUps, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkStatus,
 } from '../utils/homeworkRules.js'
 import { isValidLessonDate } from '../utils/vocabRules.js'
 import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
@@ -36,7 +36,7 @@ async function classFor(req: Request, classId: string) {
 function assignmentView(a: AssignmentLean) {
   return {
     id: String(a._id), classId: String(a.classId), date: a.date, kind: a.kind, goal: goalOf(a.kind, a.goal),
-    instructions: a.instructions ?? '', dueAt: a.dueAt, createdAt: a.createdAt,
+    title: a.title ?? '', instructions: a.instructions ?? '', dueAt: a.dueAt, createdAt: a.createdAt,
   }
 }
 
@@ -104,38 +104,51 @@ export const myHomework = asyncHandler(async (req: Request, res: Response) => {
   ok(res, out)
 })
 
-/** POST /api/assignments — the class's teacher gives homework. */
-export const createAssignment = asyncHandler(async (req: Request, res: Response) => {
-  const body = req.body as { classId: string; date: string; kind: HomeworkKind; goal?: number; instructions?: string; dueAt: string }
-  const ctx = await classFor(req, body.classId)
-  if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return }
-  if (!ctx.isTeacher) { forbidden(res, 'Đây không phải lớp của bạn.'); return }
-  if (!isValidLessonDate(body.date)) { badRequest(res, 'Ngày học không hợp lệ.'); return }
-  const goalIssue = goalProblem(body.kind, body.goal)
-  if (goalIssue) { badRequest(res, goalIssue); return }
-  const dueAt = new Date(body.dueAt)
-  if (Number.isNaN(dueAt.getTime()) || dueAt.getTime() <= Date.now()) { badRequest(res, 'Hạn nộp phải ở sau lúc này.'); return }
-  if ((body.kind === 'photo' || body.kind === 'sentences') && !body.instructions?.trim()) {
-    badRequest(res, 'Ghi đề bài để học sinh biết phải làm gì nhé.')
-    return
-  }
-  if (DAY_WORD_KINDS.includes(body.kind)) {
-    const words = await VocabWord.find({ classId: ctx.cls._id, scope: 'class', date: body.date }, 'pos').lean()
-    if (!words.length) { badRequest(res, 'Buổi này chưa có từ của lớp — thêm từ trước rồi giao bài.'); return }
-    if (body.kind === 'sortDay' && !words.some((w) => isSortable(w.pos, posBoxesOf(ctx.cls)))) {
-      badRequest(res, 'Từ của buổi này chưa có loại từ nằm trong các hộp của lớp — chưa xếp loại được.')
-      return
-    }
-  }
-  if (isAutoKind(body.kind) && await Assignment.exists({ classId: ctx.cls._id, date: body.date, kind: body.kind })) {
-    conflict(res, 'Buổi này đã có bài loại này rồi — sửa hạn nộp ở bài đó.', 'DUPLICATE')
-    return
-  }
-  const a = await Assignment.create({
-    classId: ctx.cls._id, date: body.date, kind: body.kind, ...(body.goal != null ? { goal: body.goal } : {}),
-    instructions: body.instructions?.trim() ?? '', dueAt, createdBy: ctx.userId,
+/**
+ * Gives `items` to one lesson day of the class, all with the same due time. Every piece is
+ * checked first (bundleProblem): nothing is given unless all are fine. Replies itself on a
+ * problem and returns null.
+ */
+async function giveBundle(req: Request, res: Response, classId: string, date: string, dueAtRaw: string, items: BundleItem[]) {
+  const ctx = await classFor(req, classId)
+  if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return null }
+  if (!ctx.isTeacher) { forbidden(res, 'Đây không phải lớp của bạn.'); return null }
+  if (!isValidLessonDate(date)) { badRequest(res, 'Ngày học không hợp lệ.'); return null }
+  const dueAt = new Date(dueAtRaw)
+  if (Number.isNaN(dueAt.getTime()) || dueAt.getTime() <= Date.now()) { badRequest(res, 'Hạn nộp phải ở sau lúc này.'); return null }
+  const [given, words] = await Promise.all([
+    Assignment.find({ classId: ctx.cls._id, date }, 'kind').lean(),
+    items.some((i) => DAY_WORD_KINDS.includes(i.kind)) ? VocabWord.find({ classId: ctx.cls._id, scope: 'class', date }, 'pos').lean() : Promise.resolve([]),
+  ])
+  const boxes = posBoxesOf(ctx.cls)
+  const issue = bundleProblem(items, {
+    given: given.map((g) => g.kind), dayWords: words.length, sortableWords: words.filter((w) => isSortable(w.pos, boxes)).length,
   })
-  created(res, assignmentView(a.toObject()))
+  if (issue) {
+    if (/đã có bài loại này/.test(issue)) conflict(res, issue, 'DUPLICATE')
+    else badRequest(res, issue)
+    return null
+  }
+  // One insert: every piece is valid (checked above + schema), so they go in together.
+  const docs = await Assignment.insertMany(items.map((i) => ({
+    classId: ctx.cls._id, date, kind: i.kind, ...(i.goal != null ? { goal: i.goal } : {}),
+    title: i.title?.trim() ?? '', instructions: i.instructions?.trim() ?? '', dueAt, createdBy: ctx.userId,
+  })))
+  return docs.map((d) => assignmentView(d.toObject()))
+}
+
+/** POST /api/assignments — one piece (kept for apps opened before "giỏ bài"). */
+export const createAssignment = asyncHandler(async (req: Request, res: Response) => {
+  const body = req.body as { classId: string; date: string; dueAt: string } & BundleItem
+  const views = await giveBundle(req, res, body.classId, body.date, body.dueAt, [body])
+  if (views) created(res, views[0])
+})
+
+/** POST /api/classes/:id/assignments { date, dueAt, items } — several pieces for one lesson day at once. */
+export const createAssignmentBundle = asyncHandler(async (req: Request, res: Response) => {
+  const body = req.body as { date: string; dueAt: string; items: BundleItem[] }
+  const views = await giveBundle(req, res, String(req.params.id), body.date, body.dueAt, body.items)
+  if (views) created(res, views)
 })
 
 async function loadAssignment(req: Request, res: Response, need: 'teacher' | 'member') {
@@ -156,12 +169,13 @@ async function doneCount(loaded: { a: AssignmentLean; cls: Parameters<typeof cla
   return [...(statuses.get(id)?.values() ?? [])].filter((st) => st.state !== 'missing').length
 }
 
-/** PUT /api/assignments/:id { dueAt?, instructions?, goal? } */
+/** PUT /api/assignments/:id { title?, dueAt?, instructions?, goal? } */
 export const updateAssignment = asyncHandler(async (req: Request, res: Response) => {
   const loaded = await loadAssignment(req, res, 'teacher')
   if (!loaded) return
-  const body = req.body as { dueAt?: string; instructions?: string; goal?: number }
+  const body = req.body as { title?: string; dueAt?: string; instructions?: string; goal?: number }
   const set: Record<string, unknown> = {}
+  if (body.title !== undefined) set.title = body.title.trim()
   if (body.dueAt !== undefined) {
     const issue = dueChangeProblem(loaded.a.dueAt, body.dueAt, Date.now())
     if (issue) { badRequest(res, issue); return }

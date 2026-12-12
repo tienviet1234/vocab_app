@@ -26,6 +26,7 @@ import { SpeedPage } from '@/features/speed/SpeedPage'
 import { GroupsPage } from '@/features/groups/GroupsPage'
 import { LeaderboardPage } from '@/features/points/LeaderboardPage'
 import { HandInPage } from '@/features/homework/HandInPage'
+import { SharedReportPage } from '@/features/reports/SharedReportPage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -74,6 +75,8 @@ function Root() {
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><TeacherRegisterPage /></GuestOnly>} />
       <Route path="/join" element={<JoinPage />} />
+      {/* A parent's private link (no account): outside the login, nothing else of the app. */}
+      <Route path="/phieu/:token" element={<SharedReportPage />} />
       <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route index element={<Home />} />
         <Route path="classes/:id" element={<ClassPage />} />

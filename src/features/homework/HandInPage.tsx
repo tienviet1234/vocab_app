@@ -41,6 +41,7 @@ export function HandInPage() {
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-3xl" style={{ background: C.brandSoft }} aria-hidden="true">{info.emoji}</span>
           <div className="min-w-0">
             <h1 className="text-2xl font-black sm:text-3xl" style={{ color: C.ink }}>{info.label}</h1>
+            {a.title && <p className="text-lg font-black" style={{ color: C.brand }}>{a.title}</p>}
             <p className="font-semibold" style={{ color: C.muted }}>{a.className} · buổi {longDayLabel(a.date)}</p>
           </div>
         </div>

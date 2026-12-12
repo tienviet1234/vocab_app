@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Btn } from '@/components/ui'
 import { BOARD, C } from '@/constants/colors'
 import type { HomeworkBoard } from '@/lib/homeworkService'
-import { HOMEWORK_KIND_INFO, cellView } from '@/business/homeworkView'
+import { HOMEWORK_KIND_INFO, boardLabels, cellView } from '@/business/homeworkView'
 import { shortName, tvGrid } from '@/business/leaderboardView'
 import { longDayLabel } from '@/business/lessonDays'
 import { boardVars } from '@/features/points/boardParts'
@@ -32,6 +32,7 @@ export function HomeworkTv({ board, updatedAt, onExit }: { board: HomeworkBoard;
   }, [onExit])
 
   const { assignments, students, cells } = board
+  const labels = boardLabels(assignments)
   const doneOf = (aid: string, sid: string) => {
     const c = cells[aid]?.[sid]
     return !!c && cellView(c, assignments.find((a) => a.id === aid)!.kind, false, true).tone === 'done'
@@ -56,9 +57,9 @@ export function HomeworkTv({ board, updatedAt, onExit }: { board: HomeworkBoard;
       </header>
 
       <div className="flex flex-wrap items-center gap-[1vw]">
-        {assignments.map((a) => (
+        {assignments.map((a, i) => (
           <span key={a.id} className="rounded-full px-[1.4vh] py-[0.5vh] font-extrabold" style={{ background: BOARD.fieldDeep, color: C.white, fontSize: '2.4vh', border: `0.25vh solid ${BOARD.line}` }}>
-            {HOMEWORK_KIND_INFO[a.kind].emoji} {HOMEWORK_KIND_INFO[a.kind].short} <span style={{ color: BOARD.soft }}>· {a.counts.handedIn}/{a.counts.students}</span>
+            {HOMEWORK_KIND_INFO[a.kind].emoji} {labels[i]} <span style={{ color: BOARD.soft }}>· {a.counts.handedIn}/{a.counts.students}</span>
           </span>
         ))}
         <span className="ml-auto rounded-full px-[1.6vh] py-[0.5vh] font-black" style={{ background: BOARD.gold, color: BOARD.fieldDeep, fontSize: '2.6vh' }}>
@@ -77,11 +78,11 @@ export function HomeworkTv({ board, updatedAt, onExit }: { board: HomeworkBoard;
                   style={{ background: C.white, padding: `${th * 0.08}px ${th * 0.12}px`, gap: th * 0.06, boxShadow: finished ? `0 0 0 ${Math.max(3, th * 0.04)}px ${BOARD.gold}` : undefined }}>
                   <div className="truncate font-extrabold" style={{ color: C.ink, fontSize: th * 0.2, lineHeight: 1.15 }} title={s.name}>{shortName(s.name)}</div>
                   <div className="flex items-center" style={{ gap: 6 }}>
-                    {assignments.map((a) => {
+                    {assignments.map((a, j) => {
                       const ok = doneOf(a.id, s.id)
                       return (
                         <span key={a.id} className="flex flex-col items-center justify-center rounded-[1vh] font-black"
-                          title={`${HOMEWORK_KIND_INFO[a.kind].short}: ${ok ? 'đã xong' : 'chưa xong'}`}
+                          title={`${labels[j]}: ${ok ? 'đã xong' : 'chưa xong'}`}
                           style={{
                             width: mark, height: mark, fontSize: mark * 0.42, lineHeight: 1,
                             background: ok ? BOARD.sticker : 'transparent', color: ok ? BOARD.stickerInk : C.muted,

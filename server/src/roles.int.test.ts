@@ -71,6 +71,9 @@ beforeAll(async () => {
   id.hA = hw.body.data.id
   id.hA2 = (await call('tA', 'post', '/assignments', { classId: id.A, date: TODAY, kind: 'sentences', instructions: 'Đặt câu.', dueAt: inHours(30) })).body.data.id
   id.hB = (await call('tB', 'post', '/assignments', { classId: id.B, date: TODAY, kind: 'learnDay', dueAt: inHours(30) })).body.data.id
+  const rep = await call('tA', 'post', `/classes/${id.A}/progress-reports`, { studentIds: [id.sA], days: 7, sections: ['stars'] })
+  if (rep.status !== 201) throw new Error(`report ${rep.status} ${JSON.stringify(rep.body)}`)
+  id.rA = rep.body.data[0].id; id.rTok = rep.body.data[0].token
   const photo = await call('sA', 'post', `/assignments/${id.hA}/submission-photos`, { data: JPEG })
   if (photo.status !== 201) throw new Error(`photo ${photo.status} ${JSON.stringify(photo.body)}`)
   id.pA = photo.body.data.id
@@ -126,6 +129,9 @@ const READS: Row[] = [
   { name: 'my homework', method: 'get', path: () => '/me/homework', want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: 'assignment hA', method: 'get', path: () => `/assignments/${id.hA}`, want: T('ok', 'no', 'ok', 'no', 'no') },
   { name: 'homework follow-ups A', method: 'get', path: () => `/classes/${id.A}/homework-followups`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'progress preview of sA', method: 'get', path: () => `/classes/${id.A}/progress-preview`, query: () => ({ studentId: id.sA, days: 7 }), want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'progress reports of A', method: 'get', path: () => `/classes/${id.A}/progress-reports`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: "sA's report link (whoever has it)", method: 'get', path: () => `/shared-reports/${id.rTok}`, want: T('ok', 'ok', 'ok', 'ok', 'ok', 'ok') },
   { name: 'submissions of hA', method: 'get', path: () => `/assignments/${id.hA}/submissions`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'submission photo, bad signature', method: 'get', path: () => `/submission-photos/${id.pA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
   { name: 'word picture, bad signature', method: 'get', path: () => `/word-images/${id.wA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
@@ -165,6 +171,9 @@ const WRITES: Row[] = [
   { name: "rename gone's group", method: 'put', path: () => `/word-groups/${id.gGone}`, body: () => ({ name: 'x' }), want: { anon: 'no', tA: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
   { name: "delete sA's group", method: 'delete', path: () => `/word-groups/${id.gA}`, want: { anon: 'no', tA: 'no', tB: 'no', sB: 'no', gone: 'no' } },
   { name: 'give homework in A', method: 'post', path: () => '/assignments', body: () => ({ classId: id.A, date: TODAY, kind: 'listenDay', dueAt: inHours(30) }), want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
+  { name: 'give a basket in A', method: 'post', path: () => `/classes/${id.A}/assignments`, body: () => ({ date: TODAY, dueAt: inHours(30), items: [{ kind: 'photo', instructions: 'Bài 5.' }] }), want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
+  { name: 'make report links in A', method: 'post', path: () => `/classes/${id.A}/progress-reports`, body: () => ({ studentIds: [id.sA], days: 7, sections: ['stars'] }), want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
+  { name: "take back sA's link", method: 'delete', path: () => `/progress-reports/${id.rA}`, want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
   { name: 'edit hA', method: 'put', path: () => `/assignments/${id.hA}`, body: () => ({ instructions: 'Chụp vở bài 3 nhé.' }), want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'delete hA2', method: 'delete', path: () => `/assignments/${id.hA2}`, want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
   { name: 'hand in hA2', method: 'put', path: () => `/assignments/${id.hA2}/submission`, body: () => ({ text: 'I like cats.' }), want: T('no', 'no', 'ok', 'no', 'no') },

@@ -16,11 +16,12 @@ import * as points from '../controllers/pointsController.js'
 import * as images from '../controllers/wordImageController.js'
 import * as homework from '../controllers/homeworkController.js'
 import * as push from '../controllers/pushController.js'
+import * as reports from '../controllers/reportController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
   groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
-  assignmentListQuery, assignmentCreateBody, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
+  assignmentListQuery, assignmentCreateBody, assignmentBundleBody, reportPreviewQuery, reportCreateBody, reportTokenParams, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, monitoringQuery,
 } from '../schemas/index.js'
@@ -41,6 +42,8 @@ const failedLoginPerAccountLimiter = rateLimit({
   keyGenerator: (req) => loginAttemptKey((req.body as { identifier?: unknown } | undefined)?.identifier),
   message: { success: false, code: 'RATE_LIMIT', message: 'Tài khoản này nhập sai mật khẩu quá nhiều lần, thử lại sau 15 phút.' },
 })
+// A parent's link has no account behind it: keep guessing pointless (the token is 144 random bits anyway).
+const sharedReportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: tooFast })
 const joinPreviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: tooFast })
 
 export const apiRouter = Router()
@@ -124,6 +127,7 @@ apiRouter.delete('/word-groups/:id/words/:wordId', authenticate, validate({ para
 // Homework (utils/homeworkRules.ts): the class's teacher gives it per lesson day; the
 // automatic kinds are worked out from the answers, photo / sentences are handed in and graded.
 apiRouter.get('/classes/:id/assignments', authenticate, validate({ params: idParams, query: assignmentListQuery }), homework.listAssignments)
+apiRouter.post('/classes/:id/assignments', authenticate, requireRole('teacher'), validate({ params: idParams, body: assignmentBundleBody }), homework.createAssignmentBundle)
 apiRouter.get('/classes/:id/homework-followups', authenticate, requireRole('teacher'), validate({ params: idParams }), homework.homeworkFollowUpList)
 apiRouter.get('/classes/:id/homework-board', authenticate, requireRole('teacher'), validate({ params: idParams, query: boardQuery }), homework.homeworkBoard)
 apiRouter.get('/me/homework', authenticate, requireRole('student'), homework.myHomework)
@@ -137,6 +141,14 @@ apiRouter.post('/assignments/:id/submission-photos', authenticate, requireRole('
 apiRouter.delete('/submission-photos/:id', authenticate, requireRole('student'), validate({ params: idParams }), homework.removeSubmissionPhoto)
 apiRouter.get('/submission-photos/:id', validate({ params: idParams, query: photoQuery }), homework.getSubmissionPhoto)
 apiRouter.put('/submissions/:id/grade', authenticate, requireRole('teacher'), validate({ params: idParams, body: gradeBody }), homework.gradeSubmission)
+
+// Parents' progress report (utils/reportRules.ts): the class's teacher picks child, period and
+// parts, and gets one private view-only link per child; parents open it without an account.
+apiRouter.get('/classes/:id/progress-preview', authenticate, requireRole('teacher'), validate({ params: idParams, query: reportPreviewQuery }), reports.previewReport)
+apiRouter.get('/classes/:id/progress-reports', authenticate, requireRole('teacher'), validate({ params: idParams }), reports.listReports)
+apiRouter.post('/classes/:id/progress-reports', authenticate, requireRole('teacher'), validate({ params: idParams, body: reportCreateBody }), reports.createReports)
+apiRouter.delete('/progress-reports/:id', authenticate, requireRole('teacher'), validate({ params: idParams }), reports.revokeReport)
+apiRouter.get('/shared-reports/:token', sharedReportLimiter, validate({ params: reportTokenParams }), reports.sharedReport)
 
 // Reminders on the phone (Web Push): only a short text, no names or homework content.
 apiRouter.get('/push-key', authenticate, push.pushKey)

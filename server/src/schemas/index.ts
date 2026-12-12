@@ -4,6 +4,7 @@ import { GROUP_EMOJIS, GROUP_LIMITS } from '../utils/groupRules.js'
 import { SPEED_KINDS, SPEED_ROUND } from '../utils/speedRules.js'
 import { IMAGE_MAX_BASE64 } from '../utils/imageRules.js'
 import { HOMEWORK_KINDS, HOMEWORK_LIMITS } from '../utils/homeworkRules.js'
+import { REPORT_LIMITS, REPORT_SECTIONS, isReportPeriod, isReportToken } from '../utils/reportRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
 export const idParams = z.object({ id: objectId })
@@ -138,18 +139,43 @@ export const groupWordParams = z.object({ id: objectId, wordId: objectId })
 // ─── Monitoring ──────────────────────────────────────────────────────────────
 export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })
 
+// ─── Parents' progress report (utils/reportRules.ts) ─────────────────────────
+const reportDays = z.coerce.number().refine(isReportPeriod, 'Chọn 7, 14 hoặc 30 ngày.')
+export const reportPreviewQuery = z.object({ studentId: objectId, days: reportDays })
+export const reportCreateBody = z.object({
+  studentIds: z.array(objectId).min(1, 'Chọn ít nhất 1 em.').max(REPORT_LIMITS.studentsPerRequest, `Mỗi lần tạo tối đa ${REPORT_LIMITS.studentsPerRequest} phiếu.`),
+  days: z.number().refine(isReportPeriod, 'Chọn 7, 14 hoặc 30 ngày.'),
+  sections: z.array(z.enum(REPORT_SECTIONS)).max(REPORT_SECTIONS.length),
+  note: z.string().max(REPORT_LIMITS.note, `Lời nhắn tối đa ${REPORT_LIMITS.note} ký tự.`).optional(),
+})
+export const reportTokenParams = z.object({ token: z.string().refine(isReportToken, 'Đường link không đúng.') })
+
 // ─── Homework (utils/homeworkRules.ts) ───────────────────────────────────────
 const isoDateTime = z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'Thời gian không hợp lệ.')
 export const assignmentListQuery = z.object({ date: lessonDate.optional() })
+const assignmentTitle = z.string().max(HOMEWORK_LIMITS.title, `Tên bài tối đa ${HOMEWORK_LIMITS.title} ký tự.`)
 export const assignmentCreateBody = z.object({
   classId: objectId,
   date: lessonDate,
   kind: z.enum(HOMEWORK_KINDS),
   goal: z.number().int().optional(),
+  title: assignmentTitle.optional(),
   instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
   dueAt: isoDateTime,
 })
+/** Several pieces for one lesson day, one due time ("giỏ bài"). */
+export const assignmentBundleBody = z.object({
+  date: lessonDate,
+  dueAt: isoDateTime,
+  items: z.array(z.object({
+    kind: z.enum(HOMEWORK_KINDS),
+    goal: z.number().int().optional(),
+    title: assignmentTitle.optional(),
+    instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
+  })).min(1, 'Chọn ít nhất 1 bài để giao.').max(HOMEWORK_LIMITS.perBundle, `Mỗi lần giao tối đa ${HOMEWORK_LIMITS.perBundle} bài.`),
+})
 export const assignmentUpdateBody = z.object({
+  title: assignmentTitle.optional(),
   dueAt: isoDateTime.optional(),
   instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
   goal: z.number().int().optional(),

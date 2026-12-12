@@ -9,7 +9,7 @@ import type { Express } from 'express'
 import { bearer, createClass, signUpStudent, signUpTeacher, startTestApp } from './testing/testApp.js'
 import { Assignment, PushSubscriptionModel, Submission, SubmissionPhoto } from './models/Homework.js'
 import { SpeedRound } from './models/SpeedRound.js'
-import { dayInZone } from './utils/srsRules.js'
+import { addDays, dayInZone } from './utils/srsRules.js'
 
 let app: Express
 let stop: () => Promise<void>
@@ -317,5 +317,46 @@ describe('blind boxes for homework (owner 09/12)', () => {
     await write(dung, sentences[days[1]]) // late, but done: off the "not done" list
     expect(await followUps()).toEqual([])
     expect((await request(app).get(`/api/classes/${cls2}/homework-followups`).set(bearer(teacher))).status).toBe(403)
+  })
+})
+
+describe('several pieces at once — "giỏ bài" (owner 12/12)', () => {
+  const DAY = addDays(TODAY, -1) // "/me/homework" lists the last 30 days
+  const bundle = (token: string, items: Record<string, unknown>[], extra: Record<string, unknown> = {}) =>
+    request(app).post(`/api/classes/${classId}/assignments`).set(bearer(token)).send({ date: DAY, dueAt: inHours(30), items, ...extra })
+  const countDay = () => Assignment.countDocuments({ classId, date: DAY })
+
+  it('two workbook photos + a speed round in one click, each photo with its own short name', async () => {
+    const r = await bundle(teacher, [
+      { kind: 'photo', title: 'Bài 3 tr.12', instructions: 'Làm bài 3 trang 12.' },
+      { kind: 'photo', title: 'Bài 5 tr.14', instructions: 'Làm bài 5 trang 14.' },
+      { kind: 'speed', goal: 8 },
+    ])
+    expect(r.status).toBe(201)
+    expect(r.body.data.map((a: { kind: string; title: string }) => `${a.kind}:${a.title}`)).toEqual(['photo:Bài 3 tr.12', 'photo:Bài 5 tr.14', 'speed:'])
+    expect(new Set(r.body.data.map((a: { dueAt: string }) => a.dueAt)).size).toBe(1)
+    const b = await request(app).get(`/api/classes/${classId}/homework-board`).set(bearer(teacher)).query({ date: DAY })
+    expect(b.body.data.assignments.map((a: { title: string }) => a.title)).toEqual(['Bài 3 tr.12', 'Bài 5 tr.14', ''])
+    const mine = await request(app).get('/api/me/homework').set(bearer(binh))
+    expect(mine.body.data.filter((a: { date: string }) => a.date === DAY).map((a: { title: string }) => a.title).sort()).toEqual(['', 'Bài 3 tr.12', 'Bài 5 tr.14'])
+  })
+  it('one wrong piece → nothing is given (named in the message)', async () => {
+    const before = await countDay()
+    const r = await bundle(teacher, [{ kind: 'photo', instructions: 'Bài 6.' }, { kind: 'sentences', instructions: '  ' }])
+    expect(r.status).toBe(400)
+    expect(r.body.message).toMatch(/^Bài 2: ghi đề bài/)
+    expect((await bundle(teacher, [{ kind: 'photo', instructions: 'Bài 6.' }, { kind: 'speed' }])).status).toBe(409) // speed already given that day
+    expect((await bundle(teacher, [{ kind: 'learnDay' }])).body.message).toMatch(/chưa có từ/)
+    expect((await bundle(teacher, [{ kind: 'photo', instructions: 'x', title: 'x'.repeat(41) }])).status).toBe(400)
+    expect((await bundle(teacher, [{ kind: 'photo', instructions: 'x' }], { dueAt: inHours(-1) })).body.message).toMatch(/sau lúc này/)
+    expect(await countDay()).toBe(before)
+  })
+  it('only the class teacher; a renamed piece keeps its name', async () => {
+    expect((await bundle(an, [{ kind: 'photo', instructions: 'x' }])).status).toBe(403)
+    expect((await bundle(otherTeacher, [{ kind: 'photo', instructions: 'x' }])).status).toBe(403)
+    const one = await Assignment.findOne({ classId, date: DAY, title: 'Bài 5 tr.14' }).lean()
+    const r = await request(app).put(`/api/assignments/${one!._id}`).set(bearer(teacher)).send({ title: '  Bài 5 trang 14 ' })
+    expect(r.body.data.title).toBe('Bài 5 trang 14')
+    expect((await request(app).put(`/api/assignments/${one!._id}`).set(bearer(otherTeacher)).send({ title: 'x' })).status).toBe(403)
   })
 })

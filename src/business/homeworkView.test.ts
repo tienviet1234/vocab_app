@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionFor, cellView, followUpBadge, followUpLine, dueCard, fromLocalInput, progressText, taskText, timeAndDay, toLocalInput } from './homeworkView'
+import { actionFor, boardLabels, cellView, pieceName, followUpBadge, followUpLine, dueCard, fromLocalInput, progressText, taskText, timeAndDay, toLocalInput } from './homeworkView'
 
 const now = new Date('2026-12-10T03:00:00Z') // 10:00 in Vietnam
 const tonight = '2026-12-10T14:00:00.000Z'
@@ -62,5 +62,16 @@ describe('follow-ups for the teacher', () => {
   it('badge only when someone needs following up', () => {
     expect(followUpBadge(0)).toBeNull()
     expect(followUpBadge(2)).toBe('🔔 2 em cần nhắc bài tập')
+  })
+})
+
+describe('several pieces of the same kind (giỏ bài)', () => {
+  it('a piece is called by its own name, else by its kind', () => {
+    expect(pieceName({ kind: 'photo', title: ' Bài 3 tr.12 ' })).toBe('Bài 3 tr.12')
+    expect(pieceName({ kind: 'photo', title: '' })).toBe('Chụp vở bài tập')
+  })
+  it('board headers tell two workbook photos apart', () => {
+    expect(boardLabels([{ kind: 'learnDay' }, { kind: 'photo', title: '' }, { kind: 'photo', title: '' }])).toEqual(['Học từ', 'Ảnh vở 1', 'Ảnh vở 2'])
+    expect(boardLabels([{ kind: 'photo', title: 'Bài 3 tr.12' }, { kind: 'photo', title: 'Bài 5 tr.14' }])).toEqual(['Bài 3 tr.12', 'Bài 5 tr.14'])
   })
 })

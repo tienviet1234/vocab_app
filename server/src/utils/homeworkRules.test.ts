@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allWordsCompletion, defaultDueAt, homeworkFollowUps, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
+  allWordsCompletion, bundleProblem, columnLabels, defaultDueAt, HOMEWORK_LIMITS, homeworkFollowUps, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
   reminderText, remindersDue, scoreProblem, shareCompletion, speedCompletion, statusOf, urgencyOf, wordsNeeded,
 } from './homeworkRules'
 
@@ -206,5 +206,39 @@ describe('who the teacher should follow up', () => {
     table.h1.dung = { state: 'done', late: false }
     expect(run().map((f) => f.name)).toEqual(['Bình', 'Chi'])
     expect(homeworkFollowUps({ assignments: [a('h1', -1)], students: [{ id: 'moi', name: 'Mới' }], status: () => undefined, now })[0].overdue.length).toBe(1)
+  })
+})
+
+describe('giving several pieces at once', () => {
+  const day = { given: [] as never[], dayWords: 6, sortableWords: 4 }
+  const photo = (instructions = 'Bài 3 trang 12') => ({ kind: 'photo' as const, instructions })
+  it('two workbook photos and every app kind can go to the same day', () => {
+    expect(bundleProblem([photo(), photo('Bài 5 trang 14'), { kind: 'learnDay' }, { kind: 'sortDay', goal: 80 }, { kind: 'speed' }], day)).toBeNull()
+  })
+  it('an app kind only once per day: in the bundle or already given', () => {
+    expect(bundleProblem([{ kind: 'learnDay' }, { kind: 'learnDay' }], day)).toMatch(/^Bài 2: .*chỉ giao 1 lần/)
+    expect(bundleProblem([{ kind: 'speed' }], { ...day, given: ['speed'] })).toMatch(/đã có bài loại này/)
+    // A photo already given does not stop another photo.
+    expect(bundleProblem([photo()], { ...day, given: ['photo'] })).toBeNull()
+  })
+  it('names the piece that is wrong; nothing goes unless all are fine', () => {
+    expect(bundleProblem([photo(), photo('  ')], day)).toBe('Bài 2: ghi đề bài để học sinh biết phải làm gì nhé.')
+    expect(bundleProblem([{ kind: 'speed', goal: 99 }], day)).toMatch(/^Mục tiêu phải từ 1 đến 60/)
+    expect(bundleProblem([{ kind: 'learnDay' }], { ...day, dayWords: 0 })).toMatch(/chưa có từ/)
+    expect(bundleProblem([{ kind: 'sortDay' }], { ...day, sortableWords: 0 })).toMatch(/chưa xếp loại được/)
+    expect(bundleProblem([{ ...photo(), title: 'x'.repeat(HOMEWORK_LIMITS.title + 1) }], day)).toMatch(/^Tên bài tối đa/)
+  })
+  it('limits: empty, per bundle, per day', () => {
+    expect(bundleProblem([], day)).toMatch(/ít nhất 1 bài/)
+    expect(bundleProblem(Array.from({ length: HOMEWORK_LIMITS.perBundle + 1 }, () => photo()), day)).toMatch(/tối đa/)
+    const full = Array.from({ length: HOMEWORK_LIMITS.perDay - 1 }, () => 'photo' as const)
+    expect(bundleProblem([photo()], { ...day, given: full })).toBeNull()
+    expect(bundleProblem([photo(), photo()], { ...day, given: full })).toMatch(/Mỗi buổi tối đa/)
+  })
+  it('board headers: own name first, otherwise numbered when the kind repeats', () => {
+    const short = (k: string) => ({ photo: 'Ảnh vở', speed: 'Ôn nhanh' } as Record<string, string>)[k]
+    expect(columnLabels([{ kind: 'photo' }, { kind: 'speed' }, { kind: 'photo', title: '' }, { kind: 'photo', title: ' Bài 5 tr.14 ' }], short))
+      .toEqual(['Ảnh vở 1', 'Ôn nhanh', 'Ảnh vở 2', 'Bài 5 tr.14'])
+    expect(columnLabels([{ kind: 'photo' }, { kind: 'photo', title: 'Bài 3' }], short)).toEqual(['Ảnh vở', 'Bài 3'])
   })
 })

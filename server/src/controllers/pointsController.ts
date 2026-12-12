@@ -24,7 +24,7 @@ const userOf = (req: Request) => (req as AuthRequest).user!
  * Points per student per day, worked out from the answers kept on the server
  * (utils/pointsRules.ts). `classId` = only that class (leaderboard); without = every class (daily goal).
  */
-async function pointDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId) {
+export async function pointDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId) {
   const match = { studentId: { $in: studentIds }, ...(classId ? { classId } : {}) }
   const perWordDay = [
     { $match: { ...match, correct: true } },

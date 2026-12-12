@@ -32,7 +32,7 @@ Cấu hình nằm sẵn trong repo: `render.yaml`, `vercel.json`.
 
 ```bash
 npm run verify          # lint → test + build giao diện → test + build máy chủ
-npm run e2e             # kịch bản trình duyệt (Edge) trên BẢN BUILD THẬT: tài khoản · từ vựng · học + ôn · hộp mù · theo dõi · bài tập · toàn hệ thống (mọi vai trò)
+npm run e2e             # kịch bản trình duyệt (Edge) trên BẢN BUILD THẬT: tài khoản · từ vựng · học + ôn · hộp mù · theo dõi · bài tập · phiếu phụ huynh · toàn hệ thống (mọi vai trò)
 ```
 
 `npm run e2e` tự bật MongoDB trong bộ nhớ + máy chủ (bản đã biên dịch) + giao diện ở cổng riêng
@@ -55,4 +55,5 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 9 | ⭐ điểm (server tính từ câu trả lời, không bao giờ về 0), mục tiêu mỗi ngày 🐣/🐰/🐯, "🏆 Bảng thi đua" cả lớp có bục top 3 + chế độ chiếu TV, giáo viên ẩn/hiện được | ✅ |
 | 10 | Hình cho từ: giáo viên gắn emoji (app gợi ý sẵn) hoặc ảnh từ máy (thu nhỏ ngay trên máy, lưu trong app, không gửi ra ngoài); hình hiện ở danh sách từ, thẻ từ, đáp án và câu mới "👀 Nhìn hình chọn từ" | ✅ |
 | 11 | Bài tập theo ngày học: 6 loại (4 loại app tự ghi nhận, ảnh vở + viết câu cô chấm điểm), nộp muộn vẫn được, đúng hạn +20⭐; thẻ nhắc hạn + nhắc qua thông báo điện thoại; bảng kết quả cả lớp + chiếu TV (chỉ ✅/⬜); hộp mù khi xong đúng hạn mọi bài của buổi, hộp hiếm khi 3 buổi liền; cô thấy em nào cần nhắc (bài hết hạn chưa làm, hay nộp muộn); bộ sưu tập 4 bộ linh vật → khung ảnh đại diện | ✅ |
+| 12 | "Giỏ bài": giao nhiều bài 1 lần, nhiều bài ảnh vở / viết câu cùng buổi, mỗi bài có tên ngắn; phiếu tiến độ cho phụ huynh: cô chọn em + mục + lời nhắn, xem trước, gửi link riêng chỉ xem (7 ngày, thu hồi được, không xếp hạng) | ✅ |
 | sau | Ai cầm máy (phụ huynh/học sinh) | ⏸️ |

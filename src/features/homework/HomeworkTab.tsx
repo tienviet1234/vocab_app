@@ -12,10 +12,10 @@ import { DayPicker } from '@/features/vocab/DayPicker'
 import { useVocabDay } from '@/features/vocab/useVocabDay'
 import { shortDayLabel } from '@/business/lessonDays'
 import {
-  HOMEWORK_KIND_INFO, HOMEWORK_KIND_ORDER, cellView, countText, followUpLine, formatScore, fromLocalInput, taskText, timeAndDay, toLocalInput,
+  HOMEWORK_KIND_INFO, HOMEWORK_KIND_ORDER, boardLabels, cellView, countText, followUpLine, formatScore, fromLocalInput, pieceName, taskText, timeAndDay, toLocalInput,
 } from '@/business/homeworkView'
 import {
-  DAY_WORD_KINDS, GOALS, HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, defaultDueAt, dueLabel, goalProblem, isAutoKind, scoreProblem, urgencyOf,
+  DAY_WORD_KINDS, GOALS, HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, bundleProblem, defaultDueAt, dueLabel, isAutoKind, scoreProblem, urgencyOf,
   type HomeworkKind,
 } from '../../../server/src/utils/homeworkRules'
 import { POINTS } from '../../../server/src/utils/pointsRules'
@@ -130,6 +130,15 @@ function FollowUpCard({ classId, onOpenDay }: { classId: string; onOpenDay: (dat
 
 // ─── Giving ──────────────────────────────────────────────────────────────────
 
+/** One piece in the basket, as typed (goal kept as text while typing). */
+interface Draft { key: number; kind: HomeworkKind; goal: string; title: string; instructions: string }
+
+/**
+ * "📝 Giao bài cho buổi này" — a basket ("giỏ bài", owner 12/12): tap kinds to add pieces
+ * (several workbook photos / written pieces each with its own name; an app kind once per
+ * day), one due time for all, one tap gives them all. Nothing is given unless every piece
+ * is fine (bundleProblem — the server checks the same).
+ */
 function GiveCard({ classId, date, now, given, dayWords, sortable, onGiven }: {
   classId: string; date: string; now: number; given: TeacherAssignment[]
   /** Class words of the day; null while loading. */
@@ -137,45 +146,51 @@ function GiveCard({ classId, date, now, given, dayWords, sortable, onGiven }: {
   sortable: number
   onGiven: () => Promise<unknown>
 }) {
-  const [kind, setKind] = useState<HomeworkKind | null>(null)
-  const [goal, setGoal] = useState('')
-  const [instructions, setInstructions] = useState('')
+  const [items, setItems] = useState<Draft[]>([])
   const [due, setDue] = useState(() => toLocalInput(defaultDueAt(date, Date.now())))
   const [done, setDone] = useState<string | null>(null)
+  const nextKey = useRef(0)
   const { run, busy, error, setError } = useSubmit()
-  const givenKinds = new Set(given.map((a) => a.kind))
+  const givenKinds = given.map((a) => a.kind)
+  const inBasket = new Set(items.map((i) => i.kind))
+  const full = items.length >= HOMEWORK_LIMITS.perBundle || given.length + items.length >= HOMEWORK_LIMITS.perDay
 
   const blockedWhy = (k: HomeworkKind): string | null => {
-    if (isAutoKind(k) && givenKinds.has(k)) return 'Đã giao'
+    if (isAutoKind(k) && givenKinds.includes(k)) return 'Đã giao'
+    if (isAutoKind(k) && inBasket.has(k)) return 'Đã có trong giỏ'
     if (DAY_WORD_KINDS.includes(k) && dayWords === 0) return 'Buổi chưa có từ'
     if (k === 'sortDay' && dayWords && !sortable) return 'Chưa có từ xếp loại được'
+    if (full) return 'Giỏ đã đầy'
     return null
   }
-  const pick = (k: HomeworkKind) => {
-    setKind(k)
-    setGoal(GOALS[k] ? String(GOALS[k].default) : '')
+  const add = (k: HomeworkKind) => {
+    setItems((xs) => [...xs, { key: nextKey.current++, kind: k, goal: GOALS[k] ? String(GOALS[k].default) : '', title: '', instructions: '' }])
     setDone(null)
     setError(null)
   }
-  const needsText = kind === 'photo' || kind === 'sentences'
-  const spec = kind ? GOALS[kind] : undefined
+  const patch = (key: number, p: Partial<Draft>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)))
+  const drop = (key: number) => { setItems((xs) => xs.filter((x) => x.key !== key)); setError(null) }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!kind) return
     const dueAt = fromLocalInput(due)
     if (!dueAt) { setError('Chọn hạn nộp (ngày và giờ).'); return }
     if (new Date(dueAt).getTime() <= Date.now()) { setError('Hạn nộp phải ở sau lúc này.'); return }
-    const goalValue = spec ? Number(goal) : undefined
-    const goalIssue = spec ? goalProblem(kind, goalValue) : null
-    if (goalIssue) { setError(goalIssue); return }
-    if (needsText && !instructions.trim()) { setError('Ghi đề bài để các em biết phải làm gì nhé.'); return }
+    const pieces = items.map((i) => ({
+      kind: i.kind,
+      ...(GOALS[i.kind] ? { goal: Number(i.goal) } : {}),
+      ...(i.title.trim() ? { title: i.title.trim() } : {}),
+      ...(i.instructions.trim() ? { instructions: i.instructions.trim() } : {}),
+    }))
+    // While the day's words load, leave those checks to the server.
+    const issue = bundleProblem(pieces, { given: givenKinds, dayWords: dayWords ?? 1, sortableWords: dayWords == null ? 1 : sortable })
+    if (issue) { setError(issue); return }
     void run(async () => {
-      await homeworkService.create({ classId, date, kind, dueAt, ...(spec ? { goal: goalValue } : {}), ...(instructions.trim() ? { instructions: instructions.trim() } : {}) })
+      const out = await homeworkService.give(classId, { date, dueAt, items: pieces })
       await onGiven()
-      setDone(`Đã giao "${HOMEWORK_KIND_INFO[kind].label}", hạn ${dueLabel(dueAt, Date.now())}.`)
-      setKind(null)
-      setInstructions('')
+      const names = out.map((a) => `"${pieceName(a)}"`).join(', ')
+      setDone(`Đã giao ${out.length > 1 ? `${out.length} bài: ` : ''}${names}, hạn ${dueLabel(dueAt, Date.now())}.`)
+      setItems([])
     })
   }
 
@@ -184,63 +199,96 @@ function GiveCard({ classId, date, now, given, dayWords, sortable, onGiven }: {
       <div>
         <h2 className="text-xl font-black" style={{ color: C.ink }}>📝 Giao bài cho buổi này</h2>
         <p className="text-sm font-semibold" style={{ color: C.muted }}>
-          Bài làm trong app tự ghi nhận, kể cả em làm trước khi cô giao. Xong đúng hạn: +{POINTS.homeworkOnTime}⭐. Nộp muộn vẫn được, không có thêm ⭐.
+          Bấm loại bài để thêm vào giỏ, giao nhiều bài cùng lúc. Bài làm trong app tự ghi nhận, kể cả em làm trước khi cô giao. Xong đúng hạn: +{POINTS.homeworkOnTime}⭐.
         </p>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Loại bài tập">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="kind-tiles">
         {HOMEWORK_KIND_ORDER.map((k) => {
           const info = HOMEWORK_KIND_INFO[k]
           const why = blockedWhy(k)
-          const on = kind === k
+          const count = items.filter((i) => i.kind === k).length
           return (
             <button
-              key={k} type="button" role="radio" aria-checked={on} disabled={!!why}
-              onClick={() => pick(k)}
-              className="flex items-start gap-3 rounded-2xl px-3 py-3 text-left transition hover:brightness-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
-              style={{ background: on ? C.brandSoft : C.white, border: `2px solid ${on ? C.brand : C.line}` }}
+              key={k} type="button" disabled={!!why} onClick={() => add(k)}
+              className="flex items-center gap-3 rounded-2xl px-3 py-3 text-left transition hover:brightness-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
+              style={{ background: count ? C.brandSoft : C.white, border: `2px solid ${count ? C.brand : C.line}` }}
             >
               <span className="text-3xl leading-none" aria-hidden="true">{info.emoji}</span>
-              <span className="min-w-0">
-                <span className="block font-extrabold" style={{ color: on ? C.brand : C.ink }}>{info.label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-extrabold" style={{ color: count ? C.brand : C.ink }}>{info.label}</span>
                 <span className="block text-sm" style={{ color: C.muted }}>{why ?? (info.auto ? 'App tự ghi nhận' : 'Em nộp, cô chấm')}</span>
               </span>
+              {!why && (
+                <span className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full px-2 text-sm font-black" style={{ background: count ? C.brand : C.bg, color: count ? C.white : C.brand }} aria-hidden="true">
+                  {count ? `${count} ＋` : '＋'}
+                </span>
+              )}
             </button>
           )
         })}
       </div>
 
-      {kind && (
-        <form onSubmit={submit} className="space-y-3 rounded-2xl p-4" style={{ background: C.bg }}>
-          <p className="font-extrabold" style={{ color: C.ink }}>
-            {HOMEWORK_KIND_INFO[kind].emoji} {taskText(kind, spec ? Number(goal) || spec.default : null)}
-          </p>
-          {kind === 'listenDay' && <p className="text-sm" style={{ color: C.muted }}>Cần máy đọc được tiếng Anh (điện thoại, máy tính bảng thường có sẵn).</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {spec && (
-              <Field
-                label={`Mục tiêu (${spec.unit})`} type="number" inputMode="numeric" min={spec.min} max={spec.max}
-                value={goal} onChange={(e) => setGoal(e.target.value)} hint={`Từ ${spec.min} đến ${spec.max}.`}
-              />
-            )}
+      {items.length > 0 && (
+        <form onSubmit={submit} className="space-y-3 rounded-2xl p-3 sm:p-4" style={{ background: C.bg }} data-testid="homework-basket">
+          <h3 className="font-black" style={{ color: C.ink }}>🧺 Giỏ bài · {items.length} bài</h3>
+          <ol className="space-y-3">
+            {items.map((it, i) => <BasketItem key={it.key} item={it} n={i + 1} onChange={(p) => patch(it.key, p)} onDrop={() => drop(it.key)} />)}
+          </ol>
+          <div className="max-w-sm">
             <Field
               label="Hạn nộp" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)}
-              hint={<>Nhắc các em 1 ngày và 2 giờ trước hạn{fromLocalInput(due) ? <> · <b>{dueLabel(fromLocalInput(due), now)}</b></> : null}.</>}
+              hint={<>Chung cho cả giỏ. Nhắc các em 1 ngày và 2 giờ trước hạn{fromLocalInput(due) ? <> · <b>{dueLabel(fromLocalInput(due), now)}</b></> : null}.</>}
             />
           </div>
-          <TextArea
-            label={needsText ? 'Đề bài' : 'Lời dặn thêm (không bắt buộc)'} value={instructions} onChange={(e) => setInstructions(e.target.value)}
-            maxLength={HOMEWORK_LIMITS.instructions}
-            placeholder={kind === 'photo' ? 'VD: Làm bài 3 trang 12 trong vở bài tập, chụp rõ cả trang.' : kind === 'sentences' ? 'VD: Đặt 3 câu với từ mới của buổi.' : ''}
-          />
           <div className="flex flex-wrap gap-2">
-            <Btn type="submit" disabled={busy}>{busy ? 'Đang giao...' : '📝 Giao bài'}</Btn>
-            <Btn kind="ghost" onClick={() => { setKind(null); setError(null) }}>Hủy</Btn>
+            <Btn type="submit" disabled={busy}>{busy ? 'Đang giao...' : `📝 Giao ${items.length} bài`}</Btn>
+            <Btn kind="ghost" onClick={() => { setItems([]); setError(null) }}>Bỏ giỏ</Btn>
           </div>
         </form>
       )}
       {error && <Alert>{error}</Alert>}
       {done && <Alert kind="success">{done}</Alert>}
     </Card>
+  )
+}
+
+function BasketItem({ item, n, onChange, onDrop }: { item: Draft; n: number; onChange: (p: Partial<Draft>) => void; onDrop: () => void }) {
+  const info = HOMEWORK_KIND_INFO[item.kind]
+  const spec = GOALS[item.kind]
+  const handIn = !isAutoKind(item.kind)
+  return (
+    <li className="space-y-3 rounded-2xl p-3" style={{ background: C.white, border: `2px solid ${C.line}` }} data-testid="basket-item">
+      <div className="flex items-start gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-black" style={{ background: C.brandSoft, color: C.brand }}>{n}</span>
+        <div className="min-w-0 flex-1">
+          <p className="font-extrabold" style={{ color: C.ink }}>{info.emoji} {info.label}</p>
+          <p className="text-sm" style={{ color: C.muted }}>{taskText(item.kind, spec ? Number(item.goal) || spec.default : null)}</p>
+          {item.kind === 'listenDay' && <p className="text-sm" style={{ color: C.muted }}>Cần máy đọc được tiếng Anh (điện thoại, máy tính bảng thường có sẵn).</p>}
+        </div>
+        <Btn kind="ghost" size="sm" onClick={onDrop} aria-label={`Bỏ bài ${n} khỏi giỏ`}>✕ Bỏ</Btn>
+      </div>
+      {(spec || handIn) && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {spec && (
+            <Field
+              label={`Mục tiêu (${spec.unit})`} type="number" inputMode="numeric" min={spec.min} max={spec.max}
+              value={item.goal} onChange={(e) => onChange({ goal: e.target.value })} hint={`Từ ${spec.min} đến ${spec.max}.`}
+            />
+          )}
+          {handIn && (
+            <Field
+              label="Tên ngắn (hiện trên bảng)" value={item.title} maxLength={HOMEWORK_LIMITS.title}
+              onChange={(e) => onChange({ title: e.target.value })} placeholder="VD: Bài 3 tr.12" hint="Không bắt buộc. Giúp phân biệt khi có nhiều bài cùng loại."
+            />
+          )}
+        </div>
+      )}
+      <TextArea
+        label={handIn ? 'Đề bài' : 'Lời dặn thêm (không bắt buộc)'} value={item.instructions} onChange={(e) => onChange({ instructions: e.target.value })}
+        maxLength={HOMEWORK_LIMITS.instructions} rows={2}
+        placeholder={item.kind === 'photo' ? 'VD: Làm bài 3 trang 12 trong vở bài tập, chụp rõ cả trang.' : item.kind === 'sentences' ? 'VD: Đặt 3 câu với từ mới của buổi.' : ''}
+      />
+    </li>
   )
 }
 
@@ -273,20 +321,29 @@ function AssignmentRow({ a, now, onChanged, onGrade }: { a: TeacherAssignment; n
   const info = HOMEWORK_KIND_INFO[a.kind]
   const [editing, setEditing] = useState(false)
   const [due, setDue] = useState(() => toLocalInput(a.dueAt))
+  const [title, setTitle] = useState(a.title)
   const { run, busy, error, setError } = useSubmit()
+  const handIn = !isAutoKind(a.kind)
 
-  const saveDue = (e: FormEvent) => {
+  const save = (e: FormEvent) => {
     e.preventDefault()
     const dueAt = fromLocalInput(due)
     if (!dueAt) { setError('Chọn hạn nộp (ngày và giờ).'); return }
+    // Only what changed: an unchanged due time of a piece already past due must not be re-checked.
+    const body = {
+      ...(due !== toLocalInput(a.dueAt) ? { dueAt } : {}),
+      ...(handIn && title.trim() !== a.title ? { title: title.trim() } : {}),
+    }
+    if (!Object.keys(body).length) { setEditing(false); return }
     void run(async () => {
-      await homeworkService.update(a.id, { dueAt })
+      await homeworkService.update(a.id, body)
       await onChanged()
       setEditing(false)
     })
   }
+  const open = () => { setEditing((v) => !v); setDue(toLocalInput(a.dueAt)); setTitle(a.title); setError(null) }
   const remove = () => {
-    if (!window.confirm(`Xóa bài "${info.label}" của buổi này? Các em sẽ không thấy bài này nữa.`)) return
+    if (!window.confirm(`Xóa bài "${pieceName(a)}" của buổi này? Các em sẽ không thấy bài này nữa.`)) return
     void run(async () => { await homeworkService.remove(a.id); await onChanged() })
   }
 
@@ -296,7 +353,9 @@ function AssignmentRow({ a, now, onChanged, onGrade }: { a: TeacherAssignment; n
         <div className="flex min-w-0 items-start gap-3">
           <span className="text-3xl leading-none" aria-hidden="true">{info.emoji}</span>
           <div className="min-w-0 space-y-1">
-            <div className="font-extrabold" style={{ color: C.ink }}>{info.label}</div>
+            <div className="font-extrabold" style={{ color: C.ink }}>
+              {a.title ? <>{a.title} <span className="font-bold" style={{ color: C.muted }}>· {info.label}</span></> : info.label}
+            </div>
             <div className="text-sm" style={{ color: C.muted }}>{taskText(a.kind, a.goal)}</div>
             {a.instructions && <p className="text-sm whitespace-pre-wrap" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{a.instructions}</p>}
             <div className="flex flex-wrap items-center gap-2">
@@ -313,14 +372,15 @@ function AssignmentRow({ a, now, onChanged, onGrade }: { a: TeacherAssignment; n
               ✍️ {a.counts.waiting ? `Chấm ${a.counts.waiting} bài` : 'Xem bài nộp'}
             </Btn>
           )}
-          <Btn size="sm" kind="ghost" onClick={() => { setEditing((v) => !v); setDue(toLocalInput(a.dueAt)); setError(null) }}>Đổi hạn</Btn>
+          <Btn size="sm" kind="ghost" onClick={open}>{handIn ? 'Sửa' : 'Đổi hạn'}</Btn>
           <Btn size="sm" kind="danger" onClick={remove} disabled={busy}>Xóa</Btn>
         </div>
       </div>
       {editing && (
-        <form onSubmit={saveDue} className="flex flex-wrap items-end gap-2">
+        <form onSubmit={save} className="flex flex-wrap items-end gap-2">
+          {handIn && <div className="min-w-48"><Field label="Tên ngắn (hiện trên bảng)" value={title} maxLength={HOMEWORK_LIMITS.title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Bài 3 tr.12" /></div>}
           <div className="min-w-56"><Field label="Hạn nộp mới" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></div>
-          <Btn type="submit" disabled={busy}>Lưu hạn</Btn>
+          <Btn type="submit" disabled={busy}>{handIn ? 'Lưu' : 'Lưu hạn'}</Btn>
         </form>
       )}
       {error && <Alert>{error}</Alert>}
@@ -334,6 +394,7 @@ function ResultsBoard({ board, now, onGrade, onTv }: {
   board: HomeworkBoard; now: number; onGrade: (assignmentId: string, studentId: string) => void; onTv: () => void
 }) {
   const { assignments, students, cells } = board
+  const labels = boardLabels(assignments)
   return (
     <Card className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -352,9 +413,9 @@ function ResultsBoard({ board, now, onGrade, onTv }: {
               <thead>
                 <tr style={{ background: C.bg }}>
                   <th scope="col" className="sticky left-0 z-10 px-3 py-2 text-left font-extrabold" style={{ background: C.bg, color: C.ink }}>Học sinh</th>
-                  {assignments.map((a) => (
-                    <th key={a.id} scope="col" className="px-2 py-2 text-center font-extrabold whitespace-nowrap" style={{ color: C.ink }}>
-                      <span className="mr-1" aria-hidden="true">{HOMEWORK_KIND_INFO[a.kind].emoji}</span>{HOMEWORK_KIND_INFO[a.kind].short}
+                  {assignments.map((a, i) => (
+                    <th key={a.id} scope="col" className="px-2 py-2 text-center font-extrabold whitespace-nowrap" style={{ color: C.ink }} title={pieceName(a)}>
+                      <span className="mr-1" aria-hidden="true">{HOMEWORK_KIND_INFO[a.kind].emoji}</span>{labels[i]}
                       <div className="text-xs font-bold" style={{ color: C.muted }}>{countText(a.counts)}</div>
                     </th>
                   ))}
@@ -367,7 +428,7 @@ function ResultsBoard({ board, now, onGrade, onTv }: {
                   return (
                     <tr key={s.id}>
                       <th scope="row" className="sticky left-0 z-10 px-3 py-1.5 text-left font-extrabold whitespace-nowrap" style={{ background: C.white, color: C.ink, borderTop: `1px solid ${C.line}` }}>{s.name}</th>
-                      {assignments.map((a) => {
+                      {assignments.map((a, i) => {
                         const cell = cells[a.id]?.[s.id]
                         if (!cell) return <td key={a.id} style={{ borderTop: `1px solid ${C.line}` }} />
                         const v = cellView(cell, a.kind, new Date(a.dueAt).getTime() <= now)
@@ -376,7 +437,7 @@ function ResultsBoard({ board, now, onGrade, onTv }: {
                         return (
                           <td key={a.id} className="px-1.5 py-1.5 text-center" style={{ borderTop: `1px solid ${C.line}` }}>
                             {canOpen ? (
-                              <button type="button" onClick={() => onGrade(a.id, s.id)} aria-label={`${v.text} — mở bài ${HOMEWORK_KIND_INFO[a.kind].short} của ${s.name}`}
+                              <button type="button" onClick={() => onGrade(a.id, s.id)} aria-label={`${v.text} — mở bài ${labels[i]} của ${s.name}`}
                                 className="w-full rounded-xl px-2 py-1 font-bold whitespace-nowrap transition hover:brightness-[0.95]" style={TONE[v.tone]}>
                                 {body}
                               </button>
@@ -430,7 +491,7 @@ function GradingCard({ assignmentId, focus, onClose, onChanged }: {
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-black" style={{ color: C.ink }}>✍️ Chấm bài{a ? `: ${HOMEWORK_KIND_INFO[a.kind].label}` : ''}</h2>
+            <h2 className="text-xl font-black" style={{ color: C.ink }}>✍️ Chấm bài{a ? `: ${pieceName(a)}` : ''}</h2>
             {a?.instructions && <p className="text-sm whitespace-pre-wrap" style={{ color: C.muted, overflowWrap: 'anywhere' }}>{a.instructions}</p>}
           </div>
           <Btn kind="ghost" size="sm" onClick={onClose}>Đóng</Btn>

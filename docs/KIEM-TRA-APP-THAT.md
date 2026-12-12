@@ -22,6 +22,8 @@ node scripts/live/smoke.mjs
 - 2 tài khoản cô thử (`kiemtra.a.<mã>@example.com`, `kiemtra.b.<mã>@example.com`) và 3 tài khoản học sinh
   thử (`thu.<mã>.an`, `.binh`, `.chi`). Mật khẩu ngẫu nhiên, không lưu ở đâu → không ai đăng nhập lại được.
 - 2 lớp tên "[THỬ] …" — đã ĐÓNG và không còn học sinh khi lệnh chạy xong (app không có nút xóa lớp).
-- Vài từ, câu trả lời, ⭐, hộp mù, 1 bài tập của các tài khoản thử. Không lớp/học sinh thật nào bị đọc hay đổi.
+- Vài từ, câu trả lời, ⭐, hộp mù, 3 bài tập (1 bài viết câu + 2 bài ảnh vở giao 1 lần) của các tài khoản thử.
+- 1 phiếu tiến độ thử của em An thử — lệnh THU HỒI ngay sau khi kiểm tra, link không mở được nữa; bản ghi tự xóa sau khoảng 2 tháng.
+- Không lớp/học sinh thật nào bị đọc hay đổi.
 
 Lệnh này được chạy thử tự động trong mỗi lần `npm run e2e` (kịch bản `livecheck`, trên dữ liệu tạm trên máy).

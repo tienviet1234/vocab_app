@@ -16,7 +16,7 @@ import {
 import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
 import type { PosCode } from '../utils/dictionaryRules.js'
 
-export type AssignmentLean = Pick<IAssignment, 'classId' | 'date' | 'kind' | 'goal' | 'dueAt' | 'createdAt' | 'instructions'> & { _id: Types.ObjectId }
+export type AssignmentLean = Pick<IAssignment, 'classId' | 'date' | 'kind' | 'goal' | 'dueAt' | 'createdAt' | 'instructions'> & { title?: string } & { _id: Types.ObjectId }
 export type SubmissionLean = Pick<ISubmission, 'assignmentId' | 'studentId' | 'text' | 'photoIds' | 'submittedAt' | 'score' | 'comment' | 'gradedAt' | 'photosDeletedAt'> & { _id: Types.ObjectId }
 
 const LISTEN_MODES = ['listenChoose', 'listenType']

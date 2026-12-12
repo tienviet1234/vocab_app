@@ -17,7 +17,9 @@ Render → dịch vụ **so-tu-api** → **Environment** → **Add Environment V
 Bấm **Save Changes** — Render tự khởi động lại máy chủ (1–3 phút).
 
 ## 3. Kiểm tra
-Đăng nhập 1 tài khoản học sinh có bài chưa làm → trong thẻ "📌 Còn … bài" có nút **🔔 Nhắc em khi sắp hết hạn**. Bấm → máy hỏi → **Cho phép**.
+Chạy `node scripts/live/smoke.mjs` (xem `docs/KIEM-TRA-APP-THAT.md`) — dòng **`PASS 1b reminder keys (VAPID) are set on the server`** là máy chủ đã nhận khóa. `FAIL 1b … chưa có khóa` = Render chưa có đủ 2 biến (hoặc chưa khởi động lại xong); `… không giống khóa công khai` = ô `VAPID_PUBLIC_KEY` dán nhầm (VD dán Private Key, thừa dấu cách). Lệnh chỉ in độ dài + 4 ký tự đầu của khóa công khai, không bao giờ đụng tới Private Key.
+
+Rồi thử trên máy: đăng nhập 1 tài khoản học sinh có bài chưa làm → trong thẻ "📌 Còn … bài" có nút **🔔 Nhắc em khi sắp hết hạn**. Bấm → máy hỏi → **Cho phép**.
 
 ## Cần biết
 - Nhắc 2 lần: **1 ngày trước hạn** và **2 giờ trước hạn**, chỉ cho em chưa làm xong, mỗi lần 1 thông báo gộp mọi bài. Nội dung chỉ là "📌 Em còn N bài sắp hết hạn (tối nay 21:00)." — không có tên, không có đề bài.

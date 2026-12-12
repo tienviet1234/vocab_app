@@ -93,6 +93,16 @@ try {
   })
   check('1 two test teachers, two [THỬ] classes, three test students', !!A?.id && !!B?.id)
 
+  // Reminder keys (docs/NHAC-BAI-TAP.md). Only the PUBLIC key is ever sent out; a valid one is a
+  // P-256 point (65 bytes, first byte 0x04) = 87 base64url chars starting with "B". Never print it whole.
+  const pushKey = await call('GET', '/push-key', an.token)
+  const pk = pushKey.data?.publicKey
+  if (LOCAL) console.log(`INFO  1b reminder keys on the local test server: ${pk ? 'set' : 'none (normal on this machine)'}`)
+  else check('1b reminder keys (VAPID) are set on the server', pushKey.status === 200 && typeof pk === 'string' && /^B[A-Za-z0-9_-]{86}$/.test(pk),
+    pushKey.status !== 200 ? `HTTP ${pushKey.status}`
+      : !pk ? 'chưa có khóa — làm theo docs/NHAC-BAI-TAP.md (thiếu VAPID_PUBLIC_KEY hoặc VAPID_PRIVATE_KEY trên Render)'
+        : `${pk.length} ký tự, bắt đầu "${pk.slice(0, 4)}…"${/^B[A-Za-z0-9_-]{86}$/.test(pk) ? '' : ' — không giống khóa công khai, kiểm tra lại đã dán đúng Public Key chưa'}`)
+
   const words = { apple: 'quả táo', cat: 'con mèo', dog: 'con chó', book: 'quyển sách' }
   const added = await call('POST', '/vocab-words', tA, { classId: A.id, date: today, scope: 'class', kind: 'lesson', items: Object.entries(words).map(([word, meaning]) => ({ word, meaning })) })
   check('2 words saved (built-in dictionary filled IPA / word type)', added.status === 201 && added.data.added.length === 4

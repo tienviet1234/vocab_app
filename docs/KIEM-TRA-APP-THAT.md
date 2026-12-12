@@ -16,6 +16,8 @@ node scripts/live/smoke.mjs
    để tạo tài khoản cô thử; không in ra, không lưu. **Đừng dán mã này vào khung chat.**
 3. Chờ khoảng 1–2 phút (server Render miễn phí có thể đang ngủ, lần đầu chậm).
 4. Cuối cùng in "N/N đạt". Có dòng `FAIL` thì chụp màn hình phần chữ gửi lại.
+   Dòng `1b` kiểm tra máy chủ đã có khóa nhắc bài tập (VAPID, xem `docs/NHAC-BAI-TAP.md`) — chỉ in độ dài
+   và 4 ký tự đầu của khóa CÔNG KHAI.
 
 ## Lệnh để lại gì trên dữ liệu thật
 

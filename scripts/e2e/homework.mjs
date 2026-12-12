@@ -275,6 +275,82 @@ try {
   check('E4 Bình sees each photo under its own name', await ok(bSection.getByText('· Bài 5 tr.14').waitFor({ timeout: 10_000 })) && await bSection.getByText('· Bài 6 tr.15').isVisible()
     && /📌 Còn 5 bài/.test(await bSection.getByRole('heading').textContent()))
   check('E5 phone: the class page with 5 pieces fits the screen', await noHScroll(binh))
+
+  // ── F. One assignment in several parts ("bài nhiều phần", owner 12/12) ──
+  await tile(/Nghe & gõ từ của buổi/).click()
+  check('F1 one piece in the basket: no "bài nhiều phần" choice yet', !(await t.getByTestId('set-choice').count()))
+  await tile(/Chụp vở bài tập/).click()
+  await tile(/Viết câu trong app/).click()
+  const setChoice = t.getByTestId('set-choice')
+  await setChoice.getByRole('checkbox').check()
+  check('F2 ticked: the basket becomes "🎒 Bài nhiều phần · 3 phần", one button "Giao 1 bài · 3 phần"',
+    await t.getByRole('heading', { name: '🎒 Bài nhiều phần · 3 phần' }).isVisible() && await t.getByRole('button', { name: '🎒 Giao 1 bài · 3 phần' }).isVisible()
+    && await basket.nth(0).getByText('Phần 1').isVisible())
+  await basket.nth(1).getByLabel('Đề bài').fill('Làm bài 7 trang 16.')
+  await basket.nth(2).getByLabel('Đề bài').fill('Viết 2 câu.')
+  await t.getByRole('button', { name: '🎒 Giao 1 bài · 3 phần' }).click()
+  check('F3 two handed-in parts are refused (one score per assignment) — nothing given',
+    await t.getByText(/chỉ có 1 phần nộp bài/).isVisible() && await t.getByRole('heading', { name: 'Bài đã giao (5)' }).isVisible())
+  await basket.nth(2).getByRole('button', { name: /Bỏ phần 3/ }).click()
+  await setChoice.getByLabel('Tên bài').fill('Ôn tập cuối buổi')
+  await t.getByRole('button', { name: '🎒 Giao 1 bài · 2 phần' }).click()
+  const setRow = t.getByTestId('set-row')
+  check('F4 given as ONE assignment with 2 parts', await ok(t.getByText(/Đã giao bài nhiều phần "Ôn tập cuối buổi" \(2 phần\)/).waitFor({ timeout: 10_000 }))
+    && await t.getByRole('heading', { name: 'Bài đã giao (6)' }).isVisible() && await setRow.getByTestId('set-part').count() === 2)
+  const setHead = (await boardTable.locator('thead th').allTextContents()).find((h) => h.includes('Ôn tập cuối buổi')) ?? ''
+  check('F5 the board: one 🎒 column for the set; An has 0/2 parts', setHead.includes('🎒') && setHead.includes('2 phần')
+    && (await cellText('Lê Minh An', 'Ôn tập cuối buổi')).includes('0/2 phần'), `${setHead} | ${await cellText('Lê Minh An', 'Ôn tập cuối buổi').catch(() => '')}`)
+  await t.screenshot({ path: path.join(shots, 'F_teacher_set.png'), fullPage: true })
+
+  await binh.reload()
+  await bSection.waitFor({ timeout: 15_000 })
+  const setCard = bSection.getByTestId('homework-set')
+  check('F6 Bình: the set is ONE card with its 2 parts, each with a button ("📌 Còn 6 bài")',
+    await ok(setCard.waitFor({ timeout: 10_000 })) && await setCard.getByTestId('set-part').count() === 2
+    && /📌 Còn 6 bài/.test(await bSection.getByRole('heading').first().textContent()) && await setCard.getByText(/Đã xong 0\/2 phần/).isVisible())
+  await binh.screenshot({ path: path.join(shots, 'F_student_set.png'), fullPage: true })
+  await setCard.getByRole('link').filter({ hasText: 'Nộp ảnh' }).click()
+  const banner = binh.getByTestId('set-banner')
+  check('F7 the hand-in page says which part it is and what is left',
+    await ok(banner.waitFor({ timeout: 15_000 })) && /Đây là phần 2\/2 · còn 2 phần chưa xong/.test(await banner.textContent())
+    && await binh.getByText(/Xong đủ các phần đúng hạn: \+20⭐/).isVisible())
+  await binh.getByTestId('photo-input').setInputFiles({ name: 'vo2.png', mimeType: 'image/png', buffer: Buffer.from(await bigPhoto(binh), 'base64') })
+  await binh.getByRole('img', { name: 'Ảnh 1' }).waitFor({ timeout: 30_000 })
+  await binh.getByRole('button', { name: '📤 Nộp bài' }).click()
+  await binh.getByText(/Đã nộp! Cô chấm xong/).waitFor({ timeout: 10_000 })
+  check('F8 handed in: the part is ✍️, the set still has 1 part left (no box, no +20⭐ yet)',
+    await ok(binh.waitForFunction(() => /còn 1 phần chưa xong/.test(document.querySelector('[data-testid=set-banner]')?.textContent ?? ''), null, { timeout: 10_000 }))
+    && !(await binh.getByTestId('hw-box').count()))
+  await binh.screenshot({ path: path.join(shots, 'F_set_hand_in.png'), fullPage: true })
+
+  await t.reload()
+  await boardTable.waitFor({ timeout: 15_000 })
+  check('F9 the board: Bình 1/2 parts on the set', (await cellText('Trần Thanh Bình', 'Ôn tập cuối buổi')).includes('1/2 phần'), await cellText('Trần Thanh Bình', 'Ôn tập cuối buổi'))
+  await boardTable.locator('tbody tr').filter({ has: t.getByRole('rowheader', { name: 'Trần Thanh Bình' }) }).getByRole('button', { name: /mở bài Ôn tập cuối buổi của Trần Thanh Bình/ }).click()
+  const setSub = t.getByTestId('submission').first()
+  await setSub.waitFor({ timeout: 15_000 })
+  check('F10 grading the set opens its handed-in part, marked as the ONE score of the set',
+    await t.getByRole('heading', { name: /Chấm bài: 🎒 Ôn tập cuối buổi/ }).isVisible() && await t.getByText(/điểm chung của cả bài nhiều phần/).isVisible())
+  await setSub.getByRole('button', { name: '8', exact: true }).click()
+  await setSub.getByRole('button', { name: 'Lưu điểm' }).click()
+  await setSub.getByText('✓ Đã lưu').waitFor({ timeout: 10_000 })
+  await t.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await setRow.getByRole('button', { name: 'Xóa cả bài' }).click()
+  check('F11 a set somebody handed in cannot be deleted', await ok(setRow.getByText(/em nộp bài nhiều phần này/).waitFor({ timeout: 10_000 })))
+  await t.getByRole('button', { name: '📺 Chiếu lên TV' }).click()
+  await tv.waitFor({ timeout: 10_000 })
+  check('F12 TV: the set is one mark "🎒 Ôn tập cuối buổi (2 phần)"', (await tv.textContent()).includes('🎒 Ôn tập cuối buổi (2 phần)'))
+  await t.keyboard.press('Escape')
+  await tv.waitFor({ state: 'hidden', timeout: 5000 })
+
+  await an.goto(`${BASE}/app`)
+  await dueCard.waitFor({ timeout: 15_000 })
+  check('F13 An (phone) home: the set is one line "còn 2/2 phần"; the page fits the screen',
+    await ok(dueCard.getByText(/Ôn tập cuối buổi · còn 2\/2 phần/).waitFor({ timeout: 10_000 })) && await noHScroll(an))
+  await openClass(an)
+  await section.getByTestId('homework-set').waitFor({ timeout: 15_000 })
+  check('F14 phone: the class page with the set card fits the screen', await noHScroll(an))
+  await an.screenshot({ path: path.join(shots, 'F_student_phone.png'), fullPage: true })
 } catch (err) {
   check('SCENARIO CRASHED', false, String(err).split('\n').slice(0, 3).join(' '))
   for (const [i, p] of pages.entries()) await p.screenshot({ path: path.join(shots, `CRASH_${i}.png`), fullPage: true }).catch(() => {})

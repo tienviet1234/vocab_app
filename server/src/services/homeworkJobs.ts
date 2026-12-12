@@ -7,7 +7,7 @@
 import { Types } from 'mongoose'
 import { ClassModel } from '../models/Class.js'
 import { Assignment, PushSubscriptionModel, ReminderLog, Submission, SubmissionPhoto } from '../models/Homework.js'
-import { classProgress } from './homeworkProgress.js'
+import { classProgress, unitStatusOf, unitsOf } from './homeworkProgress.js'
 import { webPushSender, type PushSender } from './push.js'
 import { PHOTO_KEEP_DAYS_AFTER_GRADING, reminderText, remindersDue } from '../utils/homeworkRules.js'
 
@@ -33,9 +33,12 @@ export async function sendDueReminders(now = new Date(), sender: PushSender | nu
     if (!cls) continue
     const students = cls.studentIds.map(String)
     const { statuses } = await classProgress(cls, list, students)
-    for (const a of list) {
+    // A "bài nhiều phần" is reminded as ONE assignment (its parts share the due time) while any
+    // part is left; recorded on its first part.
+    for (const unit of unitsOf(list)) {
+      const a = { ...unit.parts[0], createdAt: unit.createdAt }
       for (const student of students) {
-        if (statuses.get(String(a._id))?.get(student)?.state !== 'missing') continue
+        if (unitStatusOf(unit, statuses, student)?.state !== 'missing') continue
         const { send, mark } = remindersDue(a, now, handled.get(`${String(a._id)}|${student}`) ?? new Set())
         if (!mark.length) continue
         // Recorded BEFORE sending: two servers (or two runs) can never both send it.

@@ -173,9 +173,13 @@ export const assignmentBundleBody = z.object({
     title: assignmentTitle.optional(),
     instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
   })).min(1, 'Chọn ít nhất 1 bài để giao.').max(HOMEWORK_LIMITS.perBundle, `Mỗi lần giao tối đa ${HOMEWORK_LIMITS.perBundle} bài.`),
+  /** The pieces are the parts of ONE "bài nhiều phần" (homeworkRules.ts bundleProblem). */
+  set: z.object({ title: assignmentTitle.optional() }).optional(),
 })
 export const assignmentUpdateBody = z.object({
   title: assignmentTitle.optional(),
+  /** Name of the "bài nhiều phần" this piece is a part of (changed on every part). */
+  setTitle: assignmentTitle.optional(),
   dueAt: isoDateTime.optional(),
   instructions: z.string().max(HOMEWORK_LIMITS.instructions).optional(),
   goal: z.number().int().optional(),

@@ -9,7 +9,7 @@ import { homeworkService, type AssignmentDetail, type Submission } from '@/lib/h
 import { PHOTO_SHRINK, shrinkPicture } from '@/lib/imageShrink'
 import { pictureSrc } from '@/lib/vocabService'
 import { useSubmit } from '@/lib/useSubmit'
-import { HOMEWORK_KIND_INFO, formatScore, taskText, timeAndDay } from '@/business/homeworkView'
+import { HOMEWORK_KIND_INFO, SET_EMOJI, actionFor, formatScore, pieceName, taskText, timeAndDay } from '@/business/homeworkView'
 import { longDayLabel } from '@/business/lessonDays'
 import { HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, dueLabel, handInProblem, urgencyOf } from '../../../server/src/utils/homeworkRules'
 import { POINTS } from '../../../server/src/utils/pointsRules'
@@ -50,6 +50,8 @@ export function HandInPage() {
         </span>
       </header>
 
+      {a.set && <SetBanner a={a} set={a.set} />}
+
       <Card className="space-y-2">
         <h2 className="text-lg font-black" style={{ color: C.ink }}>Đề bài</h2>
         <p className="text-lg font-semibold whitespace-pre-wrap" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{a.instructions || taskText(a.kind, a.goal)}</p>
@@ -57,6 +59,49 @@ export function HandInPage() {
 
       {graded ? <GradedResult a={a} sub={a.submission!} /> : <HandInForm key={a.id} a={a} now={now} />}
     </div>
+  )
+}
+
+/**
+ * This page is one part of a "bài nhiều phần": the set's name, where this part sits, the other
+ * parts (done or with a button to do them), and that +20 ⭐ / the score are for the whole set.
+ */
+function SetBanner({ a, set }: { a: AssignmentDetail; set: NonNullable<AssignmentDetail['set']> }) {
+  const n = set.parts.findIndex((p) => p.id === a.id) + 1
+  const left = set.parts.filter((p) => (p.status?.state ?? 'missing') === 'missing').length
+  return (
+    <section className="space-y-3 rounded-3xl p-4" style={{ background: C.sunSoft }} data-testid="set-banner" aria-labelledby="set-banner-title">
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-2xl" style={{ background: C.white }} aria-hidden="true">{SET_EMOJI}</span>
+        <div className="min-w-0">
+          <h2 id="set-banner-title" className="font-black" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{set.name}</h2>
+          <p className="text-sm font-bold" style={{ color: C.ink }}>
+            Đây là phần {n}/{set.parts.length} · {left ? `còn ${left} phần chưa xong` : 'đã đủ các phần'}
+          </p>
+        </div>
+      </div>
+      <ul className="space-y-1.5">
+        {set.parts.map((p, i) => {
+          const st = p.status?.state ?? 'missing'
+          const info = HOMEWORK_KIND_INFO[p.kind]
+          const here = p.id === a.id
+          const action = actionFor(p.kind, p.classId, p.date, p.id)
+          return (
+            <li key={p.id} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: C.white, border: `2px solid ${here ? C.brand : C.white}` }}>
+              <span className="w-6 shrink-0 text-center font-black" style={{ color: st === 'missing' ? C.muted : C.mintInk }} aria-hidden="true">{st === 'done' ? '✓' : st === 'waiting' ? '✍️' : i + 1}</span>
+              <span className="min-w-0 flex-1 font-bold" style={{ color: C.ink }}>
+                {info.emoji} {pieceName(p)}{here ? <span style={{ color: C.brand }}> · phần này</span> : ''}
+                <span className="sr-only">: {st === 'done' ? 'đã xong' : st === 'waiting' ? 'đã nộp' : 'chưa xong'}</span>
+              </span>
+              {!here && st === 'missing' && <Link to={action.to} className="shrink-0 text-sm font-extrabold" style={{ color: C.brand }}>{action.label} →</Link>}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-sm font-semibold" style={{ color: C.ink }}>
+        Làm đủ {set.parts.length} phần đúng hạn: +{POINTS.homeworkOnTime}⭐ một lần. Điểm cô chấm phần nộp bài là điểm chung của cả bài.
+      </p>
+    </section>
   )
 }
 
@@ -167,7 +212,7 @@ function HandInForm({ a, now }: { a: AssignmentDetail; now: number }) {
         <Btn size="lg" onClick={handIn} disabled={send.busy || photo.busy}>
           {send.busy ? 'Đang nộp...' : handedIn ? '💾 Lưu bài đã sửa' : '📤 Nộp bài'}
         </Btn>
-        {!handedIn && !late && <span className="font-bold" style={{ color: C.mintInk }}>Nộp đúng hạn: +{POINTS.homeworkOnTime}⭐</span>}
+        {!handedIn && !late && <span className="font-bold" style={{ color: C.mintInk }}>{a.set ? `Xong đủ các phần đúng hạn: +${POINTS.homeworkOnTime}⭐` : `Nộp đúng hạn: +${POINTS.homeworkOnTime}⭐`}</span>}
       </div>
       {send.error && <Alert>{send.error}</Alert>}
       {justHandedIn ? (
@@ -191,7 +236,10 @@ function HandInForm({ a, now }: { a: AssignmentDetail; now: number }) {
 }
 
 function GradedResult({ a, sub }: { a: AssignmentDetail; sub: Submission }) {
-  const late = a.status?.late ?? false
+  // A part of a set: the +20 ⭐ is the whole set's (every part done on time).
+  const whole = a.set ? a.set.status : a.status
+  const late = whole?.late ?? false
+  const setLeft = !!a.set && (whole?.state ?? 'missing') === 'missing'
   return (
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center gap-4">
@@ -200,9 +248,10 @@ function GradedResult({ a, sub }: { a: AssignmentDetail; sub: Submission }) {
           <span className="text-sm font-extrabold" style={{ color: C.ink }}>điểm</span>
         </div>
         <div className="space-y-1">
-          <h2 className="text-xl font-black" style={{ color: C.ink }}>Cô đã chấm bài của em</h2>
-          <span className="inline-block rounded-full px-2.5 py-0.5 text-sm font-extrabold" style={TONE[late ? 'late' : 'done']}>
-            {late ? '🕒 Nộp muộn' : `✅ Nộp đúng hạn · +${POINTS.homeworkOnTime}⭐`}
+          <h2 className="text-xl font-black" style={{ color: C.ink }}>{a.set ? 'Cô đã chấm — điểm chung của cả bài' : 'Cô đã chấm bài của em'}</h2>
+          <span className="inline-block rounded-full px-2.5 py-0.5 text-sm font-extrabold" style={TONE[setLeft ? 'missing' : late ? 'late' : 'done']}>
+            {setLeft ? `Còn phần khác chưa xong — làm nốt để nhận +${POINTS.homeworkOnTime}⭐`
+              : late ? (a.set ? '🕒 Xong muộn' : '🕒 Nộp muộn') : `✅ ${a.set ? 'Xong cả bài' : 'Nộp'} đúng hạn · +${POINTS.homeworkOnTime}⭐`}
           </span>
         </div>
       </div>

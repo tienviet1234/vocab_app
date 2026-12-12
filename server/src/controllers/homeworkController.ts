@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express'
+import { Types } from 'mongoose'
 import { ClassModel } from '../models/Class.js'
 import { User } from '../models/User.js'
 import { VocabWord } from '../models/VocabWord.js'
@@ -6,7 +7,7 @@ import { Assignment, HomeworkCompletion, Submission, SubmissionPhoto } from '../
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { badRequest, conflict, created, forbidden, notFound, ok } from '../utils/response.js'
 import {
-  DAY_WORD_KINDS, FOLLOW_UP_DAYS, bundleProblem, type BundleItem, HOMEWORK_LIMITS, homeworkFollowUps, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkStatus,
+  DAY_WORD_KINDS, FOLLOW_UP_DAYS, bundleProblem, type BundleItem, type BundleSet, HOMEWORK_LIMITS, homeworkFollowUps, dueChangeProblem, goalChangeProblem, goalOf, goalProblem, handInProblem, isAutoKind, scoreProblem, type HomeworkStatus,
 } from '../utils/homeworkRules.js'
 import { isValidLessonDate } from '../utils/vocabRules.js'
 import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
@@ -14,7 +15,7 @@ import { imageProblem, sniffImageType } from '../utils/imageRules.js'
 import { grantHomeworkBoxes } from './boxController.js'
 import { isValidPhotoSignature, photoUrlOf } from '../utils/imageSign.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
-import { classProgress, type AssignmentLean, type SubmissionLean } from '../services/homeworkProgress.js'
+import { classProgress, unitStatusOf, unitsOf, type AssignmentLean, type SubmissionLean } from '../services/homeworkProgress.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
 const userOf = (req: Request) => (req as AuthRequest).user!
@@ -37,6 +38,7 @@ function assignmentView(a: AssignmentLean) {
   return {
     id: String(a._id), classId: String(a.classId), date: a.date, kind: a.kind, goal: goalOf(a.kind, a.goal),
     title: a.title ?? '', instructions: a.instructions ?? '', dueAt: a.dueAt, createdAt: a.createdAt,
+    setId: a.setId ? String(a.setId) : null, setTitle: a.setTitle ?? '',
   }
 }
 
@@ -84,7 +86,10 @@ export const listAssignments = asyncHandler(async (req: Request, res: Response) 
   }))
 })
 
-/** GET /api/me/homework — the student's homework not done yet, every class (home page card). */
+/**
+ * GET /api/me/homework — the student's homework not done yet, every class (home page card).
+ * Pieces; the parts of one "bài nhiều phần" share `setId` (the app shows them as one).
+ */
 export const myHomework = asyncHandler(async (req: Request, res: Response) => {
   const me = userOf(req).id
   await grantHomeworkBoxes(me)
@@ -95,9 +100,10 @@ export const myHomework = asyncHandler(async (req: Request, res: Response) => {
   for (const cls of classes) {
     const assignments = await Assignment.find({ classId: cls._id, date: { $gte: since } }).lean()
     const { statuses } = await classProgress(cls, assignments, [me])
-    for (const a of assignments) {
-      const status = statuses.get(String(a._id))?.get(me)
-      if (status?.state === 'missing') out.push({ ...assignmentView(a), className: cls.name, status })
+    // A "bài nhiều phần" not finished comes with ALL its parts (the card shows which are left).
+    for (const unit of unitsOf(assignments)) {
+      if (unitStatusOf(unit, statuses, me)?.state !== 'missing') continue
+      for (const a of unit.parts) out.push({ ...assignmentView(a), className: cls.name, status: statuses.get(String(a._id))!.get(me)! })
     }
   }
   out.sort((x, y) => new Date(x.dueAt).getTime() - new Date(y.dueAt).getTime())
@@ -109,7 +115,7 @@ export const myHomework = asyncHandler(async (req: Request, res: Response) => {
  * checked first (bundleProblem): nothing is given unless all are fine. Replies itself on a
  * problem and returns null.
  */
-async function giveBundle(req: Request, res: Response, classId: string, date: string, dueAtRaw: string, items: BundleItem[]) {
+async function giveBundle(req: Request, res: Response, classId: string, date: string, dueAtRaw: string, items: BundleItem[], set?: BundleSet | null) {
   const ctx = await classFor(req, classId)
   if (!ctx) { notFound(res, 'Không tìm thấy lớp.'); return null }
   if (!ctx.isTeacher) { forbidden(res, 'Đây không phải lớp của bạn.'); return null }
@@ -123,16 +129,17 @@ async function giveBundle(req: Request, res: Response, classId: string, date: st
   const boxes = posBoxesOf(ctx.cls)
   const issue = bundleProblem(items, {
     given: given.map((g) => g.kind), dayWords: words.length, sortableWords: words.filter((w) => isSortable(w.pos, boxes)).length,
-  })
+  }, set)
   if (issue) {
     if (/đã có bài loại này/.test(issue)) conflict(res, issue, 'DUPLICATE')
     else badRequest(res, issue)
     return null
   }
   // One insert: every piece is valid (checked above + schema), so they go in together.
+  const setPart = set ? { setId: new Types.ObjectId(), setTitle: set.title?.trim() ?? '' } : {}
   const docs = await Assignment.insertMany(items.map((i) => ({
     classId: ctx.cls._id, date, kind: i.kind, ...(i.goal != null ? { goal: i.goal } : {}),
-    title: i.title?.trim() ?? '', instructions: i.instructions?.trim() ?? '', dueAt, createdBy: ctx.userId,
+    title: i.title?.trim() ?? '', instructions: i.instructions?.trim() ?? '', dueAt, createdBy: ctx.userId, ...setPart,
   })))
   return docs.map((d) => assignmentView(d.toObject()))
 }
@@ -144,10 +151,13 @@ export const createAssignment = asyncHandler(async (req: Request, res: Response)
   if (views) created(res, views[0])
 })
 
-/** POST /api/classes/:id/assignments { date, dueAt, items } — several pieces for one lesson day at once. */
+/**
+ * POST /api/classes/:id/assignments { date, dueAt, items, set? } — several pieces for one lesson
+ * day at once; with `set` they are the parts of ONE "bài nhiều phần".
+ */
 export const createAssignmentBundle = asyncHandler(async (req: Request, res: Response) => {
-  const body = req.body as { date: string; dueAt: string; items: BundleItem[] }
-  const views = await giveBundle(req, res, String(req.params.id), body.date, body.dueAt, body.items)
+  const body = req.body as { date: string; dueAt: string; items: BundleItem[]; set?: BundleSet }
+  const views = await giveBundle(req, res, String(req.params.id), body.date, body.dueAt, body.items, body.set ?? null)
   if (views) created(res, views)
 })
 
@@ -169,17 +179,23 @@ async function doneCount(loaded: { a: AssignmentLean; cls: Parameters<typeof cla
   return [...(statuses.get(id)?.values() ?? [])].filter((st) => st.state !== 'missing').length
 }
 
-/** PUT /api/assignments/:id { title?, dueAt?, instructions?, goal? } */
+/**
+ * PUT /api/assignments/:id { title?, dueAt?, instructions?, goal?, setTitle? } — the due time and
+ * `setTitle` of a "bài nhiều phần" are the whole set's: changed on every part.
+ */
 export const updateAssignment = asyncHandler(async (req: Request, res: Response) => {
   const loaded = await loadAssignment(req, res, 'teacher')
   if (!loaded) return
-  const body = req.body as { title?: string; dueAt?: string; instructions?: string; goal?: number }
+  const body = req.body as { title?: string; dueAt?: string; instructions?: string; goal?: number; setTitle?: string }
+  if (body.setTitle !== undefined && !loaded.a.setId) { badRequest(res, 'Bài này không phải bài nhiều phần.'); return }
   const set: Record<string, unknown> = {}
+  const whole: Record<string, unknown> = {}
   if (body.title !== undefined) set.title = body.title.trim()
+  if (body.setTitle !== undefined) whole.setTitle = body.setTitle.trim()
   if (body.dueAt !== undefined) {
     const issue = dueChangeProblem(loaded.a.dueAt, body.dueAt, Date.now())
     if (issue) { badRequest(res, issue); return }
-    set.dueAt = new Date(body.dueAt)
+    whole.dueAt = new Date(body.dueAt)
   }
   if (body.instructions !== undefined) set.instructions = body.instructions.trim()
   if (body.goal !== undefined) {
@@ -187,25 +203,37 @@ export const updateAssignment = asyncHandler(async (req: Request, res: Response)
     if (issue) { badRequest(res, issue); return }
     set.goal = body.goal
   }
+  if (Object.keys(whole).length) {
+    if (loaded.a.setId) await Assignment.updateMany({ setId: loaded.a.setId }, { $set: whole })
+    else Object.assign(set, whole)
+  }
   const updated = await Assignment.findOneAndUpdate({ _id: loaded.a._id }, { $set: set }, { new: true }).lean()
   ok(res, assignmentView(updated!))
 })
 
-/** DELETE /api/assignments/:id — refused once a student has handed something in (their work would be lost). */
+/**
+ * DELETE /api/assignments/:id — refused once a student has handed something in (their work would
+ * be lost). A part of a "bài nhiều phần" deletes the WHOLE set (checked on every part).
+ */
 export const deleteAssignment = asyncHandler(async (req: Request, res: Response) => {
   const loaded = await loadAssignment(req, res, 'teacher')
   if (!loaded) return
-  const handedIn = await Submission.countDocuments({ assignmentId: loaded.a._id, $or: [{ submittedAt: { $ne: null } }, { 'photoIds.0': { $exists: true } }, { text: { $ne: '' } }] })
-  if (handedIn) { conflict(res, `Đã có ${handedIn} em nộp bài này — không xóa được (sẽ mất bài của các em). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
-  // App kinds have no hand-in: deleting one somebody already finished would take their ⭐ back.
-  const done = isAutoKind(loaded.a.kind) ? await doneCount(loaded) : 0
-  if (done) { conflict(res, `Đã có ${done} em làm xong bài này — không xóa được (các em sẽ mất ⭐ đã có). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
-  const drafts = await Submission.find({ assignmentId: loaded.a._id }, '_id').lean()
+  const parts = loaded.a.setId ? await Assignment.find({ setId: loaded.a.setId }).lean() : [loaded.a]
+  const ids = parts.map((p) => p._id)
+  const what = loaded.a.setId ? 'bài nhiều phần này' : 'bài này'
+  const handedIn = await Submission.countDocuments({ assignmentId: { $in: ids }, $or: [{ submittedAt: { $ne: null } }, { 'photoIds.0': { $exists: true } }, { text: { $ne: '' } }] })
+  if (handedIn) { conflict(res, `Đã có ${handedIn} em nộp ${what} — không xóa được (sẽ mất bài của các em). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
+  // App kinds have no hand-in: deleting one somebody already finished would take their ⭐ back
+  // (a part done counts too: the set's ⭐ would be gone with it).
+  let done = 0
+  for (const p of parts) if (isAutoKind(p.kind)) done = Math.max(done, await doneCount({ a: p, cls: loaded.cls }))
+  if (done) { conflict(res, `Đã có ${done} em làm xong ${loaded.a.setId ? 'phần của ' : ''}${what} — không xóa được (các em sẽ mất ⭐ đã có). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
+  const drafts = await Submission.find({ assignmentId: { $in: ids } }, '_id').lean()
   await SubmissionPhoto.deleteMany({ submissionId: { $in: drafts.map((d) => d._id) } })
-  await Submission.deleteMany({ assignmentId: loaded.a._id })
-  await HomeworkCompletion.deleteMany({ assignmentId: loaded.a._id })
-  await Assignment.deleteOne({ _id: loaded.a._id })
-  ok(res, { id: String(loaded.a._id) })
+  await Submission.deleteMany({ assignmentId: { $in: ids } })
+  await HomeworkCompletion.deleteMany({ assignmentId: { $in: ids } })
+  await Assignment.deleteMany({ _id: { $in: ids } })
+  ok(res, { id: String(loaded.a._id), ids: ids.map(String) })
 })
 
 /**
@@ -249,13 +277,17 @@ export const homeworkFollowUpList = asyncHandler(async (req: Request, res: Respo
     Assignment.find({ classId: ctx.cls._id, dueAt: { $gte: new Date(now - FOLLOW_UP_DAYS * 86_400_000), $lt: new Date(now) } }).lean(),
     User.find({ _id: { $in: ctx.cls.studentIds } }, 'name').lean(),
   ])
+  // Every part of a set shares its due time, so the window takes whole sets.
   const { statuses } = await classProgress(ctx.cls, assignments, students.map((s) => String(s._id)))
+  const units = unitsOf(assignments)
+  const byId = new Map(units.map((u) => [u.id, u]))
   ok(res, {
     days: FOLLOW_UP_DAYS,
     students: homeworkFollowUps({
-      assignments: assignments.map((a) => ({ id: String(a._id), kind: a.kind, date: a.date, dueAt: a.dueAt })),
+      // A "bài nhiều phần" counts once (unitsOf), named by the set.
+      assignments: units.map((u) => ({ id: u.id, kind: u.parts[0].kind, date: u.date, dueAt: u.dueAt, set: u.isSet ? u.name : null })),
       students: students.map((s) => ({ id: String(s._id), name: s.name })),
-      status: (a, s) => statuses.get(a)?.get(s),
+      status: (unitId, s) => { const u = byId.get(unitId); return u ? unitStatusOf(u, statuses, s) : undefined },
       now,
     }),
   })
@@ -311,11 +343,18 @@ export const getAssignment = asyncHandler(async (req: Request, res: Response) =>
   const loaded = await loadAssignment(req, res, 'member')
   if (!loaded) return
   if (!loaded.isStudent) { ok(res, { ...assignmentView(loaded.a), className: loaded.cls.name }); return }
-  const { statuses, submissions } = await classProgress(loaded.cls, [loaded.a], [loaded.userId])
+  // A part of a "bài nhiều phần": the other parts come too (the page says what is left).
+  const parts = loaded.a.setId ? await Assignment.find({ setId: loaded.a.setId }).sort({ _id: 1 }).lean() : [loaded.a]
+  const { statuses, submissions } = await classProgress(loaded.cls, parts, [loaded.userId])
   const id = String(loaded.a._id)
+  const unit = loaded.a.setId ? unitsOf(parts)[0] : null
   ok(res, {
     ...assignmentView(loaded.a), className: loaded.cls.name,
     status: statuses.get(id)?.get(loaded.userId), submission: submissionView(submissions.get(id)?.get(loaded.userId)),
+    set: unit ? {
+      id: unit.id, name: unit.name, status: unitStatusOf(unit, statuses, loaded.userId),
+      parts: unit.parts.map((p) => ({ ...assignmentView(p), status: statuses.get(String(p._id))?.get(loaded.userId) })),
+    } : null,
   })
 })
 

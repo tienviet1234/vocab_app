@@ -14,7 +14,7 @@ import {
 } from '../utils/pointsRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
 import { Assignment, HomeworkCompletion, Submission } from '../models/Homework.js'
-import { classProgress } from '../services/homeworkProgress.js'
+import { classProgress, unitStatusOf, unitsOf } from '../services/homeworkProgress.js'
 import { onTimeBonusAt } from '../utils/homeworkRules.js'
 import { wornFrame } from '../utils/collectionRules.js'
 
@@ -75,9 +75,12 @@ async function homeworkDays(studentIds: Types.ObjectId[], classId?: Types.Object
     if (!assignments.length) continue
     const students = classId ? cls.studentIds.map(String).filter((s) => wanted.has(s)) : [...wanted]
     const { statuses } = await classProgress(cls, assignments, students)
-    for (const a of assignments) {
-      for (const [student, status] of statuses.get(String(a._id)) ?? []) {
-        const at = onTimeBonusAt(status, a.createdAt)
+    // A "bài nhiều phần" earns its +20 ⭐ once, when every part is done on time.
+    for (const unit of unitsOf(assignments)) {
+      for (const student of students) {
+        const status = unitStatusOf(unit, statuses, student)
+        if (!status) continue
+        const at = onTimeBonusAt(status, unit.createdAt)
         if (at === null) continue
         const k = `${student}|${dayInZone(new Date(at))}`
         counts.set(k, (counts.get(k) ?? 0) + 1)

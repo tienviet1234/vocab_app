@@ -15,6 +15,10 @@ export interface Assignment {
   instructions: string
   dueAt: string
   createdAt: string
+  /** Part of a "bài nhiều phần": the parts share it (and the name, day and due time). */
+  setId: string | null
+  /** The set's own name; '' = "Bài tập buổi dd/mm" (setName). */
+  setTitle: string
 }
 export interface AssignmentCounts { students: number; handedIn: number; waiting: number; late: number }
 export interface SubmissionPhoto { id: string; url: string }
@@ -47,10 +51,12 @@ export interface AssignmentDetail extends Assignment {
   className: string
   status?: HomeworkStatus
   submission?: Submission | null
+  /** Student, part of a "bài nhiều phần": the whole set and every part's status. */
+  set?: { id: string; name: string; status?: HomeworkStatus; parts: (Assignment & { status?: HomeworkStatus })[] } | null
 }
 export interface NewPiece { kind: HomeworkKind; goal?: number; title?: string; instructions?: string }
-/** Several pieces for one lesson day, one due time ("giỏ bài"). */
-export interface NewBundle { date: string; dueAt: string; items: NewPiece[] }
+/** Several pieces for one lesson day, one due time ("giỏ bài"); with `set`: ONE "bài nhiều phần". */
+export interface NewBundle { date: string; dueAt: string; items: NewPiece[]; set?: { title?: string } }
 
 const data = <T,>(p: Promise<{ data: { data: T } }>) => p.then((r) => r.data.data)
 
@@ -65,8 +71,10 @@ export const homeworkService = {
   board: (classId: string, date: string) => data<HomeworkBoard>(api.get(`/classes/${classId}/homework-board`, { params: { date } })),
   get: (id: string) => data<AssignmentDetail>(api.get(`/assignments/${id}`)),
   give: (classId: string, body: NewBundle) => data<Assignment[]>(api.post(`/classes/${classId}/assignments`, body)),
-  update: (id: string, body: { title?: string; dueAt?: string; instructions?: string; goal?: number }) => data<Assignment>(api.put(`/assignments/${id}`, body)),
-  remove: (id: string) => data<{ id: string }>(api.delete(`/assignments/${id}`)),
+  /** `dueAt` / `setTitle` of a part of a set change the whole set. */
+  update: (id: string, body: { title?: string; dueAt?: string; instructions?: string; goal?: number; setTitle?: string }) => data<Assignment>(api.put(`/assignments/${id}`, body)),
+  /** A part of a set deletes the whole set (`ids`). */
+  remove: (id: string) => data<{ id: string; ids: string[] }>(api.delete(`/assignments/${id}`)),
   submissions: (id: string) => data<{ assignment: Assignment; submissions: GradingSubmission[] }>(api.get(`/assignments/${id}/submissions`)),
   grade: (submissionId: string, score: number, comment: string) => data<Submission>(api.put(`/submissions/${submissionId}/grade`, { score, comment })),
   /** `base64` = the photo already shrunk on this device (lib/imageShrink.ts, PHOTO_SHRINK). */

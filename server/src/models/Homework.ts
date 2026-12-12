@@ -12,6 +12,13 @@ export interface IAssignment extends Document {
   /** Short name ("Bài 3 tr.12"); '' = the kind's label. */
   title: string
   instructions: string
+  /**
+   * Part of a "bài nhiều phần": every part has the same `setId` (made when given), name, day
+   * and due time; the student sees them as one assignment (homeworkRules.ts unitStatus).
+   * null = a lone piece (every assignment given before 12/12).
+   */
+  setId?: Types.ObjectId | null
+  setTitle?: string
   dueAt: Date
   createdBy: Types.ObjectId
   createdAt: Date
@@ -26,6 +33,8 @@ const AssignmentSchema = new Schema<IAssignment>(
     goal: { type: Number },
     title: { type: String, default: '', trim: true, maxlength: HOMEWORK_LIMITS.title },
     instructions: { type: String, default: '', trim: true, maxlength: HOMEWORK_LIMITS.instructions },
+    setId: { type: Schema.Types.ObjectId, default: null },
+    setTitle: { type: String, default: '', trim: true, maxlength: HOMEWORK_LIMITS.title },
     dueAt: { type: Date, required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
@@ -33,6 +42,7 @@ const AssignmentSchema = new Schema<IAssignment>(
 )
 AssignmentSchema.index({ classId: 1, date: -1 })
 AssignmentSchema.index({ dueAt: 1 })
+AssignmentSchema.index({ setId: 1 }, { sparse: true })
 
 export const Assignment = model<IAssignment>('Assignment', AssignmentSchema)
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   allWordsCompletion, bundleProblem, columnLabels, defaultDueAt, HOMEWORK_LIMITS, homeworkFollowUps, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
-  reminderText, remindersDue, scoreProblem, shareCompletion, speedCompletion, statusOf, urgencyOf, wordsNeeded,
+  reminderText, remindersDue, scoreProblem, setName, shareCompletion, speedCompletion, statusOf, homeworkUnits, unitStatus, urgencyOf, wordsNeeded,
+  type HomeworkStatus,
 } from './homeworkRules'
 
 const at = (s: string) => new Date(s).getTime()
@@ -240,5 +241,70 @@ describe('giving several pieces at once', () => {
     expect(columnLabels([{ kind: 'photo' }, { kind: 'speed' }, { kind: 'photo', title: '' }, { kind: 'photo', title: ' Bài 5 tr.14 ' }], short))
       .toEqual(['Ảnh vở 1', 'Ôn nhanh', 'Ảnh vở 2', 'Bài 5 tr.14'])
     expect(columnLabels([{ kind: 'photo' }, { kind: 'photo', title: 'Bài 3' }], short)).toEqual(['Ảnh vở', 'Bài 3'])
+  })
+})
+
+describe('"bài nhiều phần" — several parts, one assignment', () => {
+  const day = { given: [] as never[], dayWords: 6, sortableWords: 4 }
+  const photo = { kind: 'photo' as const, instructions: 'Bài 3 trang 12' }
+  const sentences = { kind: 'sentences' as const, instructions: 'Đặt 3 câu' }
+  it('learn + listen + workbook photo is one set; messages say "Phần"', () => {
+    expect(bundleProblem([{ kind: 'learnDay' }, { kind: 'listenDay' }, photo], day, { title: 'Bài tập buổi 11/12' })).toBeNull()
+    expect(bundleProblem([{ kind: 'learnDay' }, { ...photo, instructions: '' }], day, {})).toBe('Phần 2: ghi đề bài để học sinh biết phải làm gì nhé.')
+  })
+  it('at least 2 parts, at most 1 handed-in part (one score), name length', () => {
+    expect(bundleProblem([photo], day, {})).toMatch(/ít nhất 2 phần/)
+    expect(bundleProblem([{ kind: 'learnDay' }, photo, sentences], day, {})).toMatch(/chỉ có 1 phần nộp bài/)
+    expect(bundleProblem([photo, sentences], day)).toBeNull() // as two separate pieces: fine
+    expect(bundleProblem([{ kind: 'learnDay' }, photo], day, { title: 'x'.repeat(HOMEWORK_LIMITS.title + 1) })).toMatch(/^Tên bài tối đa/)
+  })
+  it('an app kind still only once per day, set or not', () => {
+    expect(bundleProblem([{ kind: 'speed' }, photo], { ...day, given: ['speed'] }, {})).toMatch(/^Phần 1: buổi này đã có bài loại này/)
+  })
+  it("name: the teacher's, else 'Bài tập buổi dd/mm'", () => {
+    expect(setName('  Ôn tập Unit 3 ', '2026-12-11')).toBe('Ôn tập Unit 3')
+    expect(setName('', '2026-12-11')).toBe('Bài tập buổi 11/12')
+    expect(setName(null, '2027-01-05')).toBe('Bài tập buổi 05/01')
+  })
+  it('units: the parts of a set together, lone pieces alone, order of first appearance', () => {
+    const units = homeworkUnits([{ id: 'a' }, { id: 'p1', setId: 'S' }, { id: 'b', setId: null }, { id: 'p2', setId: 'S' }, { id: 'q1', setId: 'T' }])
+    expect(units.map((u) => [u.id, u.isSet, u.parts.map((p) => p.id)])).toEqual([
+      ['a', false, ['a']], ['S', true, ['p1', 'p2']], ['b', false, ['b']], ['T', true, ['q1']],
+    ])
+  })
+  describe('status of the whole set', () => {
+    const missing: HomeworkStatus = { state: 'missing', late: false, at: null, score: null }
+    const done = (t: string, late = false, score: number | null = null): HomeworkStatus => ({ state: 'done', late, at: at(t), score })
+    const waiting = (t: string, late = false): HomeworkStatus => ({ state: 'waiting', late, at: at(t), score: null })
+    it('a lone piece keeps its own status', () => {
+      const s = { ...done('2026-12-10T10:00Z'), done: 4, total: 4 }
+      expect(unitStatus([{ kind: 'learnDay', status: s }])).toBe(s)
+    })
+    it('missing until every part is done; progress counts parts', () => {
+      expect(unitStatus([{ kind: 'learnDay', status: done('2026-12-10T10:00Z') }, { kind: 'listenDay', status: missing }, { kind: 'photo', status: missing }]))
+        .toEqual({ state: 'missing', late: false, at: null, score: null, done: 1, total: 3 })
+    })
+    it('handed in but not graded = waiting; graded = done with the one score; at = the last part', () => {
+      const parts = [{ kind: 'learnDay' as const, status: done('2026-12-10T12:00Z') }, { kind: 'photo' as const, status: waiting('2026-12-10T10:00Z') }]
+      expect(unitStatus(parts)).toEqual({ state: 'waiting', late: false, at: at('2026-12-10T12:00Z'), score: null, done: 2, total: 2 })
+      parts[1] = { kind: 'photo', status: done('2026-12-10T10:00Z', false, 8.5) }
+      expect(unitStatus(parts)).toMatchObject({ state: 'done', late: false, score: 8.5 })
+    })
+    it('late when any part was late — then no +20 ⭐ for the set', () => {
+      const s = unitStatus([{ kind: 'learnDay', status: done('2026-12-10T10:00Z') }, { kind: 'speed', status: done('2026-12-11T10:00Z', true) }])
+      expect(s).toMatchObject({ state: 'done', late: true })
+      expect(onTimeBonusAt(s, '2026-12-09T10:00Z')).toBeNull()
+      const onTime = unitStatus([{ kind: 'learnDay', status: done('2026-12-10T10:00Z') }, { kind: 'speed', status: done('2026-12-10T11:00Z') }])
+      expect(onTimeBonusAt(onTime, '2026-12-09T10:00Z')).toBe(at('2026-12-10T11:00Z'))
+    })
+  })
+  it("the day's box is the same whether the parts are counted alone or as a set", () => {
+    // homeworkDayEarnedAt takes the parts: every part on time ⇔ the set on time; t = the last part.
+    const created = '2026-12-09T10:00Z'
+    const items = [
+      { createdAt: created, status: { state: 'done' as const, late: false, at: at('2026-12-10T10:00Z') } },
+      { createdAt: created, status: { state: 'waiting' as const, late: false, at: at('2026-12-10T11:00Z') } },
+    ]
+    expect(homeworkDayEarnedAt(items)).toBe(at('2026-12-10T11:00Z'))
   })
 })

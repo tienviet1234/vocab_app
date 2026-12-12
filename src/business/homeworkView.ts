@@ -2,7 +2,9 @@
  * How homework is shown (phase 11) — pure, unit tested (homeworkView.test.ts). The rules
  * themselves (done / late / reminders) live in server/src/utils/homeworkRules.ts.
  */
-import { columnLabels, dueLabel, urgencyOf, type HomeworkKind, type HomeworkStatus, type Urgency } from '../../server/src/utils/homeworkRules'
+import {
+  columnLabels, dueLabel, homeworkUnits, isAutoKind, setName, unitStatus, urgencyOf, type HomeworkKind, type HomeworkStatus, type Urgency,
+} from '../../server/src/utils/homeworkRules'
 import { shortDayLabel } from './lessonDays'
 
 export interface KindInfo {
@@ -31,6 +33,11 @@ export const pieceName = (a: { kind: HomeworkKind; title?: string | null }) => a
 /** Board / TV column headers of one day's pieces ("Ảnh vở 1", "Ảnh vở 2" when unnamed). */
 export const boardLabels = (pieces: readonly { kind: HomeworkKind; title?: string | null }[]) => columnLabels(pieces, (k) => HOMEWORK_KIND_INFO[k].short)
 
+/** A "bài nhiều phần" (several parts, one assignment). */
+export const SET_EMOJI = '🎒'
+/** What the cells / progress are about: a kind, or a whole set. */
+export type CellKind = HomeworkKind | 'set'
+
 export const taskText = (kind: HomeworkKind, goal: number | null) => HOMEWORK_KIND_INFO[kind].task.replace('{goal}', String(goal ?? ''))
 
 /** Where the student goes to do it. */
@@ -52,20 +59,22 @@ export interface CellView { icon: string; text: string; tone: CellTone }
  * One cell of the results board. `tv`: only ✅ / ⬜ (owner's choice: no scores, nothing
  * that marks a child out on the classroom screen — late and waiting count as handed in).
  */
-export function cellView(s: Pick<HomeworkStatus, 'state' | 'late' | 'score' | 'done' | 'total'>, kind: HomeworkKind, overdue: boolean, tv = false): CellView {
+export function cellView(s: Pick<HomeworkStatus, 'state' | 'late' | 'score' | 'done' | 'total'>, kind: CellKind, overdue: boolean, tv = false): CellView {
   if (tv) return s.state === 'missing' ? { icon: '⬜', text: 'Chưa xong', tone: 'missing' } : { icon: '✅', text: 'Đã xong', tone: 'done' }
   if (s.state === 'missing') {
-    const progress = HOMEWORK_KIND_INFO[kind].auto && s.total ? progressText(kind, s) : ''
+    const progress = (kind === 'set' || HOMEWORK_KIND_INFO[kind].auto) && s.total ? progressText(kind, s) : ''
     return { icon: '⬜', text: progress || 'Chưa nộp', tone: overdue ? 'overdue' : 'missing' }
   }
   if (s.state === 'waiting') return { icon: '✍️', text: s.late ? 'Chờ chấm · muộn' : 'Chờ chấm', tone: 'waiting' }
-  const score = s.score != null ? `${formatScore(s.score)} điểm` : progressText(kind, s)
+  // A finished set shows its one score, else nothing ("2/2 phần" says no more than ✅).
+  const score = s.score != null ? `${formatScore(s.score)} điểm` : kind === 'set' ? '' : progressText(kind, s)
   return s.late ? { icon: '🕒', text: score ? `Muộn · ${score}` : 'Nộp muộn', tone: 'late' } : { icon: '✅', text: score || 'Đúng hạn', tone: 'done' }
 }
 
-/** "3/4 từ", "75%" (sort shows words), "12 câu" (speed best). */
-export function progressText(kind: HomeworkKind, s: Pick<HomeworkStatus, 'done' | 'total'>): string {
+/** "3/4 từ", "75%" (sort shows words), "12 câu" (speed best), "1/3 phần" (a set). */
+export function progressText(kind: CellKind, s: Pick<HomeworkStatus, 'done' | 'total'>): string {
   if (s.done == null || s.total == null) return ''
+  if (kind === 'set') return `${s.done}/${s.total} phần`
   if (kind === 'speed') return `${s.done}/${s.total} câu`
   return `${s.done}/${s.total} từ`
 }
@@ -117,7 +126,7 @@ export const countText = (c: { students: number; handedIn: number }) => `${c.han
 export interface FollowUpView {
   studentId: string
   name: string
-  overdue: { id: string; kind: HomeworkKind; date: string; dueAt: string }[]
+  overdue: { id: string; kind: HomeworkKind; date: string; dueAt: string; set?: string | null }[]
   late: number
 }
 
@@ -125,7 +134,7 @@ export interface FollowUpView {
 export function followUpLine(f: Pick<FollowUpView, 'overdue' | 'late'>): string {
   const parts: string[] = []
   if (f.overdue.length) {
-    const named = f.overdue.slice(0, 3).map((a) => `${HOMEWORK_KIND_INFO[a.kind].emoji} ${HOMEWORK_KIND_INFO[a.kind].short} (${shortDayLabel(a.date)})`)
+    const named = f.overdue.slice(0, 3).map((a) => `${a.set ? `${SET_EMOJI} ${a.set}` : `${HOMEWORK_KIND_INFO[a.kind].emoji} ${HOMEWORK_KIND_INFO[a.kind].short}`} (${shortDayLabel(a.date)})`)
     const more = f.overdue.length - named.length
     parts.push(`Chưa làm: ${named.join(', ')}${more > 0 ? ` và ${more} bài khác` : ''}`)
   }
@@ -136,3 +145,85 @@ export function followUpLine(f: Pick<FollowUpView, 'overdue' | 'late'>): string 
 
 /** Badge on the teacher's class card; null when nobody needs following up. */
 export const followUpBadge = (count: number): string | null => (count > 0 ? `🔔 ${count} em cần nhắc bài tập` : null)
+
+// ─── "Bài nhiều phần": pieces grouped as the student sees them ──────────────
+
+interface PieceLike { id: string; kind: HomeworkKind; title?: string | null; date: string; dueAt: string; setId?: string | null; setTitle?: string | null }
+
+/** One assignment as the student sees it: the parts of a set, or a lone piece. */
+export interface HomeworkUnitView<A extends PieceLike> {
+  id: string
+  isSet: boolean
+  /** The set's name, else the piece's. */
+  name: string
+  parts: A[]
+  /** The handed-in part (one per set at most), if any. */
+  handIn: A | null
+  date: string
+  dueAt: string
+}
+
+/** Pieces → what the student sees (homeworkRules.ts homeworkUnits), order kept. */
+export function unitsOfPieces<A extends PieceLike>(pieces: readonly A[]): HomeworkUnitView<A>[] {
+  return homeworkUnits(pieces).map((u) => {
+    const first = u.parts[0]
+    return {
+      id: u.id, isSet: u.isSet, parts: u.parts,
+      name: u.isSet ? setName(first.setTitle, first.date) : pieceName(first),
+      handIn: u.parts.find((p) => !isAutoKind(p.kind)) ?? null,
+      date: first.date, dueAt: first.dueAt,
+    }
+  })
+}
+
+/** A student's status on a unit from the parts' own statuses; undefined while any part has none. */
+export function unitStatusFrom<A extends PieceLike>(unit: HomeworkUnitView<A>, statusOf: (part: A) => HomeworkStatus | undefined): HomeworkStatus | undefined {
+  const parts = []
+  for (const p of unit.parts) {
+    const status = statusOf(p)
+    if (!status) return undefined
+    parts.push({ kind: p.kind, status })
+  }
+  return unitStatus(parts)
+}
+
+/** "Phần 2 · 📷 Ảnh vở" — the short line of one part. */
+export const partLabel = (n: number, a: { kind: HomeworkKind; title?: string | null }) => `Phần ${n} · ${HOMEWORK_KIND_INFO[a.kind].emoji} ${pieceName(a)}`
+
+export interface BoardColumn<A extends PieceLike> extends HomeworkUnitView<A> {
+  /** Column header: a set's name, else the piece's board label ("Ảnh vở 2"). */
+  label: string
+  emoji: string
+  kind: CellKind
+}
+
+/**
+ * Columns of the results board / TV: one per unit — a set is ONE column (done when every part
+ * is). Lone pieces keep their numbered labels among themselves.
+ */
+export function boardColumns<A extends PieceLike>(pieces: readonly A[]): BoardColumn<A>[] {
+  const units = unitsOfPieces(pieces)
+  const lone = units.filter((u) => !u.isSet).map((u) => u.parts[0])
+  const labels = new Map(boardLabels(lone).map((l, i) => [lone[i].id, l]))
+  return units.map((u) => u.isSet
+    ? { ...u, label: u.name, emoji: SET_EMOJI, kind: 'set' as const }
+    : { ...u, label: labels.get(u.id)!, emoji: HOMEWORK_KIND_INFO[u.parts[0].kind].emoji, kind: u.parts[0].kind })
+}
+
+/** Class counts of one column from the board's cells (the server gives them per piece). */
+export function columnCounts<A extends PieceLike>(col: BoardColumn<A>, studentIds: readonly string[], cell: (pieceId: string, studentId: string) => HomeworkStatus | undefined) {
+  const list = studentIds.map((sid) => unitStatusFrom(col, (p) => cell(p.id, sid))).filter((s): s is HomeworkStatus => !!s)
+  return {
+    students: list.length,
+    handedIn: list.filter((s) => s.state !== 'missing').length,
+    waiting: list.filter((s) => s.state === 'waiting').length,
+    late: list.filter((s) => s.state !== 'missing' && s.late).length,
+  }
+}
+
+/** "Học từ ✅ · Ảnh vở ✍️ · Nghe ⬜" — what a set cell is made of (tooltip / screen reader). */
+export function partsSummary(parts: readonly { kind: HomeworkKind; title?: string | null }[], statuses: readonly (HomeworkStatus | undefined)[]): string {
+  const icon = (s?: HomeworkStatus) => (!s || s.state === 'missing' ? '⬜' : s.state === 'waiting' ? '✍️' : '✅')
+  const labels = boardLabels(parts)
+  return parts.map((_, i) => `${labels[i]} ${icon(statuses[i])}`).join(' · ')
+}

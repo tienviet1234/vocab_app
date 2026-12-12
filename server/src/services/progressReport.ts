@@ -11,7 +11,7 @@ import { Box } from '../models/Box.js'
 import { Assignment } from '../models/Homework.js'
 import { pointDays } from '../controllers/pointsController.js'
 import { loadMonitoring } from '../controllers/monitoringController.js'
-import { classProgress } from './homeworkProgress.js'
+import { classProgress, unitStatusOf, unitsOf } from './homeworkProgress.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
 import { MASCOTS } from '../utils/mascots.js'
 import { MASCOT_SETS, setProgress, wornFrame } from '../utils/collectionRules.js'
@@ -42,6 +42,7 @@ export async function buildFullReports(
     Box.find({ studentId: { $in: ids }, openedAt: { $ne: null }, mascotId: { $ne: null } }, 'studentId mascotId openedAt').lean(),
   ])
   const progress = await classProgress(cls, assignments, studentIds)
+  const units = unitsOf(assignments)
   const rows = new Map(monitoring.students.map((r) => [r.id, r]))
   const opened = new Map<string, { mascotId?: string; openedAt?: Date }[]>()
   for (const b of boxes) opened.set(String(b.studentId), [...(opened.get(String(b.studentId)) ?? []), b])
@@ -58,13 +59,17 @@ export async function buildFullReports(
 
     const items: ReportHomeworkItem[] = []
     const grades: FullReport['grades']['items'] = []
-    for (const a of assignments) {
-      const status = progress.statuses.get(String(a._id))?.get(id)
+    // A "bài nhiều phần" is one line (done when every part is) and one score (its handed-in part).
+    for (const unit of units) {
+      const status = unitStatusOf(unit, progress.statuses, id)
       if (!status) continue
-      const name = a.title?.trim() || KIND_NAME[a.kind]
-      items.push({ date: a.date, kind: a.kind, name, dueAt: new Date(a.dueAt).toISOString(), state: parentStateOf(status, a.dueAt, now) })
-      const sub = progress.submissions.get(String(a._id))?.get(id)
-      if (isGradedKind(a.kind) && sub?.gradedAt && sub.score != null) grades.push({ date: a.date, name, score: sub.score, comment: sub.comment ?? '' })
+      const first = unit.parts[0]
+      const name = unit.isSet ? `${unit.name} (${unit.parts.length} phần)` : first.title?.trim() || KIND_NAME[first.kind]
+      items.push({ date: unit.date, kind: first.kind, name, dueAt: new Date(unit.dueAt).toISOString(), state: parentStateOf(status, unit.dueAt, now) })
+      for (const a of unit.parts) {
+        const sub = progress.submissions.get(String(a._id))?.get(id)
+        if (isGradedKind(a.kind) && sub?.gradedAt && sub.score != null) grades.push({ date: a.date, name: unit.isSet ? unit.name : name, score: sub.score, comment: sub.comment ?? '' })
+      }
     }
 
     const mine = opened.get(id) ?? []

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { actionFor, boardLabels, cellView, pieceName, followUpBadge, followUpLine, dueCard, fromLocalInput, progressText, taskText, timeAndDay, toLocalInput } from './homeworkView'
+import {
+  actionFor, boardColumns, boardLabels, cellView, columnCounts, pieceName, followUpBadge, followUpLine, dueCard, fromLocalInput, partsSummary, progressText, taskText, timeAndDay, toLocalInput,
+  unitStatusFrom, unitsOfPieces,
+} from './homeworkView'
+import type { HomeworkKind, HomeworkStatus } from '../../server/src/utils/homeworkRules'
 
 const now = new Date('2026-12-10T03:00:00Z') // 10:00 in Vietnam
 const tonight = '2026-12-10T14:00:00.000Z'
@@ -73,5 +77,54 @@ describe('several pieces of the same kind (giỏ bài)', () => {
   it('board headers tell two workbook photos apart', () => {
     expect(boardLabels([{ kind: 'learnDay' }, { kind: 'photo', title: '' }, { kind: 'photo', title: '' }])).toEqual(['Học từ', 'Ảnh vở 1', 'Ảnh vở 2'])
     expect(boardLabels([{ kind: 'photo', title: 'Bài 3 tr.12' }, { kind: 'photo', title: 'Bài 5 tr.14' }])).toEqual(['Bài 3 tr.12', 'Bài 5 tr.14'])
+  })
+})
+
+describe('"bài nhiều phần" — one assignment in several parts', () => {
+  const DUE = '2026-12-12T14:00:00Z'
+  const piece = (id: string, kind: HomeworkKind, setId: string | null = null, title = '', setTitle = '') =>
+    ({ id, kind, title, date: '2026-12-11', dueAt: DUE, setId, setTitle })
+  const pieces = [
+    piece('p1', 'photo'),
+    piece('s1', 'learnDay', 'S'), piece('s2', 'listenDay', 'S'), piece('s3', 'photo', 'S', 'Bài 3'),
+    piece('p2', 'photo'),
+    piece('t1', 'speed', 'T', '', 'Ôn Unit 3'), piece('t2', 'sentences', 'T'),
+  ]
+  const done: HomeworkStatus = { state: 'done', late: false, at: 1, score: null }
+  const waiting: HomeworkStatus = { state: 'waiting', late: false, at: 2, score: null }
+  const missing: HomeworkStatus = { state: 'missing', late: false, at: null, score: null }
+
+  it('a set is one unit named by the set (default "Bài tập buổi dd/mm"); its handed-in part is known', () => {
+    const units = unitsOfPieces(pieces)
+    expect(units.map((u) => [u.id, u.name, u.parts.length, u.handIn?.id ?? null])).toEqual([
+      ['p1', 'Chụp vở bài tập', 1, 'p1'], ['S', 'Bài tập buổi 11/12', 3, 's3'], ['p2', 'Chụp vở bài tập', 1, 'p2'], ['T', 'Ôn Unit 3', 2, 't2'],
+    ])
+  })
+  it('board: one column per set (🎒, its name); lone photos still numbered among themselves', () => {
+    expect(boardColumns(pieces).map((c) => `${c.emoji} ${c.label} [${c.kind}]`)).toEqual([
+      '📷 Ảnh vở 1 [photo]', '🎒 Bài tập buổi 11/12 [set]', '📷 Ảnh vở 2 [photo]', '🎒 Ôn Unit 3 [set]',
+    ])
+  })
+  it('class counts and cells of a set come from its parts', () => {
+    const cells: Record<string, Record<string, HomeworkStatus>> = {
+      s1: { an: done, binh: done }, s2: { an: done, binh: missing }, s3: { an: waiting, binh: done },
+    }
+    const set = boardColumns(pieces)[1]
+    expect(columnCounts(set, ['an', 'binh'], (p, s) => cells[p]?.[s])).toEqual({ students: 2, handedIn: 1, waiting: 1, late: 0 })
+    const binh = unitStatusFrom(set, (p) => cells[p.id]?.binh)!
+    expect(cellView(binh, 'set', false)).toEqual({ icon: '⬜', text: '2/3 phần', tone: 'missing' })
+    expect(cellView(binh, 'set', true, true)).toEqual({ icon: '⬜', text: 'Chưa xong', tone: 'missing' })
+    expect(cellView({ ...done, score: 9, done: 3, total: 3 }, 'set', false)).toEqual({ icon: '✅', text: '9 điểm', tone: 'done' })
+    expect(cellView({ ...done, done: 3, total: 3 }, 'set', false)).toEqual({ icon: '✅', text: 'Đúng hạn', tone: 'done' })
+    expect(partsSummary(set.parts, set.parts.map((p) => cells[p.id]?.binh))).toBe('Học từ ✅ · Nghe ⬜ · Bài 3 ✅')
+    expect(unitStatusFrom(set, (p) => cells[p.id]?.chi)).toBeUndefined()
+  })
+  it('progress and the "Cần nhắc" line count a set once, by its name', () => {
+    expect(progressText('set', { done: 1, total: 3 })).toBe('1/3 phần')
+    expect(followUpLine({ overdue: [{ id: 'S', kind: 'learnDay', date: '2026-12-11', dueAt: DUE, set: 'Ôn Unit 3' }], late: 0 })).toBe('Chưa làm: 🎒 Ôn Unit 3 (T6 · 11/12)')
+  })
+  it('the due card counts a set as one bài', () => {
+    const units = unitsOfPieces(pieces)
+    expect(dueCard(units, new Date('2026-12-11T10:00:00Z'))!.text).toMatch(/^📌 Còn 4 bài/)
   })
 })

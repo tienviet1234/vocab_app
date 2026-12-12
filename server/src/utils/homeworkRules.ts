@@ -13,6 +13,9 @@
  *   `photo`     1–3 photos of the workbook (shrunk on the device; deleted 60 days after grading),
  *   `sentences` text typed in the app.
  * Late work is accepted and marked late. Done on time: +20 ⭐ (pointsRules.ts).
+ * Several pieces can be given as ONE "bài nhiều phần" (same `setId`): the student sees one
+ * assignment, done when every part is, +20 ⭐ once, one score (homeworkUnits / unitStatus).
+ * Every rule below that counts assignments counts such a set once.
  * No voice recordings (children's voices) — on purpose.
  */
 
@@ -86,19 +89,36 @@ export interface BundleDay {
   sortableWords: number
 }
 
+/**
+ * "Bài nhiều phần" (owner 12/12): the pieces of a bundle given as ONE assignment. The student
+ * sees one card and it is done only when every part is; +20 ⭐ once; at most one part is
+ * handed in, so the teacher gives one score for the whole thing.
+ */
+export interface BundleSet { title?: string | null }
+export const SET_MIN_PARTS = 2
+export const SET_HAND_IN_PARTS = 1
+
 /** First problem of the bundle (Vietnamese, shown as is), or null — nothing is given unless every piece is fine. */
-export function bundleProblem(items: readonly BundleItem[], day: BundleDay): string | null {
+export function bundleProblem(items: readonly BundleItem[], day: BundleDay, set?: BundleSet | null): string | null {
   if (!items.length) return 'Chọn ít nhất 1 bài để giao.'
   if (items.length > HOMEWORK_LIMITS.perBundle) return `Mỗi lần giao tối đa ${HOMEWORK_LIMITS.perBundle} bài.`
   if (day.given.length + items.length > HOMEWORK_LIMITS.perDay) {
     return `Mỗi buổi tối đa ${HOMEWORK_LIMITS.perDay} bài — buổi này đã có ${day.given.length} bài.`
   }
+  if (set) {
+    if (items.length < SET_MIN_PARTS) return `Bài nhiều phần cần ít nhất ${SET_MIN_PARTS} phần.`
+    if ((set.title ?? '').trim().length > HOMEWORK_LIMITS.title) return `Tên bài tối đa ${HOMEWORK_LIMITS.title} ký tự.`
+    if (items.filter((i) => !isAutoKind(i.kind)).length > SET_HAND_IN_PARTS) {
+      return 'Bài nhiều phần chỉ có 1 phần nộp bài (ảnh vở hoặc viết câu) — cô chấm 1 điểm chung cho cả bài. Phần nộp bài kia giao thành bài riêng nhé.'
+    }
+  }
+  const word = set ? 'Phần' : 'Bài'
   const seen = new Set<HomeworkKind>()
   for (const [i, item] of items.entries()) {
-    // "Bài 2: …" when there are several; a lone piece reads as a sentence.
-    const n = (m: string) => (items.length > 1 ? `Bài ${i + 1}: ${m}` : m[0].toUpperCase() + m.slice(1))
+    // "Bài 2: …" / "Phần 2: …" when there are several; a lone piece reads as a sentence.
+    const n = (m: string) => (items.length > 1 ? `${word} ${i + 1}: ${m}` : m[0].toUpperCase() + m.slice(1))
     const goalIssue = goalProblem(item.kind, item.goal)
-    if (goalIssue) return items.length > 1 ? `Bài ${i + 1}: ${goalIssue}` : goalIssue
+    if (goalIssue) return items.length > 1 ? `${word} ${i + 1}: ${goalIssue}` : goalIssue
     if (isAutoKind(item.kind)) {
       if (day.given.includes(item.kind)) return n(`buổi này đã có bài loại này rồi — sửa hạn nộp ở bài đó.`)
       if (seen.has(item.kind)) return n(`bài loại này chỉ giao 1 lần mỗi buổi (cùng là từ của buổi).`)
@@ -128,6 +148,53 @@ export function columnLabels(pieces: readonly { kind: HomeworkKind; title?: stri
     seen.set(p.kind, k)
     return (unnamed.get(p.kind) ?? 0) > 1 ? `${shortOf(p.kind)} ${k}` : shortOf(p.kind)
   })
+}
+
+/** Name of a "bài nhiều phần": the teacher's, else "Bài tập buổi 11/12". */
+export function setName(title: string | null | undefined, lessonDate: string): string {
+  const t = title?.trim()
+  if (t) return t
+  const [, m, d] = lessonDate.split('-')
+  return `Bài tập buổi ${d}/${m}`
+}
+
+/**
+ * What the student sees as ONE assignment: the parts of a set (same `setId`), or a lone
+ * piece. First-appearance order; parts keep their order. `id` = the set id, else the piece's.
+ */
+export function homeworkUnits<A extends { id: string; setId?: string | null }>(pieces: readonly A[]): { id: string; isSet: boolean; parts: A[] }[] {
+  const out: { id: string; isSet: boolean; parts: A[] }[] = []
+  const bySet = new Map<string, { id: string; isSet: boolean; parts: A[] }>()
+  for (const p of pieces) {
+    if (!p.setId) { out.push({ id: p.id, isSet: false, parts: [p] }); continue }
+    const unit = bySet.get(p.setId)
+    if (unit) { unit.parts.push(p); continue }
+    const fresh = { id: p.setId, isSet: true, parts: [p] }
+    bySet.set(p.setId, fresh)
+    out.push(fresh)
+  }
+  return out
+}
+
+/**
+ * Status of a whole set from its parts (a lone piece: unchanged). Done only when every part
+ * is (waiting while the handed-in part is not graded); late if any part was; `at` = when the
+ * last part got there; score = the handed-in part's (one score for the set); progress =
+ * parts done / parts.
+ */
+export function unitStatus(parts: readonly { kind: HomeworkKind; status: HomeworkStatus }[]): HomeworkStatus {
+  if (parts.length === 1) return parts[0].status
+  const handIn = parts.find((p) => !isAutoKind(p.kind))
+  const done = parts.filter((p) => p.status.state !== 'missing').length
+  const base = { score: handIn?.status.score ?? null, done, total: parts.length }
+  if (done < parts.length) return { state: 'missing', late: false, at: null, ...base }
+  const at = Math.max(...parts.map((p) => p.status.at ?? Number.NEGATIVE_INFINITY))
+  return {
+    state: parts.some((p) => p.status.state === 'waiting') ? 'waiting' : 'done',
+    late: parts.some((p) => p.status.late),
+    at: Number.isFinite(at) ? at : null,
+    ...base,
+  }
 }
 
 /** Photos are deleted this many days after the teacher graded them (score + comment stay). */
@@ -410,7 +477,8 @@ export function homeworkStreakDays(homeworkDays: Iterable<string>, earned: Set<s
 export const FOLLOW_UP_DAYS = 14
 export const OFTEN_LATE = 2
 
-export interface FollowUpAssignment { id: string; kind: HomeworkKind; date: string; dueAt: Date | string | number }
+/** One assignment as the student sees it; a "bài nhiều phần" carries its name (`set`). */
+export interface FollowUpAssignment { id: string; kind: HomeworkKind; date: string; dueAt: Date | string | number; set?: string | null }
 export interface FollowUp {
   studentId: string
   name: string

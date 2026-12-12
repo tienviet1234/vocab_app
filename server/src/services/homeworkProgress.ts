@@ -11,12 +11,13 @@ import { PosSortLog } from '../models/PosSort.js'
 import { SpeedRound } from '../models/SpeedRound.js'
 import { HomeworkCompletion, Submission, type IAssignment, type ISubmission } from '../models/Homework.js'
 import {
-  allWordsCompletion, goalOf, isAutoKind, isHearable, shareCompletion, speedCompletion, statusOf, type HomeworkStatus,
+  allWordsCompletion, goalOf, homeworkUnits, isAutoKind, isHearable, setName, shareCompletion, speedCompletion, statusOf, unitStatus, type HomeworkStatus,
 } from '../utils/homeworkRules.js'
 import { isSortable, posBoxesOf } from '../utils/posSortRules.js'
 import type { PosCode } from '../utils/dictionaryRules.js'
 
-export type AssignmentLean = Pick<IAssignment, 'classId' | 'date' | 'kind' | 'goal' | 'dueAt' | 'createdAt' | 'instructions'> & { title?: string } & { _id: Types.ObjectId }
+export type AssignmentLean = Pick<IAssignment, 'classId' | 'date' | 'kind' | 'goal' | 'dueAt' | 'createdAt' | 'instructions'>
+  & { title?: string; setId?: Types.ObjectId | null; setTitle?: string } & { _id: Types.ObjectId }
 export type SubmissionLean = Pick<ISubmission, 'assignmentId' | 'studentId' | 'text' | 'photoIds' | 'submittedAt' | 'score' | 'comment' | 'gradedAt' | 'photosDeletedAt'> & { _id: Types.ObjectId }
 
 const LISTEN_MODES = ['listenChoose', 'listenType']
@@ -132,4 +133,47 @@ export async function classProgress(
     })
   }
   return { statuses, submissions, dayWordCount }
+}
+
+/** One assignment as the student sees it: a "bài nhiều phần" (several parts) or a lone piece. */
+export interface HomeworkUnit {
+  /** The set id, else the piece's id. */
+  id: string
+  isSet: boolean
+  parts: AssignmentLean[]
+  /** The set's name, else ''. */
+  name: string
+  date: string
+  dueAt: Date
+  /** When it was given (the earliest part). */
+  createdAt: Date
+}
+
+/** `assignments` grouped as the student sees them (homeworkRules.ts homeworkUnits), order kept. */
+export function unitsOf(assignments: readonly AssignmentLean[]): HomeworkUnit[] {
+  const keyed = assignments.map((a) => ({ a, id: String(a._id), setId: a.setId ? String(a.setId) : null }))
+  return homeworkUnits(keyed).map((u) => {
+    // Parts in the order given (ids grow): the same first part whatever order the query had —
+    // reminders are recorded on it.
+    const parts = u.parts.map((p) => p.a).sort((x, y) => String(x._id).localeCompare(String(y._id)))
+    const first = parts[0]
+    return {
+      id: u.id, isSet: u.isSet, parts,
+      name: u.isSet ? setName(first.setTitle, first.date) : '',
+      date: first.date,
+      dueAt: first.dueAt,
+      createdAt: new Date(Math.min(...parts.map((p) => new Date(p.createdAt).getTime()))),
+    }
+  })
+}
+
+/** A student's status on a whole unit (undefined when a part has none — not in the class). */
+export function unitStatusOf(unit: HomeworkUnit, statuses: ClassProgress['statuses'], studentId: string): HomeworkStatus | undefined {
+  const parts = []
+  for (const a of unit.parts) {
+    const status = statuses.get(String(a._id))?.get(studentId)
+    if (!status) return undefined
+    parts.push({ kind: a.kind, status })
+  }
+  return unitStatus(parts)
 }

@@ -84,11 +84,12 @@ function Session({ classId, title, items, pool, listenOnly, emptyText }: {
     if (finished) void qc.invalidateQueries({ queryKey: ['my-progress', classId] })
   }, [finished, qc, classId])
 
-  const submit = (correct: boolean) => {
+  const submit = (correct: boolean, given = '') => {
     if (!question || state.phase !== 'question') return
+    // `given` + `answeredAt` are kept as evidence (server/src/utils/evidenceRules.ts).
     enqueueReview({
       answerId: newAnswerId(), userId, wordId: question.item.id,
-      mode: question.kind, correct, msSpent: Date.now() - startedAt.current,
+      mode: question.kind, correct, msSpent: Date.now() - startedAt.current, given, answeredAt: Date.now(),
     })
     setState((s) => answer(s, correct))
   }
@@ -158,7 +159,7 @@ function Flashcard({ item, retry, onNext, speak }: { item: StudyItem; retry: boo
 
 function QuestionView({ question, phase, lastCorrect, onAnswer, onNext, speak, onCantListen }: {
   question: Question; phase: SessionState['phase']; lastCorrect: boolean | null
-  onAnswer: (correct: boolean) => void; onNext: () => void
+  onAnswer: (correct: boolean, given?: string) => void; onNext: () => void
   speak: Speak | null; onCantListen: () => void
 }) {
   const [picked, setPicked] = useState<string | null>(null)
@@ -192,12 +193,12 @@ function QuestionView({ question, phase, lastCorrect, onAnswer, onNext, speak, o
   const choose = (opt: string) => {
     if (answered || !('options' in question)) return
     setPicked(opt)
-    onAnswer(opt === question.answer)
+    onAnswer(opt === question.answer, opt)
   }
   const check = (e: FormEvent) => {
     e.preventDefault()
     if (answered || !typed.trim()) return
-    onAnswer(isTypedCorrect(typed, question.item.word))
+    onAnswer(isTypedCorrect(typed, question.item.word), typed)
   }
 
   const { item } = question

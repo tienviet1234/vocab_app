@@ -5,7 +5,17 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import { answerCurrent, speechStub } from './helpers.mjs'
+
+// The scenario's own in-memory database (never a real one): read-only checks of the evidence kept.
+const mongoose = createRequire(path.resolve(import.meta.dirname, '../../server/package.json'))('mongoose')
+async function withDb(fn) {
+  const uri = process.env.E2E_MONGO_URI
+  if (!uri || !/127\.0\.0\.1:27091\//.test(uri)) throw new Error('E2E_MONGO_URI must be the e2e in-memory database')
+  const conn = await mongoose.createConnection(uri).asPromise()
+  try { return await fn(conn) } finally { await conn.close() }
+}
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -165,6 +175,20 @@ try {
   check('B5 handed in; still editable until graded', await ok(an.getByText(/Đã nộp! Cô chấm xong/).waitFor({ timeout: 10_000 }))
     && await an.getByRole('button', { name: '💾 Lưu bài đã sửa' }).isVisible())
   check('B6 phone: hand-in page fits the screen', await noHScroll(an))
+  // Evidence (13/12): the phone also made a small copy kept 180 days; answers keep word, typed text, time.
+  const evidence = await withDb(async (conn) => {
+    const user = await conn.collection('users').findOne({ username: `an.${stamp}` })
+    const photo = await conn.collection('submissionphotos').findOne({ studentId: user._id })
+    const sub = await conn.collection('submissions').findOne({ _id: photo.submissionId })
+    const answers = await conn.collection('reviewlogs').find({ studentId: user._id }).toArray()
+    return {
+      full: photo.size, small: photo.evidence?.size ?? 0, handIns: sub.handIns?.length ?? 0,
+      answers: answers.length, withWord: answers.filter((a) => a.word && a.answeredAt).length,
+      withGiven: answers.filter((a) => a.mode !== 'selfGrade' && a.given).length, choiceOrTyping: answers.filter((a) => a.mode !== 'selfGrade').length,
+    }
+  })
+  check('B6b evidence: a small photo copy (≤ 60 KB) made on the phone; the hand-in kept', evidence.small > 0 && evidence.small <= 60 * 1024 && evidence.small < evidence.full && evidence.handIns === 1, JSON.stringify(evidence))
+  check('B6c evidence: every answer keeps the word, the time, and what was picked / typed', evidence.answers > 0 && evidence.withWord === evidence.answers && evidence.withGiven === evidence.choiceOrTyping, JSON.stringify(evidence))
   await an.screenshot({ path: path.join(shots, 'B_handed_in.png'), fullPage: true })
   await an.getByRole('link', { name: '← Về lớp' }).click()
   const section = an.getByTestId('class-homework')

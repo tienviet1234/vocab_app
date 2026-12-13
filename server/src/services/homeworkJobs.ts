@@ -1,6 +1,6 @@
 /**
- * Background work of homework: reminders before the due time (Web Push) and deleting
- * hand-in photos 60 days after grading. Runs inside the server every few minutes; the
+ * Background work of homework: reminders before the due time (Web Push) and the hand-in
+ * photos' retention (evidenceRules.ts photoStage). Runs inside the server every few minutes; the
  * free server sleeps at night (keep-awake runs 06:00–22:00), so a reminder whose time
  * came while asleep is sent when it wakes — never after the due time (homeworkRules.ts).
  */
@@ -9,7 +9,8 @@ import { ClassModel } from '../models/Class.js'
 import { Assignment, PushSubscriptionModel, ReminderLog, Submission, SubmissionPhoto } from '../models/Homework.js'
 import { classProgress, unitStatusOf, unitsOf } from './homeworkProgress.js'
 import { webPushSender, type PushSender } from './push.js'
-import { PHOTO_KEEP_DAYS_AFTER_GRADING, reminderText, remindersDue } from '../utils/homeworkRules.js'
+import { reminderText, remindersDue } from '../utils/homeworkRules.js'
+import { PHOTO_FULL_KEEP_DAYS, photoStage } from '../utils/evidenceRules.js'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -72,21 +73,36 @@ export async function sendDueReminders(now = new Date(), sender: PushSender | nu
   return { students: toRemind.size, sent }
 }
 
-/** Delete hand-in photos 60 days after grading; the score, comment and text stay. */
-export async function deleteOldPhotos(now = new Date()): Promise<number> {
-  const before = new Date(now.getTime() - PHOTO_KEEP_DAYS_AFTER_GRADING * DAY)
-  const subs = await Submission.find({ gradedAt: { $ne: null, $lte: before }, 'photoIds.0': { $exists: true } }, 'photoIds').lean()
+/**
+ * Hand-in photos after grading (evidenceRules.ts photoStage): 60 days after grading the full
+ * photo is replaced by its small evidence copy; once 180 days after handing in have passed too,
+ * the photos go (score, comment and text stay). Grading again starts the 60 days again.
+ */
+export async function applyPhotoRetention(now = new Date()): Promise<{ shrunk: number; deleted: number }> {
+  const graded = new Date(now.getTime() - PHOTO_FULL_KEEP_DAYS * DAY)
+  const subs = await Submission.find({ gradedAt: { $ne: null, $lte: graded }, 'photoIds.0': { $exists: true } }, 'photoIds submittedAt gradedAt').lean()
+  let shrunk = 0
   let deleted = 0
   for (const s of subs) {
-    // Only if it was not graded again meanwhile (a new grade starts the 60 days again).
-    const cleared = await Submission.findOneAndUpdate(
-      { _id: s._id, gradedAt: { $lte: before } },
-      { $set: { photoIds: [], photosDeletedAt: now } },
-    )
-    if (!cleared) continue
-    deleted += (await SubmissionPhoto.deleteMany({ _id: { $in: s.photoIds } })).deletedCount
+    const stage = photoStage(s, now)
+    if (stage === 'delete') {
+      // Only if it was not graded again meanwhile.
+      const cleared = await Submission.findOneAndUpdate({ _id: s._id, gradedAt: s.gradedAt }, { $set: { photoIds: [], photosDeletedAt: now } })
+      if (!cleared) continue
+      deleted += (await SubmissionPhoto.deleteMany({ _id: { $in: s.photoIds } })).deletedCount
+    } else if (stage === 'shrink') {
+      const photos = await SubmissionPhoto.find({ _id: { $in: s.photoIds }, shrunkAt: null, 'evidence.size': { $gt: 0 } }, 'evidence').lean()
+      for (const p of photos) {
+        const e = p.evidence!
+        const done = await SubmissionPhoto.updateOne(
+          { _id: p._id, shrunkAt: null },
+          { $set: { data: e.data, mime: e.mime, size: e.size, evidence: null, shrunkAt: now } },
+        )
+        shrunk += done.modifiedCount
+      }
+    }
   }
-  return deleted
+  return { shrunk, deleted }
 }
 
 const EVERY = 5 * 60 * 1000
@@ -98,7 +114,7 @@ export function startHomeworkJobs(): void {
       await sendDueReminders()
       if (Date.now() - lastCleanup > 60 * 60 * 1000) {
         lastCleanup = Date.now()
-        await deleteOldPhotos()
+        await applyPhotoRetention()
       }
     } catch (err) {
       console.error('[homework jobs]', err)

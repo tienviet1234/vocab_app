@@ -6,12 +6,13 @@ import { Alert, Btn, Card, Spinner, TextArea } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { errorMessage } from '@/lib/api'
 import { homeworkService, type AssignmentDetail, type Submission } from '@/lib/homeworkService'
-import { PHOTO_SHRINK, shrinkPicture } from '@/lib/imageShrink'
+import { EVIDENCE_SHRINK, PHOTO_SHRINK, shrinkPicture } from '@/lib/imageShrink'
 import { pictureSrc } from '@/lib/vocabService'
 import { useSubmit } from '@/lib/useSubmit'
 import { HOMEWORK_KIND_INFO, SET_EMOJI, actionFor, formatScore, pieceName, taskText, timeAndDay } from '@/business/homeworkView'
 import { longDayLabel } from '@/business/lessonDays'
-import { HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, dueLabel, handInProblem, urgencyOf } from '../../../server/src/utils/homeworkRules'
+import { HOMEWORK_LIMITS, dueLabel, handInProblem, urgencyOf } from '../../../server/src/utils/homeworkRules'
+import { EVIDENCE_KEEP_DAYS } from '../../../server/src/utils/evidenceRules'
 import { POINTS } from '../../../server/src/utils/pointsRules'
 import { MY_POINTS_KEY } from '@/features/points/DailyGoalCard'
 import { TONE, URGENCY } from './homeworkStyles'
@@ -142,7 +143,9 @@ function HandInForm({ a, now }: { a: AssignmentDetail; now: number }) {
         for (const [i, file] of files.entries()) {
           setPhotoStep(files.length > 1 ? `Đang gửi ảnh ${i + 1}/${files.length}...` : 'Đang gửi ảnh...')
           const shrunk = await shrinkPicture(file, PHOTO_SHRINK)
-          await refresh(await homeworkService.addPhoto(a.id, shrunk.base64))
+          // The evidence copy is best effort: a device that cannot make it still sends the photo.
+          const evidence = await shrinkPicture(file, EVIDENCE_SHRINK).catch(() => null)
+          await refresh(await homeworkService.addPhoto(a.id, shrunk.base64, evidence?.base64))
         }
       } catch (err) {
         if (isAxiosError(err)) throw err
@@ -259,7 +262,7 @@ function GradedResult({ a, sub }: { a: AssignmentDetail; sub: Submission }) {
         <p className="rounded-2xl px-4 py-3 font-semibold whitespace-pre-wrap" style={{ background: C.sunSoft, color: C.ink, overflowWrap: 'anywhere' }}>💬 {sub.comment}</p>
       )}
       {sub.photosDeletedAt ? (
-        <p className="text-sm font-semibold" style={{ color: C.muted }}>Ảnh bài làm đã tự xóa sau {PHOTO_KEEP_DAYS_AFTER_GRADING} ngày, điểm vẫn giữ.</p>
+        <p className="text-sm font-semibold" style={{ color: C.muted }}>Ảnh bài làm đã tự xóa sau {EVIDENCE_KEEP_DAYS} ngày lưu trữ, điểm vẫn giữ.</p>
       ) : sub.photos.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
           {sub.photos.map((p, i) => <img key={p.id} src={pictureSrc(p.url)} alt={`Ảnh ${i + 1}`} className="aspect-[3/4] w-full rounded-xl object-cover" style={{ border: `2px solid ${C.line}` }} />)}

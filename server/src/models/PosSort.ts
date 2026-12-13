@@ -18,6 +18,8 @@ export interface IPosSortLog extends Document {
   expected: PosCode[]
   correct: boolean
   msSpent: number
+  /** When the student answered (device clock, checked); null = createdAt. */
+  answeredAt?: Date | null
   createdAt: Date
 }
 
@@ -34,6 +36,7 @@ const PosSortLogSchema = new Schema<IPosSortLog>(
     expected: [{ type: String, enum: POS_CODES }],
     correct: { type: Boolean, required: true },
     msSpent: { type: Number, default: 0, min: 0 },
+    answeredAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 )

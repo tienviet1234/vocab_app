@@ -16,6 +16,8 @@ import { grantHomeworkBoxes } from './boxController.js'
 import { isValidPhotoSignature, photoUrlOf } from '../utils/imageSign.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
 import { classProgress, unitStatusOf, unitsOf, type AssignmentLean, type SubmissionLean } from '../services/homeworkProgress.js'
+import { logActivity } from '../services/activityLog.js'
+import { EVIDENCE_PHOTO_MAX_BYTES, HISTORY_MAX, changedFields, gradeChanged } from '../utils/evidenceRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
 const userOf = (req: Request) => (req as AuthRequest).user!
@@ -141,6 +143,13 @@ async function giveBundle(req: Request, res: Response, classId: string, date: st
     classId: ctx.cls._id, date, kind: i.kind, ...(i.goal != null ? { goal: i.goal } : {}),
     title: i.title?.trim() ?? '', instructions: i.instructions?.trim() ?? '', dueAt, createdBy: ctx.userId, ...setPart,
   })))
+  await logActivity({
+    classId: ctx.cls._id, actorId: ctx.userId, actorRole: 'teacher', action: 'assignment.create',
+    details: {
+      date, dueAt, setTitle: set ? (set.title?.trim() || null) : undefined,
+      items: docs.map((d) => ({ id: String(d._id), kind: d.kind, title: d.title, goal: d.goal ?? null })),
+    },
+  })
   return docs.map((d) => assignmentView(d.toObject()))
 }
 
@@ -208,6 +217,13 @@ export const updateAssignment = asyncHandler(async (req: Request, res: Response)
     else Object.assign(set, whole)
   }
   const updated = await Assignment.findOneAndUpdate({ _id: loaded.a._id }, { $set: set }, { new: true }).lean()
+  const changes = changedFields(loaded.a as unknown as Record<string, unknown>, { ...set, ...whole })
+  if (Object.keys(changes).length) {
+    await logActivity({
+      classId: loaded.a.classId, actorId: loaded.userId, actorRole: 'teacher', action: 'assignment.update',
+      details: { assignmentId: String(loaded.a._id), date: loaded.a.date, kind: loaded.a.kind, title: loaded.a.title, setId: loaded.a.setId ? String(loaded.a.setId) : null, changes },
+    })
+  }
   ok(res, assignmentView(updated!))
 })
 
@@ -228,6 +244,11 @@ export const deleteAssignment = asyncHandler(async (req: Request, res: Response)
   let done = 0
   for (const p of parts) if (isAutoKind(p.kind)) done = Math.max(done, await doneCount({ a: p, cls: loaded.cls }))
   if (done) { conflict(res, `Đã có ${done} em làm xong ${loaded.a.setId ? 'phần của ' : ''}${what} — không xóa được (các em sẽ mất ⭐ đã có). Có thể đổi hạn nộp.`, 'HAS_WORK'); return }
+  // Logged BEFORE deleting: what was given stays on record.
+  await logActivity({
+    classId: loaded.a.classId, actorId: loaded.userId, actorRole: 'teacher', action: 'assignment.delete',
+    details: { date: loaded.a.date, dueAt: loaded.a.dueAt, setTitle: loaded.a.setTitle || null, items: parts.map((p) => ({ id: String(p._id), kind: p.kind, title: p.title })) },
+  })
   const drafts = await Submission.find({ assignmentId: { $in: ids } }, '_id').lean()
   await SubmissionPhoto.deleteMany({ submissionId: { $in: drafts.map((d) => d._id) } })
   await Submission.deleteMany({ assignmentId: { $in: ids } })
@@ -305,6 +326,9 @@ export const listSubmissions = asyncHandler(async (req: Request, res: Response) 
     submissions: subs.map((s) => ({
       ...submissionView(s as SubmissionLean)!, studentId: String(s.studentId), studentName: names.get(String(s.studentId)) ?? '',
       late: !!s.submittedAt && new Date(s.submittedAt).getTime() > due,
+      // Teacher only (evidence): every "Nộp bài" and every grade this one replaced.
+      handIns: (s.handIns ?? []).map((h) => ({ text: h.text, photoCount: h.photoCount, at: h.at })),
+      gradeHistory: (s.gradeHistory ?? []).map((g) => ({ score: g.score, comment: g.comment, gradedAt: g.gradedAt })),
     })),
   })
 })
@@ -318,11 +342,27 @@ export const gradeSubmission = asyncHandler(async (req: Request, res: Response) 
   const { score, comment } = req.body as { score: number; comment?: string }
   const issue = scoreProblem(score)
   if (issue) { badRequest(res, issue); return }
+  const next = { score, comment: (comment ?? '').trim() }
+  // A changed grade keeps the one it replaces (evidence: who graded what, when).
+  const replaced = gradeChanged(sub, next)
   const updated = await Submission.findOneAndUpdate(
     { _id: sub._id },
-    { $set: { score, comment: (comment ?? '').trim(), gradedAt: new Date(), gradedBy: ctx.userId } },
+    {
+      $set: { ...next, gradedAt: new Date(), gradedBy: ctx.userId },
+      ...(replaced ? { $push: { gradeHistory: { $each: [{ score: sub.score ?? null, comment: sub.comment ?? '', gradedAt: sub.gradedAt, gradedBy: sub.gradedBy ?? null }], $slice: -HISTORY_MAX } } } : {}),
+    },
     { new: true },
   ).lean()
+  if (!sub.gradedAt || replaced) {
+    const a = await Assignment.findById(sub.assignmentId, 'date kind title').lean()
+    await logActivity({
+      classId: sub.classId, actorId: ctx.userId, actorRole: 'teacher', studentId: sub.studentId, action: 'submission.grade',
+      details: {
+        submissionId: String(sub._id), assignmentId: String(sub.assignmentId), date: a?.date, kind: a?.kind, title: a?.title,
+        from: sub.gradedAt ? { score: sub.score ?? null, comment: sub.comment ?? '' } : null, to: next,
+      },
+    })
+  }
   ok(res, submissionView(updated as SubmissionLean))
 })
 
@@ -364,10 +404,15 @@ export const addSubmissionPhoto = asyncHandler(async (req: Request, res: Respons
   if (!ctx) return
   if (ctx.a.kind !== 'photo') { badRequest(res, 'Bài này không nộp bằng ảnh.'); return }
   if ((ctx.sub?.photoIds.length ?? 0) >= HOMEWORK_LIMITS.photos) { badRequest(res, `Mỗi bài tối đa ${HOMEWORK_LIMITS.photos} ảnh.`); return }
-  const bytes = Buffer.from((req.body as { data: string }).data, 'base64')
+  const body = req.body as { data: string; evidence?: string }
+  const bytes = Buffer.from(body.data, 'base64')
   const issue = imageProblem(bytes, HOMEWORK_LIMITS.photoMaxBytes)
   if (issue) { badRequest(res, issue); return }
-  if (await SubmissionPhoto.countDocuments({ classId: ctx.cls._id }) >= HOMEWORK_LIMITS.photosPerClass) {
+  const evidence = body.evidence ? Buffer.from(body.evidence, 'base64') : null
+  const evidenceIssue = evidence && imageProblem(evidence, EVIDENCE_PHOTO_MAX_BYTES)
+  if (evidenceIssue) { badRequest(res, evidenceIssue); return }
+  // Only full-size photos count: evidence copies are small (kept 180 days, evidenceRules.ts).
+  if (await SubmissionPhoto.countDocuments({ classId: ctx.cls._id, shrunkAt: null }) >= HOMEWORK_LIMITS.photosPerClass) {
     conflict(res, 'Lớp đã đầy chỗ lưu ảnh bài nộp — báo cô nhé.', 'PHOTO_LIMIT')
     return
   }
@@ -378,6 +423,7 @@ export const addSubmissionPhoto = asyncHandler(async (req: Request, res: Respons
   ).lean())!
   const photo = await SubmissionPhoto.create({
     submissionId: sub._id, classId: ctx.cls._id, studentId: ctx.userId, mime: sniffImageType(bytes)!, data: bytes, size: bytes.length,
+    evidence: evidence ? { mime: sniffImageType(evidence)!, data: evidence, size: evidence.length } : null,
   })
   // Only while still ungraded and below the limit (two uploads at once cannot make 4).
   const updated = await Submission.findOneAndUpdate(
@@ -416,7 +462,18 @@ export const handIn = asyncHandler(async (req: Request, res: Response) => {
     { upsert: true, new: true },
   ).lean()
   // Lateness is judged on the FIRST hand-in: changing it later does not make it late.
-  if (!updated!.submittedAt) await Submission.updateOne({ _id: updated!._id, submittedAt: null }, { $set: { submittedAt: new Date() } })
+  const now = new Date()
+  const first = !updated!.submittedAt
+  if (first) await Submission.updateOne({ _id: updated!._id, submittedAt: null }, { $set: { submittedAt: now } })
+  // Every press of "Nộp bài" is kept (what was handed in, when) — a later change does not erase it.
+  await Submission.updateOne({ _id: updated!._id }, { $push: { handIns: { $each: [{ text, photoCount: updated!.photoIds.length, at: now }], $slice: -HISTORY_MAX } } })
+  await logActivity({
+    classId: ctx.cls._id, actorId: ctx.userId, actorRole: 'student', studentId: ctx.userId, action: 'submission.handIn',
+    details: {
+      submissionId: String(updated!._id), assignmentId: String(ctx.a._id), date: ctx.a.date, kind: ctx.a.kind, title: ctx.a.title,
+      again: !first, textLength: text.length, photoCount: updated!.photoIds.length, late: now.getTime() > new Date(ctx.a.dueAt).getTime() && first,
+    },
+  })
   // The last piece of the day handed in on time can earn the day's blind box.
   const earnedBoxes = await grantHomeworkBoxes(ctx.userId)
   ok(res, { ...submissionView(await Submission.findById(updated!._id).lean() as SubmissionLean), earnedBoxes })

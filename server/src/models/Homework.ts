@@ -1,5 +1,6 @@
 import { Schema, model, type Document, type Types } from 'mongoose'
 import { HOMEWORK_KINDS, HOMEWORK_LIMITS, type HomeworkKind } from '../utils/homeworkRules.js'
+import { EVIDENCE_KEEP_DAYS, EVIDENCE_PHOTO_MAX_BYTES } from '../utils/evidenceRules.js'
 
 /** One piece of homework of one class + lesson day (utils/homeworkRules.ts). */
 export interface IAssignment extends Document {
@@ -62,8 +63,12 @@ export interface ISubmission extends Document {
   comment: string
   gradedAt?: Date | null
   gradedBy?: Types.ObjectId | null
-  /** Photos were deleted (60 days after grading); score + comment stay. */
+  /** Photos were deleted (utils/evidenceRules.ts photoStage); score + comment stay. */
   photosDeletedAt?: Date | null
+  /** Earlier grades, oldest first (a changed grade keeps the one it replaced). */
+  gradeHistory?: { score: number | null; comment: string; gradedAt: Date; gradedBy: Types.ObjectId | null }[]
+  /** Every press of "Nộp bài", oldest first (13/12): what was handed in and when. */
+  handIns?: { text: string; photoCount: number; at: Date }[]
   createdAt: Date
   updatedAt: Date
 }
@@ -81,6 +86,11 @@ const SubmissionSchema = new Schema<ISubmission>(
     gradedAt: { type: Date, default: null },
     gradedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     photosDeletedAt: { type: Date, default: null },
+    gradeHistory: {
+      type: [{ _id: false, score: { type: Number, default: null }, comment: { type: String, default: '' }, gradedAt: Date, gradedBy: { type: Schema.Types.ObjectId, default: null } }],
+      default: [],
+    },
+    handIns: { type: [{ _id: false, text: String, photoCount: Number, at: Date }], default: [] },
   },
   { timestamps: true },
 )
@@ -97,6 +107,10 @@ export interface ISubmissionPhoto extends Document {
   mime: 'image/webp' | 'image/jpeg' | 'image/png'
   data: Buffer
   size: number
+  /** Small copy made on the device (evidenceRules.ts) — replaces `data` 60 days after grading. */
+  evidence?: { mime: string; data: Buffer; size: number } | null
+  /** When `data` was replaced by the evidence copy. */
+  shrunkAt?: Date | null
   createdAt: Date
 }
 
@@ -108,10 +122,15 @@ const SubmissionPhotoSchema = new Schema<ISubmissionPhoto>(
     mime: { type: String, enum: ['image/webp', 'image/jpeg', 'image/png'], required: true },
     data: { type: Buffer, required: true },
     size: { type: Number, required: true, min: 1, max: HOMEWORK_LIMITS.photoMaxBytes },
+    evidence: {
+      type: new Schema({ mime: { type: String, enum: ['image/webp', 'image/jpeg', 'image/png'] }, data: Buffer, size: { type: Number, max: EVIDENCE_PHOTO_MAX_BYTES } }, { _id: false }),
+      default: null,
+    },
+    shrunkAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 )
-SubmissionPhotoSchema.index({ classId: 1 })
+SubmissionPhotoSchema.index({ classId: 1, shrunkAt: 1 })
 SubmissionPhotoSchema.index({ submissionId: 1 })
 
 export const SubmissionPhoto = model<ISubmissionPhoto>('SubmissionPhoto', SubmissionPhotoSchema)
@@ -157,8 +176,10 @@ const ReminderLogSchema = new Schema<IReminderLog>(
   { timestamps: { createdAt: true, updatedAt: false } },
 )
 ReminderLogSchema.index({ assignmentId: 1, studentId: 1, key: 1 }, { unique: true })
-// Old records are useless once the homework is over.
-ReminderLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 24 * 60 * 60 })
+// Kept as evidence ("the app reminded her on ...") as long as everything else (evidenceRules.ts).
+// Databases made before 13/12 have this index at 60 days: config/db.ts syncs it (collMod).
+export const REMINDER_LOG_TTL_SECONDS = EVIDENCE_KEEP_DAYS * 24 * 60 * 60
+ReminderLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: REMINDER_LOG_TTL_SECONDS })
 
 export const ReminderLog = model<IReminderLog>('ReminderLog', ReminderLogSchema)
 

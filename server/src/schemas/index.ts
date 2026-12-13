@@ -4,6 +4,10 @@ import { GROUP_EMOJIS, GROUP_LIMITS } from '../utils/groupRules.js'
 import { SPEED_KINDS, SPEED_ROUND } from '../utils/speedRules.js'
 import { IMAGE_MAX_BASE64 } from '../utils/imageRules.js'
 import { HOMEWORK_KINDS, HOMEWORK_LIMITS } from '../utils/homeworkRules.js'
+import { EVIDENCE_PHOTO_MAX_BYTES } from '../utils/evidenceRules.js'
+
+/** Device clock (ms) of an answer — checked again by evidenceRules.clientAnsweredAt. */
+const deviceTime = z.number().finite().optional()
 import { REPORT_LIMITS, REPORT_SECTIONS, isReportPeriod, isReportToken } from '../utils/reportRules.js'
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Mã không hợp lệ.')
@@ -105,6 +109,9 @@ export const reviewBody = z.object({
   mode: z.enum(['meaningToWord', 'wordToMeaning', 'typing', 'selfGrade', 'listenChoose', 'listenType', 'pictureChoose']),
   correct: z.boolean(),
   msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
+  /** What the student typed / picked (kept as evidence, cut to GIVEN_MAX). */
+  given: z.string().max(400).optional(),
+  answeredAt: deviceTime,
 })
 
 // ─── Xếp loại từ ─────────────────────────────────────────────────────────────
@@ -120,6 +127,7 @@ export const speedRoundBody = z.object({
     picked: z.string().max(400),
   })).max(SPEED_ROUND.maxAnswers, 'Lượt chơi có quá nhiều câu trả lời.'),
   msPlayed: z.number().min(0).max(24 * 60 * 60 * 1000),
+  playedAt: deviceTime,
 })
 
 export const posSortAnswerBody = z.object({
@@ -127,6 +135,7 @@ export const posSortAnswerBody = z.object({
   wordId: objectId,
   chosen: z.enum(POS_CODES),
   msSpent: z.number().min(0).max(24 * 60 * 60 * 1000),
+  answeredAt: deviceTime,
 })
 
 // ─── Nhóm từ của học sinh — limits mirror GROUP_LIMITS (utils/groupRules.ts) ────
@@ -137,6 +146,11 @@ export const groupWordsBody = z.object({ wordIds: z.array(objectId).min(1).max(G
 export const groupWordParams = z.object({ id: objectId, wordId: objectId })
 
 // ─── Monitoring ──────────────────────────────────────────────────────────────
+export const activityLogQuery = z.object({
+  studentId: objectId.optional(),
+  before: z.string().datetime({ offset: true }).optional(),
+  limit: z.string().regex(/^\d{1,3}$/).optional(),
+})
 export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })
 
 // ─── Parents' progress report (utils/reportRules.ts) ─────────────────────────
@@ -186,8 +200,11 @@ export const assignmentUpdateBody = z.object({
 })
 export const boardQuery = z.object({ date: lessonDate })
 // One photo per request (already shrunk on the device), base64.
+const base64 = /^[A-Za-z0-9+/]+={0,2}$/
 export const submissionPhotoBody = z.object({
-  data: z.string().min(1).max(Math.ceil(HOMEWORK_LIMITS.photoMaxBytes / 3) * 4 + 4, 'Ảnh quá nặng.').regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Ảnh không hợp lệ.'),
+  data: z.string().min(1).max(Math.ceil(HOMEWORK_LIMITS.photoMaxBytes / 3) * 4 + 4, 'Ảnh quá nặng.').regex(base64, 'Ảnh không hợp lệ.'),
+  /** Small copy kept as evidence after the full photo goes (evidenceRules.ts). Older apps send none. */
+  evidence: z.string().min(1).max(Math.ceil(EVIDENCE_PHOTO_MAX_BYTES / 3) * 4 + 4, 'Ảnh lưu trữ quá nặng.').regex(base64, 'Ảnh không hợp lệ.').optional(),
 })
 export const handInBody = z.object({ text: z.string().max(HOMEWORK_LIMITS.text, 'Bài viết dài quá.').optional() })
 export const gradeBody = z.object({ score: z.number(), comment: z.string().max(HOMEWORK_LIMITS.comment).optional() })

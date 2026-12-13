@@ -16,9 +16,10 @@ import {
   type BoardColumn,
 } from '@/business/homeworkView'
 import {
-  DAY_WORD_KINDS, GOALS, HOMEWORK_LIMITS, PHOTO_KEEP_DAYS_AFTER_GRADING, SET_MIN_PARTS, bundleProblem, defaultDueAt, dueLabel, isAutoKind, scoreProblem, setName, urgencyOf,
+  DAY_WORD_KINDS, GOALS, HOMEWORK_LIMITS, SET_MIN_PARTS, bundleProblem, defaultDueAt, dueLabel, isAutoKind, scoreProblem, setName, urgencyOf,
   type HomeworkKind,
 } from '../../../server/src/utils/homeworkRules'
+import { EVIDENCE_KEEP_DAYS, PHOTO_FULL_KEEP_DAYS } from '../../../server/src/utils/evidenceRules'
 import { POINTS } from '../../../server/src/utils/pointsRules'
 import { isSortable, posBoxesOf } from '../../../server/src/utils/posSortRules'
 import { TONE, URGENCY } from './homeworkStyles'
@@ -660,7 +661,7 @@ function GradingCard({ assignmentId, focus, onClose, onChanged }: {
           </div>
         )}
         <p className="text-sm" style={{ color: C.muted }}>
-          Ảnh bài nộp tự xóa {PHOTO_KEEP_DAYS_AFTER_GRADING} ngày sau khi chấm; điểm và lời nhận xét được giữ.
+          Ảnh bài nộp giữ nguyên {PHOTO_FULL_KEEP_DAYS} ngày sau khi chấm, rồi giữ bản nhỏ làm bằng chứng tới đủ {EVIDENCE_KEEP_DAYS} ngày; điểm và lời nhận xét luôn được giữ.
         </p>
       </Card>
     </div>
@@ -703,7 +704,7 @@ function SubmissionCard({ s, focused, assignmentId, onChanged }: {
         {s.gradedAt && s.score != null && <span className="rounded-full px-2 py-0.5 text-xs font-extrabold" style={TONE.done}>✓ Đã chấm {formatScore(s.score)} điểm</span>}
       </div>
       {s.photosDeletedAt ? (
-        <p className="text-sm font-semibold" style={{ color: C.muted }}>Ảnh đã tự xóa sau {PHOTO_KEEP_DAYS_AFTER_GRADING} ngày.</p>
+        <p className="text-sm font-semibold" style={{ color: C.muted }}>Ảnh đã tự xóa sau {EVIDENCE_KEEP_DAYS} ngày lưu trữ.</p>
       ) : s.photos.length > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {s.photos.map((p, i) => (

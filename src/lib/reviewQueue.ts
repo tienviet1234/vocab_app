@@ -19,6 +19,9 @@ export interface PendingReview {
   mode: GradedKind
   correct: boolean
   msSpent: number
+  /** What was typed / picked, and when (device clock) — evidence; absent on answers saved before 13/12. */
+  given?: string
+  answeredAt?: number
 }
 /** A "Xếp loại từ" answer (POST /pos-sort-answers) — the server grades it, so no `correct` is sent. */
 export interface PendingSortAnswer {
@@ -28,6 +31,7 @@ export interface PendingSortAnswer {
   wordId: string
   chosen: PosCode
   msSpent: number
+  answeredAt?: number
 }
 /** A whole "Ôn nhanh 60 giây" round (POST /speed-rounds) — `answerId` is the round id; the server grades it. */
 export interface PendingSpeedRound {
@@ -37,6 +41,7 @@ export interface PendingSpeedRound {
   classId: string
   answers: { wordId: string; kind: SpeedKind; picked: string }[]
   msPlayed: number
+  playedAt?: number
 }
 export type PendingAnswer = PendingReview | PendingSortAnswer | PendingSpeedRound
 

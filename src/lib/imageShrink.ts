@@ -8,6 +8,7 @@
 import { C } from '@/constants/colors'
 import { IMAGE_MAX_BYTES, SHRINK_STEPS, fitWithin } from '../../server/src/utils/imageRules'
 import { HOMEWORK_LIMITS, PHOTO_SHRINK_STEPS, PHOTO_TARGET_BYTES } from '../../server/src/utils/homeworkRules'
+import { EVIDENCE_PHOTO_MAX_BYTES, EVIDENCE_PHOTO_STEPS, EVIDENCE_PHOTO_TARGET_BYTES } from '../../server/src/utils/evidenceRules'
 
 export interface ShrinkPlan {
   steps: readonly { side: number; quality: number }[]
@@ -18,6 +19,8 @@ export interface ShrinkPlan {
 }
 const WORD_PICTURE: ShrinkPlan = { steps: SHRINK_STEPS, targetBytes: IMAGE_MAX_BYTES, maxBytes: IMAGE_MAX_BYTES }
 export const PHOTO_SHRINK: ShrinkPlan = { steps: PHOTO_SHRINK_STEPS, targetBytes: PHOTO_TARGET_BYTES, maxBytes: HOMEWORK_LIMITS.photoMaxBytes }
+/** Small copy of a workbook photo kept as evidence for 180 days (server/src/utils/evidenceRules.ts). */
+export const EVIDENCE_SHRINK: ShrinkPlan = { steps: EVIDENCE_PHOTO_STEPS, targetBytes: EVIDENCE_PHOTO_TARGET_BYTES, maxBytes: EVIDENCE_PHOTO_MAX_BYTES }
 
 /** Bigger files are refused before reading (a phone photo is ~2–8 MB). */
 const SOURCE_MAX_BYTES = 30 * 1024 * 1024

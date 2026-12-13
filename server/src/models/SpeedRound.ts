@@ -16,6 +16,10 @@ export interface ISpeedRound extends Document {
   msPlayed: number
   /** Beat the student's previous best in this class when it was saved. */
   newBest: boolean
+  /** Every answer of the round as graded by the server (13/12) — the word as it was then. */
+  items?: { word: string; meaning: string; kind: string; picked: string; correct: boolean }[]
+  /** When the round was played (device clock, checked); null = createdAt. */
+  playedAt?: Date | null
   createdAt: Date
 }
 
@@ -29,6 +33,11 @@ const SpeedRoundSchema = new Schema<ISpeedRound>(
     correct: { type: Number, required: true, min: 0 },
     msPlayed: { type: Number, default: 0, min: 0 },
     newBest: { type: Boolean, default: false },
+    items: {
+      type: [{ _id: false, word: String, meaning: String, kind: String, picked: String, correct: Boolean }],
+      default: [],
+    },
+    playedAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allWordsCompletion, bundleProblem, columnLabels, defaultDueAt, HOMEWORK_LIMITS, homeworkFollowUps, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt, photosDeleteAfter,
+  allWordsCompletion, bundleProblem, columnLabels, defaultDueAt, HOMEWORK_LIMITS, homeworkFollowUps, homeworkDayEarnedAt, homeworkStreakDays, dueChangeProblem, dueLabel, goalChangeProblem, goalProblem, handInProblem, isHandedIn, isHearable, onTimeBonusAt,
   reminderText, remindersDue, scoreProblem, setName, shareCompletion, speedCompletion, statusOf, homeworkUnits, unitStatus, urgencyOf, wordsNeeded,
   type HomeworkStatus,
 } from './homeworkRules'
@@ -140,9 +140,6 @@ describe('defaults and checks', () => {
     expect(defaultDueAt('2026-12-08', at('2026-12-09T16:30Z'))).toBe('2026-12-10T14:00:00.000Z')
     // 06:30 on the 10th in Vietnam (still the 9th in UTC): "tomorrow" is the 11th.
     expect(defaultDueAt('2026-12-01', at('2026-12-09T23:30Z'))).toBe('2026-12-11T14:00:00.000Z')
-  })
-  it('photos go 60 days after grading', () => {
-    expect(photosDeleteAfter('2026-12-01T00:00:00Z')).toBe(at('2027-01-30T00:00:00Z'))
   })
   it('goal, score and hand-in checks', () => {
     expect(goalProblem('sortDay', 80)).toBeNull()

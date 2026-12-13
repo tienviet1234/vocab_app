@@ -59,7 +59,7 @@ function Game({ classId, data }: { classId: string; data: SpeedSet }) {
     if (s.answers.length) {
       // Sent like answers: kept on the device until the server confirms; the server grades it again.
       enqueueReview({
-        kind: 'speed', answerId: newAnswerId(), userId, classId, msPlayed: Math.min(Date.now() - startedAt, SPEED_ROUND.seconds * 1000),
+        kind: 'speed', answerId: newAnswerId(), userId, classId, msPlayed: Math.min(Date.now() - startedAt, SPEED_ROUND.seconds * 1000), playedAt: startedAt,
         answers: s.answers.map((a) => ({ wordId: a.item.id, kind: a.kind, picked: a.picked })),
       })
     }

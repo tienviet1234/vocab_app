@@ -41,14 +41,19 @@ export function isSpeedAnswerRight(a: Pick<SpeedAnswerIn, 'kind' | 'picked'>, w:
  * Grade a round. Answers about words that are no longer there (deleted during the
  * round) or that the student cannot see are left out, not counted wrong.
  */
-export function gradeSpeedRound(answers: readonly SpeedAnswerIn[], words: ReadonlyMap<string, SpeedWord>): { answered: number; correct: number } {
+export interface SpeedItemResult { word: string; meaning: string; kind: string; picked: string; correct: boolean }
+export function gradeSpeedRound(answers: readonly SpeedAnswerIn[], words: ReadonlyMap<string, SpeedWord>): { answered: number; correct: number; items: SpeedItemResult[] } {
   let answered = 0
   let correct = 0
+  const items: SpeedItemResult[] = []
   for (const a of answers) {
     const w = words.get(a.wordId)
     if (!w) continue
     answered += 1
-    if (isSpeedAnswerRight(a, w)) correct += 1
+    const right = isSpeedAnswerRight(a, w)
+    if (right) correct += 1
+    // Kept as evidence: the word as it was, what was picked (cut like a review's `given`).
+    items.push({ word: w.word, meaning: w.meaning, kind: a.kind, picked: a.picked.replace(/\s+/g, ' ').trim().slice(0, 120), correct: right })
   }
-  return { answered, correct }
+  return { answered, correct, items }
 }

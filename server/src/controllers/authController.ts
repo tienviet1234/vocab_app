@@ -11,6 +11,7 @@ import {
   REFRESH_GRACE_MS, loginLookup, normalizeEmail, normalizeJoinCode, normalizeUsername, passwordProblem, refreshTokenUsable, usernameProblem,
 } from '../utils/accountRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { logActivity } from '../services/activityLog.js'
 
 const COOKIE = 'vocab_rt'
 const cookieOptions = () => ({
@@ -77,6 +78,7 @@ export const registerStudent = asyncHandler(async (req: Request, res: Response) 
     throw err
   }
   await ClassModel.updateOne({ _id: cls._id }, { $addToSet: { studentIds: user._id } })
+  await logActivity({ classId: cls._id, actorId: String(user._id), actorRole: 'student', studentId: user._id, action: 'class.join', details: { signUp: true } })
   created(res, { ...(await issueSession(res, user)), joinedClass: { id: String(cls._id), name: cls.name } })
 })
 

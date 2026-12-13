@@ -3,6 +3,7 @@ import { Types } from 'mongoose'
 import { ClassModel } from '../models/Class.js'
 import { VocabWord } from '../models/VocabWord.js'
 import { ReviewLog, WordProgress, type ReviewMode } from '../models/Study.js'
+import { cleanGiven, clientAnsweredAt } from '../utils/evidenceRules.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, forbidden, notFound } from '../utils/response.js'
 import {
@@ -122,8 +123,10 @@ async function applyAnswer(studentId: string, wordId: string, classId: string, c
 /** POST /api/reviews — one answer. The server decides the new box/due date. */
 export const createReview = asyncHandler(async (req: Request, res: Response) => {
   const studentId = studentOf(req)
-  const { answerId, wordId, mode, correct, msSpent } = req.body as { answerId: string; wordId: string; mode: ReviewMode; correct: boolean; msSpent: number }
-  const word = await VocabWord.findById(wordId, 'classId scope studentId date').lean()
+  const { answerId, wordId, mode, correct, msSpent, given, answeredAt } = req.body as {
+    answerId: string; wordId: string; mode: ReviewMode; correct: boolean; msSpent: number; given?: string; answeredAt?: number
+  }
+  const word = await VocabWord.findById(wordId, 'classId scope studentId date word meaning').lean()
   if (!word) { notFound(res, 'Từ này không còn (có thể cô đã xóa).'); return }
   const visible = word.scope === 'class' || String(word.studentId) === studentId
   if (!visible || !(await inClass(String(word.classId), studentId))) { forbidden(res, 'Em không học được từ này.'); return }
@@ -136,6 +139,8 @@ export const createReview = asyncHandler(async (req: Request, res: Response) => 
     log = await ReviewLog.create({
       answerId, studentId, classId: word.classId, wordId: new Types.ObjectId(wordId), lessonDate: word.date, day: today,
       mode, correct, msSpent: Math.min(Math.max(0, Math.round(msSpent)), 10 * 60 * 1000), boxAfter: -1,
+      // Evidence (evidenceRules.ts): the word as answered, what was typed / picked, and when.
+      word: word.word, meaning: word.meaning ?? '', given: cleanGiven(given), answeredAt: clientAnsweredAt(answeredAt, Date.now()),
     })
   } catch (err) {
     if ((err as { code?: number })?.code !== 11000) throw err

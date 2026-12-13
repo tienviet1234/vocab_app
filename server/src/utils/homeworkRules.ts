@@ -197,8 +197,6 @@ export function unitStatus(parts: readonly { kind: HomeworkKind; status: Homewor
   }
 }
 
-/** Photos are deleted this many days after the teacher graded them (score + comment stay). */
-export const PHOTO_KEEP_DAYS_AFTER_GRADING = 60
 
 const DAY = 24 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
@@ -416,8 +414,6 @@ export function goalChangeProblem(oldGoal: number | null, newGoal: number, someo
   return null
 }
 
-/** A graded hand-in's photos are deleted after this time. */
-export const photosDeleteAfter = (gradedAt: Date | string) => toMs(gradedAt) + PHOTO_KEEP_DAYS_AFTER_GRADING * DAY
 
 export function scoreProblem(score: unknown): string | null {
   if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > HOMEWORK_LIMITS.scoreMax || Math.round(score * 2) !== score * 2) {

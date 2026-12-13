@@ -77,8 +77,12 @@ export const homeworkService = {
   remove: (id: string) => data<{ id: string; ids: string[] }>(api.delete(`/assignments/${id}`)),
   submissions: (id: string) => data<{ assignment: Assignment; submissions: GradingSubmission[] }>(api.get(`/assignments/${id}/submissions`)),
   grade: (submissionId: string, score: number, comment: string) => data<Submission>(api.put(`/submissions/${submissionId}/grade`, { score, comment })),
-  /** `base64` = the photo already shrunk on this device (lib/imageShrink.ts, PHOTO_SHRINK). */
-  addPhoto: (id: string, base64: string) => data<Submission>(api.post(`/assignments/${id}/submission-photos`, { data: base64 })),
+  /**
+   * `base64` = the photo already shrunk on this device (lib/imageShrink.ts, PHOTO_SHRINK);
+   * `evidence` = its small copy (EVIDENCE_SHRINK), kept after the full photo goes.
+   */
+  addPhoto: (id: string, base64: string, evidence?: string) =>
+    data<Submission>(api.post(`/assignments/${id}/submission-photos`, { data: base64, ...(evidence ? { evidence } : {}) })),
   removePhoto: (photoId: string) => data<Submission>(api.delete(`/submission-photos/${photoId}`)),
   /** `earnedBoxes`: blind boxes this hand-in completed (the whole day done on time). */
   handIn: (id: string, text: string) => data<Submission & { earnedBoxes: Box[] }>(api.put(`/assignments/${id}/submission`, { text })),

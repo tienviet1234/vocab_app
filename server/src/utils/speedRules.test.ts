@@ -24,6 +24,17 @@ describe('speed round grading', () => {
       { wordId: 'w2', kind: 'meaningToWord', picked: 'cat' },
       { wordId: 'gone', kind: 'meaningToWord', picked: 'x' },
       { wordId: 'w2', kind: 'meaningToWord', picked: 'DOG' },
-    ], words)).toEqual({ answered: 3, correct: 2 })
+    ], words)).toMatchObject({ answered: 3, correct: 2 })
+  })
+  it('keeps every graded answer as evidence: the word as it was, what was picked (13/12)', () => {
+    const { items } = gradeSpeedRound([
+      { wordId: 'w1', kind: 'wordToMeaning', picked: '  kem \n' },
+      { wordId: 'gone', kind: 'meaningToWord', picked: 'x' },
+      { wordId: 'w2', kind: 'meaningToWord', picked: 'cat' },
+    ], words)
+    expect(items).toEqual([
+      { word: words.get('w1')!.word, meaning: words.get('w1')!.meaning, kind: 'wordToMeaning', picked: 'kem', correct: true },
+      { word: words.get('w2')!.word, meaning: words.get('w2')!.meaning, kind: 'meaningToWord', picked: 'cat', correct: false },
+    ])
   })
 })

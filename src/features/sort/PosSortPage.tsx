@@ -76,7 +76,7 @@ function Round({ classId, title, boxes, items, skipped }: { classId: string; tit
   const choose = (box: PosCode) => {
     if (!step || state.phase !== 'question') return
     const { state: nextState, send } = answerSort(state, box, boxes)
-    if (send) enqueueReview({ kind: 'sort', answerId: newAnswerId(), userId, wordId: step.item.id, chosen: box, msSpent: Date.now() - startedAt.current })
+    if (send) enqueueReview({ kind: 'sort', answerId: newAnswerId(), userId, wordId: step.item.id, chosen: box, msSpent: Date.now() - startedAt.current, answeredAt: Date.now() })
     setState(nextState)
   }
   // Number keys 1–4 = boxes.

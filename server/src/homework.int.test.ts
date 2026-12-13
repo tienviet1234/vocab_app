@@ -247,10 +247,12 @@ describe('lists, points, reminders, clean-up', () => {
     await sendDueReminders(new Date(photoDue.getTime() - 3600_000), gone)
     expect(await PushSubscriptionModel.countDocuments({ endpoint: 'https://push.example/bình' })).toBe(0)
   })
-  it('photos are deleted 60 days after grading; the score and comment stay', async () => {
-    const { deleteOldPhotos } = await import('./services/homeworkJobs.js')
-    expect(await deleteOldPhotos(new Date(Date.now() + 59 * 86400_000))).toBe(0)
-    expect(await deleteOldPhotos(new Date(Date.now() + 61 * 86400_000))).toBe(3)
+  it('photos (no evidence copy: sent by an app before 13/12) stay full until 180 days, then go; the score and comment stay', async () => {
+    const { applyPhotoRetention } = await import('./services/homeworkJobs.js')
+    expect(await applyPhotoRetention(new Date(Date.now() + 59 * 86400_000))).toEqual({ shrunk: 0, deleted: 0 })
+    expect(await applyPhotoRetention(new Date(Date.now() + 61 * 86400_000))).toEqual({ shrunk: 0, deleted: 0 })
+    expect(await SubmissionPhoto.countDocuments({})).toBe(3)
+    expect(await applyPhotoRetention(new Date(Date.now() + 181 * 86400_000))).toEqual({ shrunk: 0, deleted: 3 })
     expect(await SubmissionPhoto.countDocuments({})).toBe(0)
     const sub = await Submission.findOne({ assignmentId: hw.photo }).lean()
     expect(sub).toMatchObject({ score: 8.5, comment: 'Chữ đẹp!', photoIds: [] })

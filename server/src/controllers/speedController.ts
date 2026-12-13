@@ -4,6 +4,7 @@ import { ClassModel } from '../models/Class.js'
 import { VocabWord } from '../models/VocabWord.js'
 import { WordProgress } from '../models/Study.js'
 import { SpeedRound } from '../models/SpeedRound.js'
+import { clientAnsweredAt } from '../utils/evidenceRules.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, forbidden } from '../utils/response.js'
 import { dayInZone } from '../utils/srsRules.js'
@@ -58,7 +59,7 @@ export const speedReview = asyncHandler(async (req: Request, res: Response) => {
  */
 export const createSpeedRound = asyncHandler(async (req: Request, res: Response) => {
   const studentId = studentOf(req)
-  const { answerId, classId, answers, msPlayed } = req.body as { answerId: string; classId: string; answers: SpeedAnswerIn[]; msPlayed: number }
+  const { answerId, classId, answers, msPlayed, playedAt } = req.body as { answerId: string; classId: string; answers: SpeedAnswerIn[]; msPlayed: number; playedAt?: number }
   const sameRound = async () => {
     const r = await SpeedRound.findOne({ studentId, roundId: answerId }).lean()
     return r && { correct: r.correct, answered: r.answered, newBest: r.newBest, best: await bestOf(studentId, String(r.classId)), duplicate: true }
@@ -70,7 +71,7 @@ export const createSpeedRound = asyncHandler(async (req: Request, res: Response)
   const ids = [...new Set(answers.map((a) => a.wordId))].filter((id) => Types.ObjectId.isValid(id))
   const found = await VocabWord.find({ _id: { $in: ids }, ...visibleWords(classId, studentId) }, 'word meaning').lean()
   const words = new Map<string, SpeedWord>(found.map((w) => [String(w._id), { id: String(w._id), word: w.word, meaning: w.meaning ?? '' }]))
-  const { answered, correct } = gradeSpeedRound(answers, words)
+  const { answered, correct, items } = gradeSpeedRound(answers, words)
   const previousBest = await bestOf(studentId, classId)
   const newBest = correct > previousBest
 
@@ -78,6 +79,7 @@ export const createSpeedRound = asyncHandler(async (req: Request, res: Response)
     await SpeedRound.create({
       roundId: answerId, studentId, classId, day: dayInZone(new Date()), answered, correct,
       msPlayed: Math.min(Math.max(0, Math.round(msPlayed)), 10 * 60 * 1000), newBest,
+      items, playedAt: clientAnsweredAt(playedAt, Date.now()),
     })
   } catch (err) {
     if ((err as { code?: number })?.code !== 11000) throw err

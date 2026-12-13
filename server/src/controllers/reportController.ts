@@ -7,6 +7,7 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { badRequest, created, forbidden, gone, notFound, ok } from '../utils/response.js'
 import { buildFullReports } from '../services/progressReport.js'
 import { REPORT_LIMITS, linkState, pickSections, reportRequestProblem, type ReportSection } from '../utils/reportRules.js'
+import { logActivity } from '../services/activityLog.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -61,6 +62,13 @@ export const createReports = asyncHandler(async (req: Request, res: Response) =>
     expiresAt: new Date(now + REPORT_LIMITS.linkDays * DAY),
   })))
   const names = new Map((await User.find({ _id: { $in: body.studentIds } }, 'name').lean()).map((u) => [String(u._id), u.name]))
+  // One line per child: which parts went to the parents, and the note (the token never).
+  for (const d of docs) {
+    await logActivity({
+      classId: cls._id, actorId: (req as AuthRequest).user!.id, actorRole: 'teacher', studentId: d.studentId, action: 'report.create',
+      details: { reportId: String(d._id), sections: body.sections, periodDays: body.days, note, expiresAt: d.expiresAt },
+    })
+  }
   created(res, docs.map((d) => reportView(d.toObject(), names)))
 })
 
@@ -75,11 +83,14 @@ export const listReports = asyncHandler(async (req: Request, res: Response) => {
 
 /** DELETE /api/progress-reports/:id — the teacher takes a link back: it stops working at once. */
 export const revokeReport = asyncHandler(async (req: Request, res: Response) => {
-  const r = await ProgressReport.findById(req.params.id, 'classId').lean()
+  const r = await ProgressReport.findById(req.params.id, 'classId studentId revokedAt').lean()
   if (!r) { notFound(res, 'Không tìm thấy phiếu này.'); return }
   const cls = await ClassModel.findById(r.classId, 'teacherId').lean()
   if (!cls || String(cls.teacherId) !== (req as AuthRequest).user!.id) { forbidden(res, 'Đây không phải lớp của bạn.'); return }
-  await ProgressReport.updateOne({ _id: r._id, revokedAt: null }, { $set: { revokedAt: new Date() } })
+  const done = await ProgressReport.updateOne({ _id: r._id, revokedAt: null }, { $set: { revokedAt: new Date() } })
+  if (done.modifiedCount) {
+    await logActivity({ classId: r.classId, actorId: (req as AuthRequest).user!.id, actorRole: 'teacher', studentId: r.studentId, action: 'report.revoke', details: { reportId: String(r._id) } })
+  }
   ok(res, { id: String(r._id) })
 })
 

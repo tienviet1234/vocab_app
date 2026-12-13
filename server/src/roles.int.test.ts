@@ -129,6 +129,8 @@ const READS: Row[] = [
   { name: 'my homework', method: 'get', path: () => '/me/homework', want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: 'assignment hA', method: 'get', path: () => `/assignments/${id.hA}`, want: T('ok', 'no', 'ok', 'no', 'no') },
   { name: 'homework follow-ups A', method: 'get', path: () => `/classes/${id.A}/homework-followups`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'activity log of A', method: 'get', path: () => `/classes/${id.A}/activity-logs`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: "activity log of A, sA's lines", method: 'get', path: () => `/classes/${id.A}/activity-logs?studentId=${id.sA}`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'progress preview of sA', method: 'get', path: () => `/classes/${id.A}/progress-preview`, query: () => ({ studentId: id.sA, days: 7 }), want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'progress reports of A', method: 'get', path: () => `/classes/${id.A}/progress-reports`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: "sA's report link (whoever has it)", method: 'get', path: () => `/shared-reports/${id.rTok}`, want: T('ok', 'ok', 'ok', 'ok', 'ok', 'ok') },

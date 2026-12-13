@@ -10,6 +10,8 @@ import {
   canWriteVocab, cleanWord, cleanWordDetails, isValidLessonDate, itemProblem, kindFitsScope, planVocabInsert, readableOwner, vocabKey,
   type VocabActor, type VocabItemInput, type VocabKind, type VocabScope,
 } from '../utils/vocabRules.js'
+import { logActivity } from '../services/activityLog.js'
+import { changedFields } from '../utils/evidenceRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
 import { lookupWord } from '../services/dictionary.js'
 import { WordGroup } from '../models/WordGroup.js'
@@ -151,6 +153,15 @@ export async function loadForWrite(req: Request, res: Response) {
   return doc
 }
 
+function logWordAction(req: Request, doc: { _id: unknown; classId: unknown; date: string; word: string; scope: string; studentId?: unknown }, action: 'vocab.update' | 'vocab.delete', details: Record<string, unknown>) {
+  const user = (req as AuthRequest).user!
+  return logActivity({
+    classId: doc.classId, actorId: user.id, actorRole: user.role === 'teacher' ? 'teacher' : 'student',
+    studentId: doc.studentId ?? null, action,
+    details: { wordId: String(doc._id), word: doc.word, date: doc.date, scope: doc.scope, ...details },
+  })
+}
+
 /** PUT /api/vocab-words/:id */
 export const updateVocabWord = asyncHandler(async (req: Request, res: Response) => {
   const doc = await loadForWrite(req, res)
@@ -183,6 +194,9 @@ export const updateVocabWord = asyncHandler(async (req: Request, res: Response) 
     }
   }
   const updated = await VocabWord.findOneAndUpdate({ _id: doc._id }, { $set: { ...next, ...cleanWordDetails(body), ...(body.emoji !== undefined ? { emoji: cleanEmoji(body.emoji) } : {}) } }, { new: true }).lean()
+  // Word / meaning changes are evidence: answers given before were about the old text.
+  const changes = changedFields({ word: doc.word, meaning: doc.meaning }, { word: next.word, meaning: next.meaning })
+  if (Object.keys(changes).length) await logWordAction(req, doc, 'vocab.update', { changes })
   ok(res, view(updated!))
 })
 
@@ -190,6 +204,8 @@ export const updateVocabWord = asyncHandler(async (req: Request, res: Response) 
 export const deleteVocabWord = asyncHandler(async (req: Request, res: Response) => {
   const doc = await loadForWrite(req, res)
   if (!doc) return
+  // Logged BEFORE deleting: the word (and whose notebook it was in) stays on record.
+  await logWordAction(req, doc, 'vocab.delete', { meaning: doc.meaning ?? '' })
   await VocabWord.deleteOne({ _id: doc._id })
   // Study state of a deleted word is meaningless; answers stay in ReviewLog as history.
   await WordProgress.deleteMany({ wordId: doc._id })

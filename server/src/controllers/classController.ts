@@ -9,6 +9,8 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, forbidden, notFound } from '../utils/response.js'
 import { generateJoinCode, isJoinCodeShape, normalizeJoinCode, passwordProblem } from '../utils/accountRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { logActivity } from '../services/activityLog.js'
+import { changedFields } from '../utils/evidenceRules.js'
 import { cleanPosBoxes, posBoxesOf } from '../utils/posSortRules.js'
 
 const userOf = (req: Request) => (req as AuthRequest).user!
@@ -50,6 +52,7 @@ export const listClasses = asyncHandler(async (req: Request, res: Response) => {
 export const createClass = asyncHandler(async (req: Request, res: Response) => {
   const user = userOf(req)
   const cls = await withUniqueCode((joinCode) => ClassModel.create({ name: req.body.name, teacherId: user.id, joinCode }))
+  await logActivity({ classId: cls._id, actorId: user.id, actorRole: 'teacher', action: 'class.create', details: { name: cls.name } })
   created(res, teacherView(cls))
 })
 
@@ -83,6 +86,7 @@ export const updateClass = asyncHandler(async (req: Request, res: Response) => {
   const cls = await ownClass(req, res)
   if (!cls) return
   const { name, archived, posBoxes, leaderboardOn } = req.body as { name?: string; archived?: boolean; posBoxes?: string[]; leaderboardOn?: boolean }
+  const before = { name: cls.name, archived: cls.archived, posBoxes: posBoxesOf(cls), leaderboardOn: cls.leaderboardOn !== false }
   if (posBoxes !== undefined) {
     const boxes = cleanPosBoxes(posBoxes)
     if (!boxes) { badRequest(res, 'Chọn từ 2 đến 4 loại từ khác nhau.'); return }
@@ -92,6 +96,8 @@ export const updateClass = asyncHandler(async (req: Request, res: Response) => {
   if (archived !== undefined) cls.archived = archived
   if (leaderboardOn !== undefined) cls.leaderboardOn = leaderboardOn
   await cls.save()
+  const changes = changedFields(before, { name, archived, posBoxes: posBoxes !== undefined ? posBoxesOf(cls) : undefined, leaderboardOn })
+  if (Object.keys(changes).length) await logActivity({ classId: cls._id, actorId: userOf(req).id, actorRole: 'teacher', action: 'class.update', details: { changes } })
   ok(res, teacherView(cls))
 })
 
@@ -101,6 +107,7 @@ export const regenerateJoinCode = asyncHandler(async (req: Request, res: Respons
   if (!cls) return
   const updated = await withUniqueCode((joinCode) =>
     ClassModel.findOneAndUpdate({ _id: cls._id }, { $set: { joinCode } }, { new: true }))
+  await logActivity({ classId: cls._id, actorId: userOf(req).id, actorRole: 'teacher', action: 'class.joinCode', details: { from: cls.joinCode, to: updated!.joinCode } })
   ok(res, teacherView(updated!))
 })
 
@@ -110,6 +117,8 @@ export const removeStudent = asyncHandler(async (req: Request, res: Response) =>
   if (!cls) return
   const studentId = req.params.studentId
   if (!cls.studentIds.some((id) => String(id) === studentId)) { notFound(res, 'Học sinh không có trong lớp.'); return }
+  const student = await User.findById(studentId, 'name username').lean()
+  await logActivity({ classId: cls._id, actorId: userOf(req).id, actorRole: 'teacher', studentId, action: 'class.removeStudent', details: { name: student?.name ?? '', username: student?.username ?? '' } })
   await ClassModel.updateOne({ _id: cls._id }, { $pull: { studentIds: new Types.ObjectId(studentId) } })
   ok(res, { removed: studentId })
 })
@@ -126,6 +135,8 @@ export const resetStudentPassword = asyncHandler(async (req: Request, res: Respo
   await User.updateOne({ _id: studentId, role: 'student' }, { $set: { passwordHash: await bcrypt.hash(req.body.password, 10) } })
   await RefreshToken.updateMany({ userId: studentId, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } })
   await RefreshToken.updateMany({ userId: studentId, graceUntil: { $exists: true } }, { $unset: { graceUntil: 1 } })
+  // Never the password itself — only that it was reset, by whom, when.
+  await logActivity({ classId: cls._id, actorId: userOf(req).id, actorRole: 'teacher', studentId, action: 'class.resetPassword' })
   ok(res, { reset: true })
 })
 
@@ -145,6 +156,9 @@ export const joinClass = asyncHandler(async (req: Request, res: Response) => {
   const cls = await ClassModel.findOne({ joinCode: normalizeJoinCode(req.body.joinCode), archived: false })
   if (!cls) { notFound(res, 'Mã lớp không đúng hoặc lớp đã đóng.'); return }
   const already = cls.studentIds.some((id) => String(id) === user.id)
-  if (!already) await ClassModel.updateOne({ _id: cls._id }, { $addToSet: { studentIds: user.id } })
+  if (!already) {
+    await ClassModel.updateOne({ _id: cls._id }, { $addToSet: { studentIds: user.id } })
+    await logActivity({ classId: cls._id, actorId: user.id, actorRole: 'student', studentId: user.id, action: 'class.join' })
+  }
   created(res, { id: String(cls._id), name: cls.name, alreadyMember: already })
 })

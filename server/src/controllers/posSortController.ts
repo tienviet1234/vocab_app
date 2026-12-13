@@ -4,6 +4,7 @@ import { ClassModel } from '../models/Class.js'
 import { User } from '../models/User.js'
 import { VocabWord } from '../models/VocabWord.js'
 import { PosSortLog } from '../models/PosSort.js'
+import { clientAnsweredAt } from '../utils/evidenceRules.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, conflict, forbidden, notFound } from '../utils/response.js'
 import { addDays, dayInZone } from '../utils/srsRules.js'
@@ -78,6 +79,7 @@ export const createPosSortAnswer = asyncHandler(async (req: Request, res: Respon
     await PosSortLog.create({
       answerId, studentId, classId: word.classId, wordId, word: word.word, lessonDate: word.date,
       day: dayInZone(new Date()), chosen, expected, correct, msSpent,
+      answeredAt: clientAnsweredAt((req.body as { answeredAt?: number }).answeredAt, Date.now()),
     })
   } catch (err) {
     // The same answer arriving twice at once: the first one won — report its result.

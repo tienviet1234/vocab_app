@@ -24,7 +24,7 @@ import {
   groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
   assignmentListQuery, assignmentCreateBody, assignmentBundleBody, reportPreviewQuery, reportCreateBody, reportTokenParams, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
-  dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, monitoringQuery,
+  dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, studentRecordQuery, studentAnswersQuery, monitoringQuery,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
 
@@ -131,6 +131,8 @@ apiRouter.get('/classes/:id/assignments', authenticate, validate({ params: idPar
 apiRouter.post('/classes/:id/assignments', authenticate, requireRole('teacher'), validate({ params: idParams, body: assignmentBundleBody }), homework.createAssignmentBundle)
 apiRouter.get('/classes/:id/homework-followups', authenticate, requireRole('teacher'), validate({ params: idParams }), homework.homeworkFollowUpList)
 apiRouter.get('/classes/:id/activity-logs', authenticate, requireRole('teacher'), validate({ params: idParams, query: activityLogQuery }), evidence.listActivityLogs)
+apiRouter.get('/classes/:id/students/:studentId/record', authenticate, requireRole('teacher'), validate({ params: classStudentParams, query: studentRecordQuery }), evidence.studentRecord)
+apiRouter.get('/classes/:id/students/:studentId/answers', authenticate, requireRole('teacher'), validate({ params: classStudentParams, query: studentAnswersQuery }), evidence.studentAnswers)
 apiRouter.get('/classes/:id/homework-board', authenticate, requireRole('teacher'), validate({ params: idParams, query: boardQuery }), homework.homeworkBoard)
 apiRouter.get('/me/homework', authenticate, requireRole('student'), homework.myHomework)
 apiRouter.post('/assignments', authenticate, requireRole('teacher'), validate({ body: assignmentCreateBody }), homework.createAssignment)

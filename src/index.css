@@ -68,3 +68,11 @@ body { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .podium-rise, .sticker-stamp, .goal-pop, .pic-in { animation: none; }
 }
+
+/* Printing the student record (đợt 13): white page, cards not split across pages, colours kept. */
+@media print {
+  body { background: #fff !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  [data-testid='record-session'], [data-testid='record-homework'] > li { break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -4,8 +4,16 @@ import { ClassModel } from '../models/Class.js'
 import { User } from '../models/User.js'
 import { ActivityLog } from '../models/ActivityLog.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
-import { forbidden, notFound, ok } from '../utils/response.js'
+import { badRequest, forbidden, notFound, ok } from '../utils/response.js'
 import { ACTIVITY_LABEL, EVIDENCE_KEEP_DAYS } from '../utils/evidenceRules.js'
+import { groupSessions, inCenterZone, isRecordPeriod, minutesByDay, periodDays, summarize, weekHourMap } from '../utils/recordRules.js'
+import { dayInZone } from '../utils/srsRules.js'
+import { ReviewLog } from '../models/Study.js'
+import { VocabWord } from '../models/VocabWord.js'
+import { Assignment, Submission } from '../models/Homework.js'
+import { classProgress } from '../services/homeworkProgress.js'
+import { KIND_NAME } from '../services/progressReport.js'
+import { loadAnswerRows, loadRecordEvents } from '../services/studentRecord.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
 const PAGE_MAX = 200
@@ -38,4 +46,104 @@ export const listActivityLogs = asyncHandler(async (req: Request, res: Response)
     })),
     more: lines.length > limit,
   })
+})
+
+// ─── "Hồ sơ học tập" of one student (đợt 13 bước 2) ──────────────────────────
+
+const DAY = 86400_000
+
+/** The class's teacher, about a student who is (or was — removed students keep their evidence) in it. */
+async function teacherAndStudent(req: Request, res: Response) {
+  const cls = await ClassModel.findById(req.params.id, 'name teacherId studentIds posBoxes').lean()
+  if (!cls) { notFound(res, 'Không tìm thấy lớp.'); return null }
+  if (String(cls.teacherId) !== (req as AuthRequest).user!.id) { forbidden(res, 'Đây không phải lớp của bạn.'); return null }
+  const studentId = req.params.studentId
+  const inClass = cls.studentIds.some((s) => String(s) === studentId)
+  const sid = new Types.ObjectId(studentId)
+  const wasHere = inClass || !!(await ActivityLog.exists({ classId: cls._id, studentId: sid })) || !!(await ReviewLog.exists({ classId: cls._id, studentId: sid }))
+  const student = wasHere ? await User.findOne({ _id: sid, role: 'student' }, 'name username').lean() : null
+  if (!student) { notFound(res, 'Học sinh này chưa từng học ở lớp này.'); return null }
+  return { cls, student, inClass }
+}
+
+/** The period's days and the time window to read (a day of margin: days are in the center's time zone). */
+function windowOf(days: number, now: Date) {
+  const list = periodDays(dayInZone(now), days)
+  return { list, set: new Set(list), fromMs: Date.parse(`${list[0]}T00:00:00Z`) - DAY, toMs: now.getTime() + 60_000 }
+}
+
+/**
+ * GET /api/classes/:id/students/:studentId/record?days= — everything kept about one student in
+ * the class for the period: sessions, minutes per day, the week × hour map, homework (every
+ * hand-in, every grade), words the student wrote, and the actions log about them.
+ */
+export const studentRecord = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await teacherAndStudent(req, res)
+  if (!ctx) return
+  const days = Number((req.query as { days?: string }).days ?? 30)
+  if (!isRecordPeriod(days)) { badRequest(res, 'Khoảng thời gian không hợp lệ.'); return }
+  const now = new Date()
+  const w = windowOf(days, now)
+  const studentId = String(ctx.student._id)
+  const classId = String(ctx.cls._id)
+  const events = (await loadRecordEvents(classId, studentId, w.fromMs, w.toMs)).filter((e) => w.set.has(inCenterZone(e.at).day))
+  const sessions = groupSessions(events)
+
+  const from = w.list[0]
+  const to = w.list[w.list.length - 1]
+  const [assignments, subs, notebook, lines] = await Promise.all([
+    Assignment.find({ classId: ctx.cls._id, date: { $gte: from, $lte: to } }).sort({ date: 1, createdAt: 1 }).lean(),
+    Submission.find({ classId: ctx.cls._id, studentId }, 'assignmentId submittedAt text photoIds score comment gradedAt handIns gradeHistory photosDeletedAt').lean(),
+    VocabWord.find({ classId: ctx.cls._id, scope: 'student', studentId, createdBy: studentId, createdAt: { $gte: new Date(w.fromMs) } }, 'word meaning kind date createdAt').sort({ createdAt: 1 }).lean(),
+    ActivityLog.find({ classId: ctx.cls._id, studentId, createdAt: { $gte: new Date(w.fromMs) } }).sort({ createdAt: -1 }).limit(500).lean(),
+  ])
+  const { statuses } = await classProgress(ctx.cls, assignments, [studentId])
+  const subOf = new Map(subs.map((s) => [String(s.assignmentId), s]))
+  const actors = new Map((await User.find({ _id: { $in: [...new Set(lines.map((l) => String(l.actorId)))] } }, 'name').lean()).map((u) => [String(u._id), u.name]))
+
+  ok(res, {
+    student: { id: studentId, name: ctx.student.name, username: ctx.student.username, inClass: ctx.inClass },
+    className: ctx.cls.name,
+    period: { from, to, days },
+    keepDays: EVIDENCE_KEEP_DAYS,
+    summary: summarize(events, sessions),
+    byDay: minutesByDay(events, w.list),
+    heat: weekHourMap(events),
+    sessions: sessions.reverse(),
+    homework: assignments.map((a) => {
+      const st = statuses.get(String(a._id))?.get(studentId)
+      const sub = subOf.get(String(a._id))
+      return {
+        id: String(a._id), date: a.date, kind: a.kind, name: a.title?.trim() || KIND_NAME[a.kind], setName: a.setId ? a.setTitle || null : null,
+        dueAt: a.dueAt, state: st?.state ?? 'missing', late: st?.late ?? false, at: st?.at ?? null, done: st?.done ?? null, total: st?.total ?? null,
+        submission: sub ? {
+          submittedAt: sub.submittedAt ?? null, text: sub.text ?? '', photos: sub.photoIds?.length ?? 0, photosDeletedAt: sub.photosDeletedAt ?? null,
+          score: sub.score ?? null, comment: sub.comment ?? '', gradedAt: sub.gradedAt ?? null,
+          handIns: (sub.handIns ?? []).map((h) => ({ text: h.text, photoCount: h.photoCount, at: h.at })),
+          gradeHistory: (sub.gradeHistory ?? []).map((g) => ({ score: g.score, comment: g.comment, gradedAt: g.gradedAt })),
+        } : null,
+      }
+    }),
+    notebook: notebook.map((v) => ({ word: v.word, meaning: v.meaning ?? '', kind: v.kind, date: v.date, at: v.createdAt })),
+    activity: lines.map((l) => ({
+      id: String(l._id), at: l.createdAt, action: l.action, label: ACTIVITY_LABEL[l.action], actorRole: l.actorRole,
+      actorName: actors.get(String(l.actorId)) ?? '', details: l.details ?? {},
+    })),
+  })
+})
+
+/**
+ * GET /api/classes/:id/students/:studentId/answers?from=&to= — every answer (ms times) in the
+ * window, oldest first, at most ANSWER_PAGE; `more` = ask again from the last one's time.
+ */
+export const ANSWER_PAGE = 5000
+export const studentAnswers = asyncHandler(async (req: Request, res: Response) => {
+  const ctx = await teacherAndStudent(req, res)
+  if (!ctx) return
+  const q = req.query as { from: string; to: string }
+  const fromMs = Number(q.from)
+  const toMs = Number(q.to)
+  if (!(toMs > fromMs) || toMs - fromMs > (EVIDENCE_KEEP_DAYS + 2) * DAY) { badRequest(res, 'Khoảng thời gian không hợp lệ.'); return }
+  const rows = await loadAnswerRows(String(ctx.cls._id), String(ctx.student._id), fromMs, toMs)
+  ok(res, { items: rows.slice(0, ANSWER_PAGE), more: rows.length > ANSWER_PAGE })
 })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Card, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
@@ -43,12 +44,12 @@ export function MonitoringTab({ classId }: { classId: string }) {
         </div>
       </div>
 
-      {q.isLoading ? <Spinner label="Đang tổng hợp..." /> : q.isError || !q.data ? <Alert>{errorMessage(q.error)}</Alert> : <Body m={q.data} range={range} />}
+      {q.isLoading ? <Spinner label="Đang tổng hợp..." /> : q.isError || !q.data ? <Alert>{errorMessage(q.error)}</Alert> : <Body m={q.data} range={range} classId={classId} />}
     </div>
   )
 }
 
-function Body({ m, range }: { m: Monitoring; range: MonitoringRange }) {
+function Body({ m, range, classId }: { m: Monitoring; range: MonitoringRange; classId: string }) {
   if (!m.students.length) {
     return <Card className="py-10 text-center"><p className="font-bold" style={{ color: C.muted }}>Lớp chưa có học sinh. Đưa mã lớp cho các em ở thẻ "Học sinh & mã lớp".</p></Card>
   }
@@ -98,7 +99,7 @@ function Body({ m, range }: { m: Monitoring; range: MonitoringRange }) {
               {m.students.map((r) => (
                 <tr key={r.id} data-testid="monitoring-row">
                   <td className="sticky left-0 z-10 px-2 py-1" style={{ background: C.white }}>
-                    <div className="font-extrabold" style={{ color: C.ink }}>{r.name}</div>
+                    <Link to={`/app/classes/${classId}/students/${r.id}`} className="font-extrabold underline-offset-2 hover:underline" style={{ color: C.ink }} title="Mở hồ sơ học tập">{r.name}</Link>
                     <div className="text-xs" style={{ color: C.muted }}>@{r.username}</div>
                   </td>
                   {r.cells.map((c) => {

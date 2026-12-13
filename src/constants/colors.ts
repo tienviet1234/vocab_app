@@ -68,3 +68,9 @@ export const FRAME: Record<string, { from: string; to: string; inner: string }> 
 }
 
 export const APP_NAME = 'Sổ Từ'
+
+/**
+ * Study-time heat map (student record): one hue (the brand purple), light → dark, for "more
+ * minutes". Step 0 = no study (the page background). Sequential: never a rainbow.
+ */
+export const HEAT = ['#F7F5FF', '#E4DCFF', '#C3B2FA', '#9B82F0', '#7457E0', '#4129A8'] as const

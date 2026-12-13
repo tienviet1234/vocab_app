@@ -11,7 +11,7 @@ export function AppLayout() {
   const leave = () => signOut().then(() => qc.clear())
   return (
     <div className="min-h-dvh" style={{ background: C.bg }}>
-      <header className="sticky top-0 z-10 border-b" style={{ background: C.white, borderColor: C.line }}>
+      <header className="sticky top-0 z-10 border-b print:hidden" style={{ background: C.white, borderColor: C.line }}>
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <Link to="/app" aria-label="Trang chủ"><Logo size={34} /></Link>
           <div className="flex items-center gap-3">

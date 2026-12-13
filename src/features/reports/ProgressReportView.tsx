@@ -7,6 +7,7 @@ import { shortDayLabel } from '@/business/lessonDays'
 import { formatScore } from '@/business/homeworkView'
 import { HW_STATE, accuracyText, homeworkSummary, periodLabel, starBars } from '@/business/reportView'
 import type { ReportData } from '../../../server/src/utils/reportRules'
+import { inCenterZone, sessionTimeLabel } from '../../../server/src/utils/recordRules'
 
 /**
  * The parents' "Phiếu tiến độ" page — the SAME component on the teacher's preview and on
@@ -14,7 +15,7 @@ import type { ReportData } from '../../../server/src/utils/reportRules'
  * are drawn (the others were never sent). No ranking, no other children.
  */
 export function ProgressReportView({ data, footer }: { data: ReportData; footer?: ReactNode }) {
-  const { child, stars, words, homework, grades, collection } = data
+  const { child, stars, words, studyLog, homework, grades, collection } = data
   return (
     <article className="space-y-4" data-testid="progress-report">
       <header className="flex items-center gap-4 rounded-2xl p-4 sm:p-5" style={{ background: BOARD.field }}>
@@ -72,6 +73,30 @@ export function ProgressReportView({ data, footer }: { data: ReportData; footer?
             <Fact label="Trả lời đúng" value={accuracyText(words.accuracy)} />
           </ul>
           {words.minutes > 0 && <p className="text-sm font-bold" style={{ color: C.muted }}>Thời gian học trong app: khoảng {words.minutes} phút.</p>}
+        </Section>
+      )}
+
+      {studyLog && (
+        <Section title="🕒 Nhật ký học" testId="report-study-log">
+          <p className="text-lg font-extrabold" style={{ color: C.ink }}>
+            <span className="text-3xl font-black tabular-nums" style={{ color: C.brand }}>{studyLog.sessions}</span> buổi tự học · khoảng {studyLog.minutes} phút · {studyLog.studyDays}/{data.period.days} ngày
+          </p>
+          {studyLog.items.length ? (
+            <ul className="divide-y" style={{ borderColor: C.line }}>
+              {studyLog.items.map((s, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 tabular-nums" style={{ borderColor: C.line }}>
+                  <span className="font-extrabold" style={{ color: C.ink }}>
+                    {shortDayLabel(inCenterZone(s.start).day)} <span style={{ color: C.muted }}>· {sessionTimeLabel(s)}</span>
+                  </span>
+                  <span className="text-sm font-bold" style={{ color: C.muted }}>
+                    {Math.max(1, Math.round(s.minutes))} phút · {s.answers} câu · đúng {s.correct}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="font-semibold" style={{ color: C.muted }}>Trong thời gian này em chưa học trong app.</p>
+          )}
         </Section>
       )}
 

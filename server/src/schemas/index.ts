@@ -151,6 +151,8 @@ export const activityLogQuery = z.object({
   before: z.string().datetime({ offset: true }).optional(),
   limit: z.string().regex(/^\d{1,3}$/).optional(),
 })
+export const studentRecordQuery = z.object({ days: z.enum(['7', '14', '30', '90', '180']).default('30') })
+export const studentAnswersQuery = z.object({ from: z.string().regex(/^\d{10,14}$/), to: z.string().regex(/^\d{10,14}$/) })
 export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })
 
 // ─── Parents' progress report (utils/reportRules.ts) ─────────────────────────

@@ -16,10 +16,12 @@ import { addDays, dayInZone } from '../utils/srsRules.js'
 import { MASCOTS } from '../utils/mascots.js'
 import { MASCOT_SETS, setProgress, wornFrame } from '../utils/collectionRules.js'
 import { avatarMascot } from '../utils/pointsRules.js'
-import { childName, homeworkCounts, isGradedKind, parentStateOf, type FullReport, type ReportHomeworkItem } from '../utils/reportRules.js'
+import { STUDY_LOG_MAX, childName, homeworkCounts, isGradedKind, parentStateOf, type FullReport, type ReportHomeworkItem } from '../utils/reportRules.js'
+import { groupSessions, inCenterZone, periodDays } from '../utils/recordRules.js'
+import { loadRecordEvents } from './studentRecord.js'
 import type { PosCode } from '../utils/dictionaryRules.js'
 
-const KIND_NAME: Record<string, string> = {
+export const KIND_NAME: Record<string, string> = {
   learnDay: 'Học hết từ của buổi', sortDay: 'Xếp loại từ của buổi', speed: 'Ôn nhanh 60 giây',
   listenDay: 'Nghe & gõ từ của buổi', photo: 'Chụp vở bài tập', sentences: 'Viết câu trong app',
 }
@@ -42,6 +44,13 @@ export async function buildFullReports(
     Box.find({ studentId: { $in: ids }, openedAt: { $ne: null }, mascotId: { $ne: null } }, 'studentId mascotId openedAt').lean(),
   ])
   const progress = await classProgress(cls, assignments, studentIds)
+  // "🕒 Nhật ký học": the same sessions as the teacher's "Hồ sơ học tập" (recordRules.ts).
+  const dayList = new Set(periodDays(today, days))
+  const windowFrom = Date.parse(`${from}T00:00:00Z`) - 86400_000
+  const logs = new Map(await Promise.all(studentIds.map(async (sid) => {
+    const events = (await loadRecordEvents(String(cls._id), sid, windowFrom, now.getTime() + 60_000)).filter((e) => dayList.has(inCenterZone(e.at).day))
+    return [sid, { events, sessions: groupSessions(events) }] as const
+  })))
   const units = unitsOf(assignments)
   const rows = new Map(monitoring.students.map((r) => [r.id, r]))
   const opened = new Map<string, { mascotId?: string; openedAt?: Date }[]>()
@@ -85,6 +94,15 @@ export async function buildFullReports(
         total: row?.totalWords ?? 0, mastered: row?.mastered ?? 0, learning: row?.learning ?? 0,
         studyDays: row?.studyDaysInRange ?? 0, minutes: row?.minutesInRange ?? 0, accuracy: row?.accuracyInRange ?? null,
       },
+      studyLog: (() => {
+        const log = logs.get(id)!
+        return {
+          studyDays: new Set(log.events.map((e) => inCenterZone(e.at).day)).size,
+          sessions: log.sessions.length,
+          minutes: Math.round(log.sessions.reduce((n, x) => n + x.minutes, 0)),
+          items: [...log.sessions].reverse().slice(0, STUDY_LOG_MAX).map((x) => ({ start: x.start, end: x.end, minutes: x.minutes, answers: x.answers, correct: x.correct })),
+        }
+      })(),
       homework: { counts: homeworkCounts(items), items },
       grades: { items: grades },
       collection: {

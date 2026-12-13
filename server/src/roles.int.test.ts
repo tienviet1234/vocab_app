@@ -130,6 +130,8 @@ const READS: Row[] = [
   { name: 'assignment hA', method: 'get', path: () => `/assignments/${id.hA}`, want: T('ok', 'no', 'ok', 'no', 'no') },
   { name: 'homework follow-ups A', method: 'get', path: () => `/classes/${id.A}/homework-followups`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'activity log of A', method: 'get', path: () => `/classes/${id.A}/activity-logs`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: "sA's record in A", method: 'get', path: () => `/classes/${id.A}/students/${id.sA}/record?days=7`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: "sA's answers in A", method: 'get', path: () => `/classes/${id.A}/students/${id.sA}/answers?from=${Date.now() - 86400000}&to=${Date.now()}`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: "activity log of A, sA's lines", method: 'get', path: () => `/classes/${id.A}/activity-logs?studentId=${id.sA}`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'progress preview of sA', method: 'get', path: () => `/classes/${id.A}/progress-preview`, query: () => ({ studentId: id.sA, days: 7 }), want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'progress reports of A', method: 'get', path: () => `/classes/${id.A}/progress-reports`, want: T('ok', 'no', 'no', 'no', 'no') },

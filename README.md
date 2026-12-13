@@ -57,5 +57,6 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 11 | Bài tập theo ngày học: 6 loại (4 loại app tự ghi nhận, ảnh vở + viết câu cô chấm điểm), nộp muộn vẫn được, đúng hạn +20⭐; thẻ nhắc hạn + nhắc qua thông báo điện thoại; bảng kết quả cả lớp + chiếu TV (chỉ ✅/⬜); hộp mù khi xong đúng hạn mọi bài của buổi, hộp hiếm khi 3 buổi liền; cô thấy em nào cần nhắc (bài hết hạn chưa làm, hay nộp muộn); bộ sưu tập 4 bộ linh vật → khung ảnh đại diện | ✅ |
 | 12 | "Giỏ bài": giao nhiều bài 1 lần, nhiều bài ảnh vở / viết câu cùng buổi, mỗi bài có tên ngắn; "bài nhiều phần" (🎒 1 bài gồm nhiều phần, xong đủ mới tính xong, +20⭐ một lần, 1 điểm chung); phiếu tiến độ cho phụ huynh: cô chọn em + mục + lời nhắn, xem trước, gửi link riêng chỉ xem (7 ngày, thu hồi được, không xếp hạng) | ✅ |
 | 13.1 | Lưu bằng chứng 180 ngày: mỗi câu trả lời giữ chữ của từ + em gõ gì + giờ thật, ôn nhanh giữ từng câu, mỗi lần nộp bài + mọi lần chấm lại, ảnh vở giữ bản nhỏ tới đủ 180 ngày, nhật ký thao tác của cô | ✅ |
-| 13.2–13.5 | Hồ sơ học tập từng em + xuất Excel/in · bài kiểm tra hẹn giờ · kiểm tra tự động mỗi tuần · em tự đặt bài / tự nộp bài | ⏳ |
+| 13.2 | Hồ sơ học tập từng em: từng buổi tới từng câu trả lời, phút học mỗi ngày, em hay học lúc nào, mọi lần nộp + chấm lại, nhật ký; tải Excel, in; phiếu phụ huynh có "Nhật ký học" | ✅ |
+| 13.3–13.5 | Bài kiểm tra hẹn giờ · kiểm tra tự động mỗi tuần · em tự đặt bài / tự nộp bài | ⏳ |
 | sau | Ai cầm máy (phụ huynh/học sinh) | ⏸️ |

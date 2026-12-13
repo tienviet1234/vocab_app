@@ -11,12 +11,13 @@
  */
 import { isAutoKind, type HomeworkKind, type HomeworkStatus } from './homeworkRules.js'
 
-export const REPORT_SECTIONS = ['stars', 'words', 'homework', 'grades', 'collection'] as const
+export const REPORT_SECTIONS = ['stars', 'words', 'studyLog', 'homework', 'grades', 'collection'] as const
 export type ReportSection = (typeof REPORT_SECTIONS)[number]
 export const DEFAULT_SECTIONS: readonly ReportSection[] = ['stars', 'words', 'homework', 'grades']
 export const SECTION_INFO: Record<ReportSection, { emoji: string; label: string; hint: string }> = {
   stars: { emoji: '⭐', label: 'Điểm sao', hint: 'Sao trong kỳ, tổng sao, những ngày có học' },
   words: { emoji: '📚', label: 'Từ vựng', hint: 'Số từ đã thuộc, số ngày học, độ chính xác' },
+  studyLog: { emoji: '🕒', label: 'Nhật ký học', hint: 'Từng buổi em học trong app: ngày, giờ, số phút, số câu đúng' },
   homework: { emoji: '📝', label: 'Bài tập', hint: 'Từng bài: đúng hạn, muộn hay chưa làm' },
   grades: { emoji: '✍️', label: 'Điểm & nhận xét', hint: 'Điểm cô chấm bài ảnh vở / viết câu, kèm lời nhận xét' },
   collection: { emoji: '🎁', label: 'Bộ sưu tập', hint: 'Linh vật đã mở, các bộ đã gom đủ' },
@@ -43,6 +44,9 @@ export const REPORT_LIMITS = {
 export type ParentHomeworkState = 'onTime' | 'late' | 'waiting' | 'missing' | 'open'
 export interface ReportHomeworkItem { date: string; kind: HomeworkKind; name: string; dueAt: string; state: ParentHomeworkState }
 export interface ReportGradeItem { date: string; name: string; score: number; comment: string }
+/** One study session for parents: when, how long, how many answers — no word list. */
+export interface ReportStudySession { start: number; end: number; minutes: number; answers: number; correct: number }
+export const STUDY_LOG_MAX = 60
 
 /** Everything that CAN be on the page; `pickSections` keeps only what the teacher chose. */
 export interface FullReport {
@@ -53,6 +57,8 @@ export interface FullReport {
   period: { from: string; to: string; days: number }
   stars: { inPeriod: number; total: number; activeDays: number; byDay: { day: string; points: number }[] }
   words: { total: number; mastered: number; learning: number; studyDays: number; minutes: number; accuracy: number | null }
+  /** Sessions in the app (utils/recordRules.ts groupSessions), newest first, at most STUDY_LOG_MAX. */
+  studyLog: { studyDays: number; sessions: number; minutes: number; items: ReportStudySession[] }
   homework: { counts: Record<ParentHomeworkState, number>; items: ReportHomeworkItem[] }
   grades: { items: ReportGradeItem[] }
   collection: { mascots: number; ofTotal: number; sets: { id: string; name: string; emoji: string; have: number; total: number; complete: boolean }[] }

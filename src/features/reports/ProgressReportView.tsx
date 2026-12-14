@@ -5,7 +5,7 @@ import { TONE } from '@/features/homework/homeworkStyles'
 import { formatStars } from '@/business/leaderboardView'
 import { shortDayLabel } from '@/business/lessonDays'
 import { formatScore } from '@/business/homeworkView'
-import { HW_STATE, accuracyText, homeworkSummary, periodLabel, starBars } from '@/business/reportView'
+import { HW_STATE, TEST_STATE, accuracyText, homeworkSummary, periodLabel, starBars, testsSummary } from '@/business/reportView'
 import type { ReportData } from '../../../server/src/utils/reportRules'
 import { inCenterZone, sessionTimeLabel } from '../../../server/src/utils/recordRules'
 
@@ -15,7 +15,7 @@ import { inCenterZone, sessionTimeLabel } from '../../../server/src/utils/record
  * are drawn (the others were never sent). No ranking, no other children.
  */
 export function ProgressReportView({ data, footer }: { data: ReportData; footer?: ReactNode }) {
-  const { child, stars, words, studyLog, homework, grades, collection } = data
+  const { child, stars, words, studyLog, homework, tests, grades, collection } = data
   return (
     <article className="space-y-4" data-testid="progress-report">
       <header className="flex items-center gap-4 rounded-2xl p-4 sm:p-5" style={{ background: BOARD.field }}>
@@ -120,6 +120,33 @@ export function ProgressReportView({ data, footer }: { data: ReportData; footer?
             </ul>
           ) : (
             <p className="font-semibold" style={{ color: C.muted }}>Trong thời gian này cô chưa giao bài tập.</p>
+          )}
+        </Section>
+      )}
+
+      {tests && (
+        <Section title="⏱️ Bài kiểm tra" testId="report-tests">
+          <p className="text-lg font-extrabold" style={{ color: C.ink }}>{testsSummary(tests.items)}</p>
+          {tests.items.length > 0 ? (
+            <ul className="divide-y" style={{ borderColor: C.line }}>
+              {tests.items.map((t, i) => {
+                const st = TEST_STATE[t.state]
+                return (
+                  <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2" style={{ borderColor: C.line }}>
+                    <span className="min-w-0">
+                      <span className="block font-extrabold" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{t.title}</span>
+                      <span className="block text-sm font-semibold" style={{ color: C.muted }}>{t.questionCount} câu{t.correct != null && t.total ? ` · đúng ${t.correct}/${t.total}` : ''}</span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {t.score != null && <span className="text-xl font-black tabular-nums" style={{ color: C.brand }}>{formatScore(t.score)}<span className="text-sm" style={{ color: C.muted }}>/10</span></span>}
+                      <span className="rounded-full px-2.5 py-0.5 text-sm font-extrabold whitespace-nowrap" style={TONE[st.tone]}>{st.icon} {st.label}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="font-semibold" style={{ color: C.muted }}>Trong thời gian này lớp chưa có bài kiểm tra.</p>
           )}
         </Section>
       )}

@@ -25,6 +25,18 @@ const record: StudentRecord = {
       gradeHistory: [{ score: 7, comment: 'Sai has', gradedAt: '2026-12-12T03:00:00.000Z' }],
     },
   }],
+  tests: [{
+    id: 't1', classId: 'c1', title: 'Tuần 2', dates: ['2026-12-10'], questionCount: 2, kinds: ['typing'], minutes: 5,
+    opensAt: '2026-12-14T12:00:00.000Z', closesAt: '2026-12-14T13:00:00.000Z', closedEarlyAt: null, state: 'closed',
+    attempt: {
+      id: 'x1', studentId: 's1', status: 'finished', startedAt: '2026-12-14T12:01:00.000Z', deadline: '2026-12-14T12:06:00.000Z', finishedAt: '2026-12-14T12:03:00.000Z',
+      handedIn: true, total: 2, correct: 1, answered: 1, score: 5, seconds: 120,
+      questions: [
+        { kind: 'typing', word: 'apple', meaning: 'quả táo', options: [], given: 'aple', correct: false, right: 'apple', answeredAt: '2026-12-14T12:02:00.000Z', seconds: 60 },
+        { kind: 'typing', word: 'kite', meaning: 'con diều', options: [], given: null, correct: false, right: 'kite', answeredAt: null, seconds: 0 },
+      ],
+    },
+  }],
   notebook: [{ word: 'kite', meaning: 'con diều', kind: 'notMemorized', date: '2026-12-10', at: '2026-12-10T12:00:00.000Z' }],
   activity: [{ id: 'l1', at: '2026-12-13T02:00:00.000Z', action: 'submission.grade', label: 'Chấm bài', actorRole: 'teacher', actorName: 'Cô Lan', details: { title: 'Viết 2 câu', date: '2026-12-10', from: { score: 7, comment: 'Sai has' }, to: { score: 9, comment: 'Tốt' } } }],
 }
@@ -72,8 +84,8 @@ describe('the actions log in words', () => {
 describe('Excel file', () => {
   const sheets = recordSheets(record, answers, vn('2026-12-15T21:00:00'))
   const sheet = (name: string) => sheets.find((s) => s.name === name)!.rows
-  it('six sheets, names fit Excel (≤ 31 characters)', () => {
-    expect(sheets.map((s) => s.name)).toEqual(['Tổng quan', 'Buổi học', 'Từng câu trả lời', 'Bài tập', 'Từ em tự soạn', 'Nhật ký'])
+  it('seven sheets, names fit Excel (≤ 31 characters)', () => {
+    expect(sheets.map((s) => s.name)).toEqual(['Tổng quan', 'Buổi học', 'Từng câu trả lời', 'Bài tập', 'Bài kiểm tra', 'Từ em tự soạn', 'Nhật ký'])
     for (const s of sheets) expect(s.name.length).toBeLessThanOrEqual(31)
     for (const s of sheets) expect(s.widths.length).toBeGreaterThanOrEqual(Math.max(...s.rows.map((r) => r.length)))
   })
@@ -103,5 +115,23 @@ describe('Excel file', () => {
   })
   it('file name without accents', () => {
     expect(recordFileName(record)).toBe('Ho-so-Le-Minh-Duc-2026-12-09_2026-12-15.xlsx')
+  })
+})
+
+describe('timed tests in the record file', () => {
+  it('one line per test, then every answer (blank = bỏ trống)', () => {
+    const rows = recordSheets(record, answers, vn('2026-12-15T21:00:00')).find((s) => s.name === 'Bài kiểm tra')!.rows
+    expect(rows[1]).toEqual(['Tuần 2', '14/12/2026 19:00 → 14/12/2026 20:00', '2 câu · 5 phút', 'Đã nộp', 5, '1/2', '14/12/2026 19:01', '14/12/2026 19:03', 120])
+    expect(rows[4]).toEqual(['Tuần 2', 1, 'Gõ từ theo nghĩa', 'quả táo', 'aple', 'apple', 'Sai', '14/12/2026 19:02', 60])
+    expect(rows[5].slice(4, 7)).toEqual(['(bỏ trống)', 'kite', 'Bỏ trống'])
+  })
+})
+
+describe('timed tests in the log', () => {
+  it('says what happened in words', () => {
+    expect(describeActivity({ action: 'test.finish', details: { title: 'Tuần 2', correct: 7, total: 10, score: 7 } })).toBe('"Tuần 2" · đúng 7/10 · 7/10')
+    expect(describeActivity({ action: 'test.start', details: { title: 'Tuần 2', questions: 10, deadline: '2026-12-14T03:10:00.000Z' } })).toMatch(/^"Tuần 2" · 10 câu · hết giờ lúc \d\d\/12\/2026 \d\d:10$/)
+    expect(describeActivity({ action: 'test.update', details: { title: 'Mới', changes: { title: { from: 'Cũ', to: 'Mới' }, dates: { from: [], to: ['2026-12-13'] } } } }))
+      .toBe('"Mới" · tên bài: Cũ → Mới · buổi: tất cả từ của lớp → 13/12/2026')
   })
 })

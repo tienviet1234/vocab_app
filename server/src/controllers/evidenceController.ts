@@ -14,6 +14,8 @@ import { Assignment, Submission } from '../models/Homework.js'
 import { classProgress } from '../services/homeworkProgress.js'
 import { KIND_NAME } from '../services/progressReport.js'
 import { loadAnswerRows, loadRecordEvents } from '../services/studentRecord.js'
+import { Test, TestAttempt } from '../models/Test.js'
+import { attemptViewForTeacher, testView, type AttemptLean, type TestLean } from './testController.js'
 import type { AuthRequest } from '../middleware/auth.js'
 
 const PAGE_MAX = 200
@@ -91,12 +93,16 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
 
   const from = w.list[0]
   const to = w.list[w.list.length - 1]
-  const [assignments, subs, notebook, lines] = await Promise.all([
+  const [assignments, subs, notebook, lines, tests] = await Promise.all([
     Assignment.find({ classId: ctx.cls._id, date: { $gte: from, $lte: to } }).sort({ date: 1, createdAt: 1 }).lean(),
     Submission.find({ classId: ctx.cls._id, studentId }, 'assignmentId submittedAt text photoIds score comment gradedAt handIns gradeHistory photosDeletedAt').lean(),
     VocabWord.find({ classId: ctx.cls._id, scope: 'student', studentId, createdBy: studentId, createdAt: { $gte: new Date(w.fromMs) } }, 'word meaning kind date createdAt').sort({ createdAt: 1 }).lean(),
     ActivityLog.find({ classId: ctx.cls._id, studentId, createdAt: { $gte: new Date(w.fromMs) } }).sort({ createdAt: -1 }).limit(500).lean(),
+    // Timed tests open at some point in the period (not the ones still to come).
+    Test.find({ classId: ctx.cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(w.fromMs) } }).sort({ opensAt: 1 }).limit(200).lean() as unknown as Promise<TestLean[]>,
   ])
+  const attempts = (await TestAttempt.find({ studentId, testId: { $in: tests.map((t) => t._id) } }).lean()) as unknown as AttemptLean[]
+  const attemptOf = new Map(attempts.map((a) => [String(a.testId), a]))
   const { statuses } = await classProgress(ctx.cls, assignments, [studentId])
   const subOf = new Map(subs.map((s) => [String(s.assignmentId), s]))
   const actors = new Map((await User.find({ _id: { $in: [...new Set(lines.map((l) => String(l.actorId)))] } }, 'name').lean()).map((u) => [String(u._id), u.name]))
@@ -123,6 +129,10 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
           gradeHistory: (sub.gradeHistory ?? []).map((g) => ({ score: g.score, comment: g.comment, gradedAt: g.gradedAt })),
         } : null,
       }
+    }),
+    tests: tests.map((t) => {
+      const a = attemptOf.get(String(t._id))
+      return { ...testView(t, now.getTime()), attempt: a ? attemptViewForTeacher(a, now.getTime()) : null }
     }),
     notebook: notebook.map((v) => ({ word: v.word, meaning: v.meaning ?? '', kind: v.kind, date: v.date, at: v.createdAt })),
     activity: lines.map((l) => ({

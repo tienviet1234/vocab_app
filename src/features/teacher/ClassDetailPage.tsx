@@ -6,6 +6,7 @@ import { SortingTab } from './SortingTab'
 import { HomeworkTab } from '@/features/homework/HomeworkTab'
 import { ParentReportTab } from '@/features/reports/ParentReportTab'
 import { RecordsTab } from '@/features/record/RecordsTab'
+import { TestsTab } from '@/features/tests/TestsTab'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Field, Spinner, PageError } from '@/components/ui'
 import { C } from '@/constants/colors'
@@ -18,7 +19,7 @@ export function ClassDetailPage() {
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const rawTab = params.get('tab')
-  const tab = rawTab === 'students' || rawTab === 'monitoring' || rawTab === 'sorting' || rawTab === 'homework' || rawTab === 'parents' || rawTab === 'records' ? rawTab : 'vocab'
+  const tab = rawTab === 'students' || rawTab === 'monitoring' || rawTab === 'sorting' || rawTab === 'homework' || rawTab === 'parents' || rawTab === 'records' || rawTab === 'tests' ? rawTab : 'vocab'
   const detail = useQuery({ queryKey: ['class', id], queryFn: () => classService.get(id) })
 
   if (detail.isLoading) return <Spinner />
@@ -28,6 +29,7 @@ export function ClassDetailPage() {
   const tabs = [
     { key: 'vocab', label: '📚 Từ vựng' },
     { key: 'homework', label: '📝 Bài tập' },
+    { key: 'tests', label: '⏱️ Kiểm tra' },
     { key: 'monitoring', label: '📊 Theo dõi' },
     { key: 'records', label: '🗂️ Hồ sơ & nhật ký' },
     { key: 'parents', label: '👪 Phụ huynh' },
@@ -59,6 +61,8 @@ export function ClassDetailPage() {
         <TeacherVocabTab classId={cls.id} students={cls.students} />
       ) : tab === 'homework' ? (
         <HomeworkTab cls={cls} />
+      ) : tab === 'tests' ? (
+        <TestsTab cls={cls} />
       ) : tab === 'records' ? (
         <RecordsTab cls={cls} />
       ) : tab === 'parents' ? (

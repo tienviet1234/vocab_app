@@ -4,7 +4,7 @@
  * server/src/utils/reportRules.ts.
  */
 import type { CellTone } from './homeworkView'
-import type { LinkState, ParentHomeworkState, ReportData } from '../../server/src/utils/reportRules'
+import type { LinkState, ParentHomeworkState, ParentTestState, ReportData, ReportTestItem } from '../../server/src/utils/reportRules'
 
 export const HW_STATE: Record<ParentHomeworkState, { icon: string; label: string; tone: CellTone }> = {
   onTime: { icon: '✅', label: 'Đúng hạn', tone: 'done' },
@@ -12,6 +12,22 @@ export const HW_STATE: Record<ParentHomeworkState, { icon: string; label: string
   waiting: { icon: '✍️', label: 'Đã nộp, chờ cô chấm', tone: 'waiting' },
   missing: { icon: '⬜', label: 'Chưa làm', tone: 'overdue' },
   open: { icon: '⏳', label: 'Còn hạn', tone: 'missing' },
+}
+
+export const TEST_STATE: Record<ParentTestState, { icon: string; label: string; tone: CellTone }> = {
+  done: { icon: '✅', label: 'Đã làm', tone: 'done' },
+  timedOut: { icon: '⏰', label: 'Hết giờ, tự nộp', tone: 'late' },
+  running: { icon: '✍️', label: 'Đang làm', tone: 'waiting' },
+  open: { icon: '⏳', label: 'Chưa làm, bài còn mở', tone: 'missing' },
+  missed: { icon: '⬜', label: 'Không làm', tone: 'overdue' },
+}
+/** "Đã làm 2/3 bài · điểm trung bình 7,5/10". */
+export function testsSummary(items: readonly Pick<ReportTestItem, 'state' | 'score'>[]): string {
+  const ended = items.filter((t) => t.state === 'done' || t.state === 'timedOut' || t.state === 'missed')
+  const scores = items.map((t) => t.score).filter((x): x is number => x != null)
+  if (!ended.length) return items.length ? `${items.length} bài đang mở` : 'Chưa có bài kiểm tra'
+  const avg = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null
+  return `Đã làm ${scores.length}/${ended.length} bài${avg != null ? ` · điểm trung bình ${String(avg).replace('.', ',')}/10` : ''}`
 }
 
 export const LINK_STATE: Record<LinkState, { label: string; tone: CellTone }> = {

@@ -16,7 +16,9 @@ import { addDays, dayInZone } from '../utils/srsRules.js'
 import { MASCOTS } from '../utils/mascots.js'
 import { MASCOT_SETS, setProgress, wornFrame } from '../utils/collectionRules.js'
 import { avatarMascot } from '../utils/pointsRules.js'
-import { STUDY_LOG_MAX, childName, homeworkCounts, isGradedKind, parentStateOf, type FullReport, type ReportHomeworkItem } from '../utils/reportRules.js'
+import { Test, TestAttempt } from '../models/Test.js'
+import { testScore } from '../utils/testRules.js'
+import { STUDY_LOG_MAX, childName, parentTestStateOf, type ReportTestItem, homeworkCounts, isGradedKind, parentStateOf, type FullReport, type ReportHomeworkItem } from '../utils/reportRules.js'
 import { groupSessions, inCenterZone, periodDays } from '../utils/recordRules.js'
 import { loadRecordEvents } from './studentRecord.js'
 import type { PosCode } from '../utils/dictionaryRules.js'
@@ -43,6 +45,10 @@ export async function buildFullReports(
     Assignment.find({ classId: cls._id, date: { $gte: from, $lte: today } }).sort({ date: 1, createdAt: 1 }).lean(),
     Box.find({ studentId: { $in: ids }, openedAt: { $ne: null }, mascotId: { $ne: null } }, 'studentId mascotId openedAt').lean(),
   ])
+  // Timed tests open at some point in the period (same as the teacher's record).
+  const tests = await Test.find({ classId: cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(`${from}T00:00:00+07:00`) } }, 'title closesAt questionCount').sort({ opensAt: 1 }).limit(200).lean()
+  const testAttempts = await TestAttempt.find({ testId: { $in: tests.map((t) => t._id) }, studentId: { $in: ids } }, 'testId studentId finishedAt deadline handedIn correct total score').lean()
+  const attemptBy = new Map(testAttempts.map((a) => [`${String(a.testId)}:${String(a.studentId)}`, a]))
   const progress = await classProgress(cls, assignments, studentIds)
   // "🕒 Nhật ký học": the same sessions as the teacher's "Hồ sơ học tập" (recordRules.ts).
   const dayList = new Set(periodDays(today, days))
@@ -104,6 +110,17 @@ export async function buildFullReports(
         }
       })(),
       homework: { counts: homeworkCounts(items), items },
+      tests: {
+        items: tests.map((t): ReportTestItem => {
+          const a = attemptBy.get(`${String(t._id)}:${id}`)
+          const state = parentTestStateOf(a ? { finishedAt: a.finishedAt ? a.finishedAt.getTime() : null, deadline: a.deadline.getTime(), handedIn: a.handedIn } : null, t.closesAt.getTime(), now.getTime())
+          const ended = state === 'done' || state === 'timedOut'
+          return {
+            title: t.title, closesAt: t.closesAt.toISOString(), questionCount: t.questionCount, state,
+            score: a && ended ? (a.score ?? testScore(a.correct, a.total)) : null, correct: a && ended ? a.correct : null, total: a ? a.total : null,
+          }
+        }),
+      },
       grades: { items: grades },
       collection: {
         mascots: owned.size, ofTotal: MASCOTS.length,

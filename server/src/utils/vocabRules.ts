@@ -51,6 +51,22 @@ export function vocabKey(word: string): string {
   return cleanWord(word).toLowerCase()
 }
 
+/** Typed answer vs the word: ignores case, extra spaces, curly quotes and a final full stop — not spelling. */
+export function normalizeTyped(s: string): string {
+  return s
+    .normalize('NFC')
+    .replace(/[‘’ʼ`´]/g, "'")
+    .replace(/[“”]/g, '"')
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+}
+
+export function isTypedCorrect(input: string, word: string): boolean {
+  return normalizeTyped(input) !== '' && normalizeTyped(input) === normalizeTyped(word)
+}
+
 export function isValidLessonDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
   const [y, m, d] = date.split('-').map(Number)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SECTIONS, REPORT_LIMITS, childName, homeworkCounts, isReportToken, linkState, parentStateOf, pickSections, reportRequestProblem, type FullReport,
+  DEFAULT_SECTIONS, REPORT_LIMITS, childName, homeworkCounts, isReportToken, linkState, parentStateOf, parentTestStateOf, pickSections, reportRequestProblem, type FullReport,
 } from './reportRules'
 
 const full: FullReport = {
@@ -78,5 +78,18 @@ describe('making and using the link', () => {
     expect(isReportToken('aB3_-xYz0123456789AbCdEf')).toBe(true)
     expect(isReportToken('short')).toBe(false)
     expect(isReportToken('../../etc/passwd/aaaaaaaaaaaaaa')).toBe(false)
+  })
+})
+
+describe('timed tests on the parent page', () => {
+  it('done / timed out / doing it now / still open / missed', () => {
+    const closes = 10_000
+    expect(parentTestStateOf({ finishedAt: 5_000, deadline: 8_000, handedIn: true }, closes, 6_000)).toBe('done')
+    expect(parentTestStateOf({ finishedAt: 8_000, deadline: 8_000, handedIn: false }, closes, 9_000)).toBe('timedOut')
+    // Not closed in the database yet but past the deadline: timed out all the same.
+    expect(parentTestStateOf({ finishedAt: null, deadline: 8_000, handedIn: false }, closes, 9_000)).toBe('timedOut')
+    expect(parentTestStateOf({ finishedAt: null, deadline: 8_000, handedIn: false }, closes, 7_000)).toBe('running')
+    expect(parentTestStateOf(null, closes, 9_999)).toBe('open')
+    expect(parentTestStateOf(null, closes, 10_000)).toBe('missed')
   })
 })

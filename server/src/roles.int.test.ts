@@ -27,7 +27,7 @@ const answerId = () => `role-${Date.now().toString(36)}-${n++}`
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString()
 let goneBefore: { total: number; today: number } = { total: 0, today: 0 }
 
-function call(role: Role, method: 'get' | 'post' | 'put' | 'delete', path: string, body?: object, query?: object) {
+function call(role: Role, method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, body?: object, query?: object) {
   let r = request(app)[method](`/api${path}`)
   if (role !== 'anon') r = r.set(bearer(tok[role]))
   if (query) r = r.query(query)
@@ -96,12 +96,22 @@ beforeAll(async () => {
   if (goneIn.status !== 200) throw new Error(`gone hand-in ${goneIn.status}`)
   goneBefore = (await call('gone', 'get', '/me/points')).body.data
 
+  // Timed tests (đợt 13.3): one in A that sA and the student to be removed started, one nobody started.
+  const testBody = { title: 'Kiểm tra A', dates: [TODAY], questionCount: 3, kinds: ['typing'], minutes: 10, opensAt: new Date(Date.now() - 60_000).toISOString(), closesAt: inHours(3) }
+  const tst = await call('tA', 'post', `/classes/${id.A}/tests`, testBody)
+  if (tst.status !== 201) throw new Error(`test ${tst.status} ${JSON.stringify(tst.body)}`)
+  id.testA = tst.body.data.id
+  id.testDel = (await call('tA', 'post', `/classes/${id.A}/tests`, { ...testBody, title: 'Để xóa' })).body.data.id
+  id.attA = (await call('sA', 'post', `/tests/${id.testA}/attempts`)).body.data.id
+  id.attGone = (await call('gone', 'post', `/tests/${id.testA}/attempts`)).body.data.id
+  if (!id.attA || !id.attGone) throw new Error('test attempts not started')
+
   const removed = await call('tA', 'delete', `/classes/${id.A}/students/${id.gone}`)
   if (removed.status !== 200) throw new Error(`remove ${removed.status}`)
 }, 180_000)
 afterAll(async () => { await stop() })
 
-interface Row { name: string; method: 'get' | 'post' | 'put' | 'delete'; path: () => string; body?: (role: Role) => object; query?: () => object; want: Partial<Record<Role, Want>> }
+interface Row { name: string; method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: () => string; body?: (role: Role) => object; query?: () => object; want: Partial<Record<Role, Want>> }
 const T = (tA: Want, tB: Want, sA: Want, sB: Want, gone: Want, anon: Want = 'no') => ({ anon, tA, tB, sA, sB, gone })
 
 // Read-only or idempotent calls: every role tries them on the SAME object.
@@ -141,6 +151,11 @@ const READS: Row[] = [
   { name: 'word picture, bad signature', method: 'get', path: () => `/word-images/${id.wA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
   { name: 'monitoring A', method: 'get', path: () => `/classes/${id.A}/monitoring`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'push key', method: 'get', path: () => '/push-key', want: T('ok', 'ok', 'ok', 'ok', 'ok') },
+  { name: 'tests of A', method: 'get', path: () => `/classes/${id.A}/tests`, want: T('ok', 'no', 'ok', 'no', 'no') },
+  { name: 'results of test A', method: 'get', path: () => `/tests/${id.testA}/results`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: "sA's test attempt", method: 'get', path: () => `/test-attempts/${id.attA}`, want: T('no', 'no', 'ok', 'no', 'no') },
+  // Their own work: a removed student still sees their own result (nothing of anybody else).
+  { name: "gone's own test attempt", method: 'get', path: () => `/test-attempts/${id.attGone}`, want: T('no', 'no', 'no', 'no', 'ok') },
 ]
 
 // Writes: ONLY the refused roles try them here (a refused call must change nothing);
@@ -186,6 +201,12 @@ const WRITES: Row[] = [
   { name: "delete sA's photo", method: 'delete', path: () => `/submission-photos/${id.pA}`, want: { anon: 'no', tA: 'no', tB: 'no', sB: 'no', gone: 'no' } },
   { name: "delete gone's photo", method: 'delete', path: () => `/submission-photos/${id.pGone}`, want: { anon: 'no', tA: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
   { name: "grade sA's hand-in", method: 'put', path: () => `/submissions/${id.subA}/grade`, body: () => ({ score: 9 }), want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'set a test in A', method: 'post', path: () => `/classes/${id.A}/tests`, body: () => ({ title: 'Mới', dates: [TODAY], questionCount: 3, kinds: ['typing'], minutes: 10, opensAt: new Date().toISOString(), closesAt: inHours(3) }), want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'rename test A', method: 'patch', path: () => `/tests/${id.testA}`, body: () => ({ title: 'Kiểm tra A (đổi tên)' }), want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'delete the untouched test', method: 'delete', path: () => `/tests/${id.testDel}`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'start test A', method: 'post', path: () => `/tests/${id.testA}/attempts`, want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: "answer in sA's attempt", method: 'put', path: () => `/test-attempts/${id.attA}/answers/0`, body: () => ({ given: 'cat', msSpent: 1000 }), want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: "hand in sA's attempt", method: 'post', path: () => `/test-attempts/${id.attA}/finish`, want: T('no', 'no', 'ok', 'no', 'no') },
   { name: 'push subscribe', method: 'post', path: () => '/push-subscriptions', body: () => ({ endpoint: 'https://push.example/abc', keys: { p256dh: 'k', auth: 'a' } }), want: { anon: 'no', tA: 'no', tB: 'no' } },
 ]
 

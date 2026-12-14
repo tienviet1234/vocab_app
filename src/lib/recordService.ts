@@ -1,3 +1,4 @@
+import type { TeacherAttempt, TestInfo } from './testService'
 import { api } from './api'
 import type { RecordPeriod, RecordSummary, StudySession } from '../../server/src/utils/recordRules'
 import type { HomeworkKind, HomeworkState } from '../../server/src/utils/homeworkRules'
@@ -49,6 +50,8 @@ export interface StudentRecord {
   heat: number[][]
   sessions: StudySession[]
   homework: RecordHomework[]
+  /** Timed tests open during the period, with this student's attempt (null = did not do it). */
+  tests: (TestInfo & { attempt: TeacherAttempt | null })[]
   notebook: { word: string; meaning: string; kind: string; date: string; at: string }[]
   activity: ActivityLine[]
 }

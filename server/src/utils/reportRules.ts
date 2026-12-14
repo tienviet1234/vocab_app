@@ -11,7 +11,7 @@
  */
 import { isAutoKind, type HomeworkKind, type HomeworkStatus } from './homeworkRules.js'
 
-export const REPORT_SECTIONS = ['stars', 'words', 'studyLog', 'homework', 'grades', 'collection'] as const
+export const REPORT_SECTIONS = ['stars', 'words', 'studyLog', 'homework', 'tests', 'grades', 'collection'] as const
 export type ReportSection = (typeof REPORT_SECTIONS)[number]
 export const DEFAULT_SECTIONS: readonly ReportSection[] = ['stars', 'words', 'homework', 'grades']
 export const SECTION_INFO: Record<ReportSection, { emoji: string; label: string; hint: string }> = {
@@ -19,6 +19,7 @@ export const SECTION_INFO: Record<ReportSection, { emoji: string; label: string;
   words: { emoji: '📚', label: 'Từ vựng', hint: 'Số từ đã thuộc, số ngày học, độ chính xác' },
   studyLog: { emoji: '🕒', label: 'Nhật ký học', hint: 'Từng buổi em học trong app: ngày, giờ, số phút, số câu đúng' },
   homework: { emoji: '📝', label: 'Bài tập', hint: 'Từng bài: đúng hạn, muộn hay chưa làm' },
+  tests: { emoji: '⏱️', label: 'Bài kiểm tra', hint: 'Điểm từng bài kiểm tra có tính giờ (trên 10), bài nào em chưa làm' },
   grades: { emoji: '✍️', label: 'Điểm & nhận xét', hint: 'Điểm cô chấm bài ảnh vở / viết câu, kèm lời nhận xét' },
   collection: { emoji: '🎁', label: 'Bộ sưu tập', hint: 'Linh vật đã mở, các bộ đã gom đủ' },
 }
@@ -47,6 +48,15 @@ export interface ReportGradeItem { date: string; name: string; score: number; co
 /** One study session for parents: when, how long, how many answers — no word list. */
 export interface ReportStudySession { start: number; end: number; minutes: number; answers: number; correct: number }
 export const STUDY_LOG_MAX = 60
+/** A timed test for a parent: the score only — never the questions or answers. */
+export type ParentTestState = 'done' | 'timedOut' | 'running' | 'open' | 'missed'
+export interface ReportTestItem { title: string; closesAt: string; questionCount: number; state: ParentTestState; score: number | null; correct: number | null; total: number | null }
+/** From the attempt (if any) and whether the test is still open. */
+export function parentTestStateOf(attempt: { finishedAt: number | null; deadline: number; handedIn: boolean } | null, closesAt: number, now: number): ParentTestState {
+  if (!attempt) return now >= closesAt ? 'missed' : 'open'
+  if (attempt.finishedAt == null && now < attempt.deadline) return 'running'
+  return attempt.handedIn ? 'done' : 'timedOut'
+}
 
 /** Everything that CAN be on the page; `pickSections` keeps only what the teacher chose. */
 export interface FullReport {
@@ -60,6 +70,8 @@ export interface FullReport {
   /** Sessions in the app (utils/recordRules.ts groupSessions), newest first, at most STUDY_LOG_MAX. */
   studyLog: { studyDays: number; sessions: number; minutes: number; items: ReportStudySession[] }
   homework: { counts: Record<ParentHomeworkState, number>; items: ReportHomeworkItem[] }
+  /** Timed tests open during the period, oldest first. */
+  tests: { items: ReportTestItem[] }
   grades: { items: ReportGradeItem[] }
   collection: { mascots: number; ofTotal: number; sets: { id: string; name: string; emoji: string; have: number; total: number; complete: boolean }[] }
 }

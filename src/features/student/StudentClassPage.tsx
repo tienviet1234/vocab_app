@@ -19,6 +19,7 @@ import { SPEED_ROUND } from '../../../server/src/utils/speedRules'
 import { useSpeech } from '@/lib/speech'
 import { DailyGoalCard } from '@/features/points/DailyGoalCard'
 import { ClassHomework } from '@/features/homework/StudentHomework'
+import { ClassTests } from '@/features/tests/ClassTests'
 
 /** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
 export function StudentClassPage() {
@@ -62,6 +63,7 @@ export function StudentClassPage() {
         <p className="font-semibold" style={{ color: C.muted }}>{cls.data?.teacherName}</p>
       </div>
 
+      <ClassTests classId={id} />
       <ClassHomework classId={id} />
       <DailyGoalCard classId={id} leaderboardOn={cls.data?.leaderboardOn !== false} />
       <ReviewCard classId={id} data={progress.data} error={progress.isError ? errorMessage(progress.error) : null} />

@@ -89,6 +89,7 @@ export const ACTIVITY_ACTIONS = [
   'assignment.create', 'assignment.update', 'assignment.delete',
   'submission.handIn', 'submission.grade',
   'report.create', 'report.revoke',
+  'test.create', 'test.update', 'test.close', 'test.delete', 'test.start', 'test.finish',
 ] as const
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number]
 
@@ -109,6 +110,12 @@ export const ACTIVITY_LABEL: Record<ActivityAction, string> = {
   'submission.grade': 'Chấm bài',
   'report.create': 'Tạo phiếu phụ huynh',
   'report.revoke': 'Thu hồi phiếu phụ huynh',
+  'test.create': 'Tạo bài kiểm tra',
+  'test.update': 'Sửa bài kiểm tra',
+  'test.close': 'Đóng bài kiểm tra sớm',
+  'test.delete': 'Xóa bài kiểm tra',
+  'test.start': 'Em bắt đầu làm bài kiểm tra',
+  'test.finish': 'Em nộp bài kiểm tra',
 }
 
 type Changes = Record<string, { from: unknown; to: unknown }>

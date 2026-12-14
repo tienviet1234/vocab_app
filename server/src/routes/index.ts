@@ -18,6 +18,7 @@ import * as homework from '../controllers/homeworkController.js'
 import * as push from '../controllers/pushController.js'
 import * as reports from '../controllers/reportController.js'
 import * as evidence from '../controllers/evidenceController.js'
+import * as tests from '../controllers/testController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
@@ -25,6 +26,7 @@ import {
   assignmentListQuery, assignmentCreateBody, assignmentBundleBody, reportPreviewQuery, reportCreateBody, reportTokenParams, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, studentRecordQuery, studentAnswersQuery, monitoringQuery,
+  testCreateBody, testUpdateBody, testAnswerParams, testAnswerBody,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
 
@@ -133,6 +135,18 @@ apiRouter.get('/classes/:id/homework-followups', authenticate, requireRole('teac
 apiRouter.get('/classes/:id/activity-logs', authenticate, requireRole('teacher'), validate({ params: idParams, query: activityLogQuery }), evidence.listActivityLogs)
 apiRouter.get('/classes/:id/students/:studentId/record', authenticate, requireRole('teacher'), validate({ params: classStudentParams, query: studentRecordQuery }), evidence.studentRecord)
 apiRouter.get('/classes/:id/students/:studentId/answers', authenticate, requireRole('teacher'), validate({ params: classStudentParams, query: studentAnswersQuery }), evidence.studentAnswers)
+
+// "⏱️ Bài kiểm tra" (utils/testRules.ts): the teacher sets it, each student has one attempt;
+// the server makes each paper, keeps the clock and grades every answer.
+apiRouter.get('/classes/:id/tests', authenticate, validate({ params: idParams }), tests.listTests)
+apiRouter.post('/classes/:id/tests', authenticate, requireRole('teacher'), validate({ params: idParams, body: testCreateBody }), tests.createTest)
+apiRouter.get('/tests/:id/results', authenticate, requireRole('teacher'), validate({ params: idParams }), tests.testResults)
+apiRouter.patch('/tests/:id', authenticate, requireRole('teacher'), validate({ params: idParams, body: testUpdateBody }), tests.updateTest)
+apiRouter.delete('/tests/:id', authenticate, requireRole('teacher'), validate({ params: idParams }), tests.deleteTest)
+apiRouter.post('/tests/:id/attempts', authenticate, requireRole('student'), validate({ params: idParams }), tests.startAttempt)
+apiRouter.get('/test-attempts/:id', authenticate, requireRole('student'), validate({ params: idParams }), tests.getAttempt)
+apiRouter.put('/test-attempts/:id/answers/:index', authenticate, requireRole('student'), validate({ params: testAnswerParams, body: testAnswerBody }), tests.answerQuestion)
+apiRouter.post('/test-attempts/:id/finish', authenticate, requireRole('student'), validate({ params: idParams }), tests.finishAttempt)
 apiRouter.get('/classes/:id/homework-board', authenticate, requireRole('teacher'), validate({ params: idParams, query: boardQuery }), homework.homeworkBoard)
 apiRouter.get('/me/homework', authenticate, requireRole('student'), homework.myHomework)
 apiRouter.post('/assignments', authenticate, requireRole('teacher'), validate({ body: assignmentCreateBody }), homework.createAssignment)

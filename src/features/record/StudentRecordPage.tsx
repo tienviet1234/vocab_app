@@ -12,6 +12,7 @@ import {
 } from '@/business/recordView'
 import { RECORD_PERIODS, WEEKDAY_LABELS, clockLabel, inCenterZone, sessionTimeLabel, type RecordPeriod, type StudySession } from '../../../server/src/utils/recordRules'
 import { formatScore } from '@/business/homeworkView'
+import { RecordTests } from '@/features/tests/RecordTests'
 
 /**
  * Teacher › class › student: "Hồ sơ học tập" (đợt 13 bước 2) — every session down to each
@@ -115,6 +116,11 @@ function RecordBody({ r, classId, days, setDays, refreshing }: { r: StudentRecor
       <Card className="space-y-3">
         <h2 className="text-lg font-black" style={{ color: C.ink }}>📝 Bài tập ({r.homework.length})</h2>
         {r.homework.length ? <Homework items={r.homework} /> : <Empty>Cô chưa giao bài cho các buổi trong thời gian này.</Empty>}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-lg font-black" style={{ color: C.ink }}>⏱️ Bài kiểm tra ({r.tests.length})</h2>
+        {r.tests.length ? <RecordTests tests={r.tests} /> : <Empty>Lớp chưa có bài kiểm tra nào mở trong thời gian này.</Empty>}
       </Card>
 
       <Card className="space-y-3">

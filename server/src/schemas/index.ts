@@ -5,6 +5,7 @@ import { SPEED_KINDS, SPEED_ROUND } from '../utils/speedRules.js'
 import { IMAGE_MAX_BASE64 } from '../utils/imageRules.js'
 import { HOMEWORK_KINDS, HOMEWORK_LIMITS } from '../utils/homeworkRules.js'
 import { EVIDENCE_PHOTO_MAX_BYTES } from '../utils/evidenceRules.js'
+import { TEST_KINDS, TEST_LIMITS } from '../utils/testRules.js'
 
 /** Device clock (ms) of an answer — checked again by evidenceRules.clientAnsweredAt. */
 const deviceTime = z.number().finite().optional()
@@ -216,3 +217,18 @@ export const pushSubscribeBody = z.object({
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 })
 export const pushUnsubscribeQuery = z.object({ endpoint: z.string().max(1000) })
+
+// ─── Timed tests (utils/testRules.ts — the limits themselves are checked there) ──────────────
+const testFields = {
+  title: z.string().max(TEST_LIMITS.title + 20),
+  dates: z.array(lessonDate).max(TEST_LIMITS.datesMax),
+  questionCount: z.number().int(),
+  kinds: z.array(z.enum(TEST_KINDS)).min(1, 'Chọn ít nhất 1 kiểu câu hỏi.').max(TEST_KINDS.length),
+  minutes: z.number().int(),
+  opensAt: isoDateTime,
+  closesAt: isoDateTime,
+}
+export const testCreateBody = z.object(testFields)
+export const testUpdateBody = z.object({ ...testFields, close: z.literal(true) }).partial()
+export const testAnswerParams = z.object({ id: objectId, index: z.coerce.number().int().min(0).max(TEST_LIMITS.questionsMax - 1) })
+export const testAnswerBody = z.object({ given: z.string().max(400), msSpent: z.number().min(0).max(3 * 60 * 60 * 1000) })

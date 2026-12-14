@@ -3,6 +3,7 @@
  * Pure — numbers come from server/src/utils/recordRules.ts; this only words and lays them out.
  */
 import { ACTIVITY_INFO, WEEKDAY_LABELS, clockLabel, inCenterZone, sessionTimeLabel, type StudySession } from '../../server/src/utils/recordRules'
+import { ATTEMPT_STATUS_LABEL, TEST_KIND_LABEL } from '../../server/src/utils/testRules'
 import type { AnswerRow, ActivityLine, RecordHomework, StudentRecord } from '@/lib/recordService'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -57,10 +58,13 @@ const scoreText = (v: unknown) => (typeof v === 'number' ? String(v).replace('.'
 const FIELD_LABEL: Record<string, string> = {
   dueAt: 'hạn nộp', title: 'tên bài', instructions: 'đề bài', goal: 'mục tiêu', setTitle: 'tên bài nhiều phần',
   name: 'tên lớp', archived: 'đóng lớp', posBoxes: 'hộp loại từ', leaderboardOn: 'bảng thi đua', word: 'từ', meaning: 'nghĩa',
+  opensAt: 'giờ mở', closesAt: 'giờ đóng', minutes: 'số phút', questionCount: 'số câu', kinds: 'kiểu câu', dates: 'buổi',
 }
 function changeValue(key: string, v: unknown): string {
   if (v == null || v === '') return '(trống)'
-  if (key === 'dueAt') return dateTimeLabel(String(v))
+  if (key === 'dueAt' || key === 'opensAt' || key === 'closesAt') return dateTimeLabel(String(v))
+  if (key === 'dates' && Array.isArray(v)) return v.length ? v.map((x) => dayLabel(str(x))).join(', ') : 'tất cả từ của lớp'
+  if (Array.isArray(v)) return v.map(str).join(', ')
   if (typeof v === 'boolean') return v ? 'có' : 'không'
   return str(v)
 }
@@ -104,6 +108,17 @@ export function describeActivity(line: Pick<ActivityLine, 'action' | 'details'>)
       return `${str(d.periodDays)} ngày · ${((d.sections as string[]) ?? []).length} mục${d.note ? ` · “${str(d.note)}”` : ''}`
     case 'class.create':
       return str(d.name)
+    case 'test.create':
+      return `"${str(d.title)}" · ${str(d.questionCount)} câu · ${str(d.minutes)} phút · mở ${dateTimeLabel(str(d.opensAt))} → đóng ${dateTimeLabel(str(d.closesAt))}`
+    case 'test.update':
+    case 'test.close':
+      return [`"${str(d.title)}"`, changeText].filter(Boolean).join(' · ')
+    case 'test.delete':
+      return `"${str(d.title)}" (${str(d.questionCount)} câu, ${str(d.minutes)} phút)`
+    case 'test.start':
+      return `"${str(d.title)}" · ${str(d.questions)} câu · hết giờ lúc ${dateTimeLabel(str(d.deadline))}`
+    case 'test.finish':
+      return `"${str(d.title)}" · đúng ${str(d.correct)}/${str(d.total)} · ${scoreText(d.score)}/10`
     default:
       return changeText
   }
@@ -164,6 +179,21 @@ export function recordSheets(r: StudentRecord, answers: readonly AnswerRow[], no
       ]
     }),
   ]
+  const tests: Row[] = [
+    ['Bài kiểm tra', 'Mở → đóng', 'Số câu · phút', 'Tình trạng', 'Điểm (/10)', 'Đúng', 'Bắt đầu', 'Xong lúc', 'Thời gian làm (giây)'],
+    ...r.tests.map((t) => {
+      const a = t.attempt
+      const window = `${dateTimeLabel(t.opensAt)} → ${dateTimeLabel(t.closesAt)}${t.closedEarlyAt ? ' (cô đóng sớm)' : ''}`
+      return [t.title, window, `${t.questionCount} câu · ${t.minutes} phút`, a ? ATTEMPT_STATUS_LABEL[a.status] : t.state === 'closed' ? 'Không làm' : 'Chưa làm',
+        a?.score ?? '', a ? `${a.correct}/${a.total}` : '', a ? dateTimeLabel(a.startedAt) : '', a?.finishedAt ? dateTimeLabel(a.finishedAt) : '', a?.seconds ?? '']
+    }),
+    [],
+    ['Bài kiểm tra', 'Câu', 'Kiểu câu', 'Câu hỏi', 'Em trả lời', 'Đáp án đúng', 'Kết quả', 'Giờ trả lời', 'Số giây'],
+    ...r.tests.flatMap((t) => (t.attempt?.questions ?? []).map((q, i) => [
+      t.title, i + 1, TEST_KIND_LABEL[q.kind], q.kind === 'wordToMeaning' ? q.word : q.meaning, q.given ?? '(bỏ trống)', q.right,
+      q.given == null ? 'Bỏ trống' : q.correct ? 'Đúng' : 'Sai', q.answeredAt ? dateTimeLabel(q.answeredAt) : '', q.seconds,
+    ])),
+  ]
   const notebook: Row[] = [
     ['Thêm lúc', 'Từ', 'Nghĩa', 'Buổi học', 'Loại'],
     ...r.notebook.map((w) => [dateTimeLabel(w.at), w.word, w.meaning, dayLabel(w.date), NOTEBOOK_KIND[w.kind] ?? w.kind]),
@@ -177,6 +207,7 @@ export function recordSheets(r: StudentRecord, answers: readonly AnswerRow[], no
     { name: 'Buổi học', rows: sessions, widths: [12, 13, 7, 8, 7, 7, 10, 34, 60] },
     { name: 'Từng câu trả lời', rows: answerSheet, widths: [12, 7, 16, 22, 18, 24, 20, 20, 8, 8, 12, 16] },
     { name: 'Bài tập', rows: homework, widths: [12, 26, 20, 17, 22, 17, 10, 60, 7, 40, 17, 40] },
+    { name: 'Bài kiểm tra', rows: tests, widths: [24, 36, 16, 16, 10, 8, 18, 18, 12] },
     { name: 'Từ em tự soạn', rows: notebook, widths: [17, 20, 30, 12, 26] },
     { name: 'Nhật ký', rows: log, widths: [17, 26, 24, 80] },
   ]

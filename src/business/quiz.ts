@@ -149,21 +149,8 @@ function listeningQuestion(item: StudyItem, pool: PoolWord[], rng: Rng, box: num
   return { kind: 'listenChoose', item, answer: item.meaning, options: shuffle([item.meaning, ...wrongOptions.map((w) => w.meaning)], rng) }
 }
 
-/** Typed answer vs the word: ignores case, extra spaces, curly quotes and a final full stop — not spelling. */
-export function normalizeTyped(s: string): string {
-  return s
-    .normalize('NFC')
-    .replace(/[‘’ʼ`´]/g, "'")
-    .replace(/[“”]/g, '"')
-    .trim()
-    .replace(/[.!?]+$/, '')
-    .replace(/\s+/g, ' ')
-    .toLowerCase()
-}
-
-export function isTypedCorrect(input: string, word: string): boolean {
-  return normalizeTyped(input) !== '' && normalizeTyped(input) === normalizeTyped(word)
-}
+// Shared with the server (timed tests are graded there): same rule everywhere.
+export { normalizeTyped, isTypedCorrect } from '../../server/src/utils/vocabRules'
 
 /** Hint for typing: first letter + one underscore per remaining letter ("e _ _ _ _ _ _ _"), spaces kept. */
 export function typingHint(word: string): string {

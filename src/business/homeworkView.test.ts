@@ -30,12 +30,12 @@ describe('board cells', () => {
 })
 
 describe('student side', () => {
-  it('"📌 Còn 2 bài, hạn tối nay 21:00" — earliest first; colour by urgency; overdue named', () => {
+  it('"Còn 2 bài, hạn tối nay 21:00" — earliest first; colour by urgency; overdue named', () => {
     expect(dueCard([], now)).toBeNull()
-    expect(dueCard([{ dueAt: '2026-12-12T14:00:00Z' }, { dueAt: tonight }], now)).toEqual({ text: '📌 Còn 2 bài, hạn tối nay 21:00', urgency: 'soon', count: 2 })
+    expect(dueCard([{ dueAt: '2026-12-12T14:00:00Z' }, { dueAt: tonight }], now)).toEqual({ text: 'Còn 2 bài, hạn tối nay 21:00', urgency: 'soon', count: 2 })
     expect(dueCard([{ dueAt: '2026-12-12T14:00:00Z' }], now)?.urgency).toBe('later')
-    expect(dueCard([{ dueAt: tonight }, { dueAt: '2026-12-08T14:00:00Z' }], now)).toEqual({ text: '📌 Còn 1 bài, hạn tối nay 21:00 · 1 bài quá hạn', urgency: 'overdue', count: 2 })
-    expect(dueCard([{ dueAt: '2026-12-08T14:00:00Z' }], now)?.text).toBe('📌 1 bài đã quá hạn — nộp muộn vẫn được')
+    expect(dueCard([{ dueAt: tonight }, { dueAt: '2026-12-08T14:00:00Z' }], now)).toEqual({ text: 'Còn 1 bài, hạn tối nay 21:00 · 1 bài quá hạn', urgency: 'overdue', count: 2 })
+    expect(dueCard([{ dueAt: '2026-12-08T14:00:00Z' }], now)?.text).toBe('1 bài đã quá hạn — nộp muộn vẫn được')
   })
   it('each kind sends the student to the right place', () => {
     expect(actionFor('learnDay', 'c', '2026-12-09', 'a').to).toBe('/app/classes/c/study?date=2026-12-09')
@@ -125,6 +125,6 @@ describe('"bài nhiều phần" — one assignment in several parts', () => {
   })
   it('the due card counts a set as one bài', () => {
     const units = unitsOfPieces(pieces)
-    expect(dueCard(units, new Date('2026-12-11T10:00:00Z'))!.text).toMatch(/^📌 Còn 4 bài/)
+    expect(dueCard(units, new Date('2026-12-11T10:00:00Z'))!.text).toMatch(/^Còn 4 bài/)
   })
 })

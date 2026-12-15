@@ -27,8 +27,8 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
   return page
 }
 const stamp = Date.now().toString(36)
-const classSection = (p) => p.locator('div.rounded-3xl', { has: p.getByRole('heading', { name: /Từ của buổi học/ }) })
-const notebookSection = (p) => p.locator('div.rounded-3xl', { has: p.getByRole('heading', { name: /Sổ từ của/ }) })
+const classSection = (p) => p.locator('div[data-card]', { has: p.getByRole('heading', { name: /Từ của buổi học/ }) })
+const notebookSection = (p) => p.locator('div[data-card]', { has: p.getByRole('heading', { name: /Sổ từ của/ }) })
 const wordsIn = async (loc) => (await loc.locator('li span.text-lg').allTextContents()).map((s) => s.trim())
 
 // A real spreadsheet: header in any order + a duplicate + an empty row.

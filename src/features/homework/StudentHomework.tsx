@@ -16,8 +16,9 @@ import { dueLabel, urgencyOf, type HomeworkStatus } from '../../../server/src/ut
 import { POINTS } from '../../../server/src/utils/pointsRules'
 import { TONE, URGENCY } from './homeworkStyles'
 import { useNow } from './useNow'
+import { AnimIcon } from '@/components/AnimIcon'
 
-/** Student home: "📌 Còn 2 bài, hạn tối nay 21:00" across every class (nothing when all is done). */
+/** Student home: "Còn 2 bài, hạn tối nay 21:00" across every class (nothing when all is done). */
 export function HomeworkDueCard() {
   const q = useQuery({ queryKey: ['my-homework'], queryFn: homeworkService.mine })
   const now = useNow()
@@ -28,7 +29,7 @@ export function HomeworkDueCard() {
   const u = URGENCY[card.urgency]
   return (
     <section className="space-y-3 rounded-3xl p-5" style={{ background: u.background }} aria-labelledby="hw-due" data-testid="homework-due">
-      <h2 id="hw-due" className="text-xl font-black" style={{ color: u.color }}>{card.text}</h2>
+      <h2 id="hw-due" className="flex items-center gap-2 text-xl font-black" style={{ color: u.color }}><AnimIcon name="bell" size={36} />{card.text}</h2>
       <ul className="space-y-2">
         {units.slice(0, 4).map((unit) => <DueRow key={unit.id} unit={unit} now={now} />)}
       </ul>
@@ -79,8 +80,9 @@ export function ClassHomework({ classId }: { classId: string }) {
     : <HomeworkItem key={unit.id} a={unit.parts[0]} now={now} />
   return (
     <section className="space-y-3 rounded-3xl p-5" style={{ background: u?.background ?? C.mintSoft }} aria-labelledby="class-hw" data-testid="class-homework">
-      <h2 id="class-hw" className="text-xl font-black" style={{ color: u?.color ?? C.mintInk }}>
-        {card?.text ?? '🎉 Em đã làm hết bài tập của lớp!'}
+      <h2 id="class-hw" className="flex items-center gap-2 text-xl font-black" style={{ color: u?.color ?? C.mintInk }}>
+        <AnimIcon name={card ? 'pencil' : 'check'} size={36} />
+        {card?.text ?? 'Em đã làm hết bài tập của lớp!'}
       </h2>
       {todo.length > 0 && <ul className="space-y-2">{todo.map(item)}</ul>}
       {finished.length > 0 && (

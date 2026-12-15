@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Btn, Logo } from '@/components/ui'
 import { C } from '@/constants/colors'
 import { useAuthStore } from '@/store/authStore'
+import { AnimIcon } from '@/components/AnimIcon'
 
 export function AppLayout() {
   const { user, signOut } = useAuthStore()
@@ -16,7 +17,7 @@ export function AppLayout() {
           <Link to="/app" aria-label="Trang chủ"><Logo size={34} /></Link>
           <div className="flex items-center gap-3">
             {user?.role === 'student' && (
-              <Link to="/app/boxes" className="rounded-2xl px-3 py-1.5 text-sm font-extrabold" style={{ background: C.sunSoft, color: C.ink }}>🎁 Hộp mù</Link>
+              <Link to="/app/boxes" className="inline-flex items-center gap-1.5 rounded-2xl py-1 pr-3 pl-2 text-sm font-extrabold" style={{ background: C.sunSoft, color: C.ink }}><AnimIcon name="gift" size={24} />Hộp mù</Link>
             )}
             <div className="hidden text-right sm:block">
               <div className="text-sm font-extrabold" style={{ color: C.ink }}>{user?.name}</div>

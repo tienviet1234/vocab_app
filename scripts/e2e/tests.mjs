@@ -74,7 +74,7 @@ async function answerCurrent(p, right) {
     await p.getByRole('radio', { name: pick, exact: true }).click()
   }
   const before = await p.getByText(/Đã chốt \d+\/\d+/).textContent()
-  await p.getByRole('button', { name: '🔒 Chốt câu này →' }).click()
+  await p.getByRole('button', { name: 'Chốt câu này →' }).click()
   await p.getByText(/Đã chốt \d+\/\d+/).filter({ hasNotText: before }).waitFor({ timeout: 10_000 })
 }
 
@@ -128,7 +128,7 @@ try {
   await card.getByRole('button', { name: 'Làm bài' }).click()
   await s.getByTestId('test-intro').waitFor()
   check('B2 the rules first: 1 attempt, no right/wrong until it closes', /1 lần/.test(await s.getByTestId('test-intro').textContent()) && /Cô mở đáp án sau khi bài đóng/.test(await s.getByTestId('test-intro').textContent()))
-  await s.getByRole('button', { name: '🚀 Bắt đầu' }).click()
+  await s.getByRole('button', { name: 'Bắt đầu', exact: true }).click()
   await s.getByTestId('test-quiz').waitFor({ timeout: 10_000 })
   const clock1 = await s.getByTestId('test-countdown').textContent()
   check('B3 the clock runs from 5 minutes', /0[45]:\d\d/.test(clock1), clock1)
@@ -167,7 +167,7 @@ try {
   await login(b, binh.user.username, '123456')
   await b.waitForURL(/\/app/)
   await b.goto(`${BASE}/app/classes/${cls.id}/tests/${testId}`)
-  await b.getByRole('button', { name: '🚀 Bắt đầu' }).click()
+  await b.getByRole('button', { name: 'Bắt đầu', exact: true }).click()
   await b.getByTestId('test-quiz').waitFor({ timeout: 10_000 })
   await answerCurrent(b, true)
   await withDb((db) => db.collection('testattempts').updateOne({ testId: new mongoose.Types.ObjectId(testId), studentId: new mongoose.Types.ObjectId(binh.user.id) }, { $set: { deadline: new Date(Date.now() + 6000) } }))

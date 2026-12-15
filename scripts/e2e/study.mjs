@@ -117,7 +117,7 @@ try {
   // ── Read-only teacher words in the notebook ─────────────────────────
   await t.goto(`${BASE}/app`)
   await t.getByText('Lớp 2B').first().click()
-  const tn = t.locator('div.rounded-3xl', { has: t.getByRole('heading', { name: /Sổ từ của học sinh/ }) })
+  const tn = t.locator('div[data-card]', { has: t.getByRole('heading', { name: /Sổ từ của học sinh/ }) })
   await tn.getByLabel('Học sinh', { exact: true }).selectOption({ label: 'Lê Gia Hân' })
   await tn.getByLabel('Từ tiếng Anh').fill('elephant')
   await tn.getByRole('button', { name: 'Thêm', exact: true }).click()

@@ -8,6 +8,8 @@ import { pointsService, type MyPoints } from '@/lib/pointsService'
 import { useSubmit } from '@/lib/useSubmit'
 import { formatStars, goalProgress, weekdayLabel } from '@/business/leaderboardView'
 import { DAILY_GOALS, type DailyGoal } from '../../../server/src/utils/pointsRules'
+import { AnimIcon, Confetti } from '@/components/AnimIcon'
+import { goalJustReached } from '@/business/motion'
 
 export const MY_POINTS_KEY = ['my-points'] as const
 export const useMyPoints = (enabled = true) => useQuery({ queryKey: MY_POINTS_KEY, queryFn: pointsService.mine, enabled })
@@ -30,7 +32,7 @@ export function DailyGoalCard({ classId, leaderboardOn = false }: { classId?: st
       <div className="flex items-center gap-4">
         <GoalRing share={g.share} reached={g.reached} today={p.todayPoints} goal={p.goal} />
         <div className="min-w-0 flex-1 space-y-1">
-          <h2 id="goal-title" className="text-lg font-black sm:text-xl" style={{ color: C.ink }}>⭐ Mục tiêu hôm nay</h2>
+          <h2 id="goal-title" className="flex items-center gap-1.5 text-lg font-black sm:text-xl" style={{ color: C.ink }}><AnimIcon name="star" size={28} />Mục tiêu hôm nay</h2>
           <p className="font-extrabold sm:text-lg" style={{ color: g.reached ? C.mintInk : C.ink }} role="status">
             {g.reached ? '🎉 Em đã đạt mục tiêu hôm nay!' : p.todayPoints ? `Còn ${formatStars(g.left)} ⭐ nữa là đạt!` : `Học để nhận ${formatStars(p.goal)} ⭐ nhé!`}
           </p>
@@ -45,7 +47,7 @@ export function DailyGoalCard({ classId, leaderboardOn = false }: { classId?: st
       <div className="flex flex-wrap items-center gap-2">
         {classId && leaderboardOn && (
           <Link to={`/app/classes/${classId}/leaderboard`}>
-            <Btn style={{ background: BOARD.field, borderColor: BOARD.field }}>🏆 Bảng thi đua</Btn>
+            <Btn style={{ background: BOARD.field, borderColor: BOARD.field, ['--btn-edge' as string]: BOARD.fieldDeep }}><AnimIcon name="trophy" size={24} />Bảng thi đua</Btn>
           </Link>
         )}
         <Btn kind="ghost" size="sm" onClick={() => setChoosing((v) => !v)} aria-expanded={choosing}>
@@ -68,7 +70,7 @@ function GoalRing({ share, reached, today, goal }: { share: number; reached: boo
           strokeDasharray={len} strokeDashoffset={len * (1 - share)} style={{ transition: 'stroke-dashoffset 0.9s cubic-bezier(0.16, 1, 0.3, 1)' }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
-        <span className={`text-2xl leading-none font-black tabular-nums sm:text-3xl ${reached ? 'goal-pop' : ''}`} style={{ color: C.ink }}>{formatStars(today)}</span>
+        <span className={`text-3xl leading-none font-black tabular-nums sm:text-4xl ${reached ? 'goal-pop' : ''}`} style={{ color: C.ink }}>{formatStars(today)}</span>
         <span className="text-sm font-extrabold" style={{ color: C.muted }}>/ {formatStars(goal)} ⭐</span>
       </div>
     </div>
@@ -137,13 +139,17 @@ function GoalPicker({ current, onDone }: { current: DailyGoal; onDone: () => voi
 /** On finish screens: today's ⭐ once every answer is saved (the server counts them). */
 export function TodayStars({ saved }: { saved: boolean }) {
   const qc = useQueryClient()
+  // Today's ⭐ as cached BEFORE this round's answers counted: confetti only when this round crossed the goal.
+  const [before] = useState(() => qc.getQueryData<MyPoints>(MY_POINTS_KEY)?.todayPoints ?? null)
   useEffect(() => { if (saved) void qc.invalidateQueries({ queryKey: MY_POINTS_KEY }) }, [saved, qc])
   const q = useMyPoints(saved)
   if (!saved || !q.data || q.isFetching) return null
   const g = goalProgress(q.data.todayPoints, q.data.goal, q.data.week)
+  const burst = goalJustReached(before, q.data.todayPoints, q.data.goal)
   return (
-    <div className="mx-auto flex max-w-sm items-center justify-center gap-3 rounded-2xl px-4 py-3" style={{ background: C.sunSoft }} data-testid="today-stars">
-      <span className="text-3xl" aria-hidden="true">⭐</span>
+    <div className="relative mx-auto flex max-w-sm items-center justify-center gap-3 overflow-hidden rounded-2xl px-4 py-3" style={{ background: C.sunSoft }} data-testid="today-stars">
+      {burst && <Confetti />}
+      <AnimIcon name="star" size={40} className={burst ? 'ai-pop' : ''} />
       <div className="text-left">
         <div className="text-lg font-black" style={{ color: C.ink }}>Hôm nay em có {formatStars(q.data.todayPoints)} ⭐</div>
         <div className="text-sm font-bold" style={{ color: g.reached ? C.mintInk : C.muted }}>

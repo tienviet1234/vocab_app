@@ -158,8 +158,8 @@ try {
   // ── B. An (phone) hands in ─────────────────────────────────────────────
   await an.goto(`${BASE}/app`)
   const dueCard = an.getByTestId('homework-due')
-  check('B1 home: "📌 Còn 2 bài, hạn …" (the learning is already done)', await ok(dueCard.waitFor({ timeout: 15_000 }))
-    && /📌 Còn 2 bài, hạn/.test(await dueCard.getByRole('heading').textContent()), await dueCard.getByRole('heading').textContent().catch(() => ''))
+  check('B1 home: "Còn 2 bài, hạn …" (the learning is already done)', await ok(dueCard.waitFor({ timeout: 15_000 }))
+    && /Còn 2 bài, hạn/.test(await dueCard.getByRole('heading').textContent()), await dueCard.getByRole('heading').textContent().catch(() => ''))
   check('B2 no reminder switch when the server has no push keys', !(await an.getByRole('button', { name: /Nhắc em khi sắp hết hạn/ }).count()))
   await an.screenshot({ path: path.join(shots, 'B_student_home.png'), fullPage: true })
   await dueCard.getByRole('link', { name: /Chụp vở bài tập/ }).click()
@@ -266,7 +266,7 @@ try {
   await openClass(binh)
   const bSection = binh.getByTestId('class-homework')
   await bSection.waitFor({ timeout: 15_000 })
-  check('D3 Bình: "📌 Còn 3 bài" with a way into each', /📌 Còn 3 bài/.test(await bSection.getByRole('heading').textContent()) && await bSection.getByTestId('homework-item').count() === 3)
+  check('D3 Bình: "Còn 3 bài" with a way into each', /Còn 3 bài/.test(await bSection.getByRole('heading').textContent()) && await bSection.getByTestId('homework-item').count() === 3)
   await bSection.getByRole('link').filter({ hasText: 'Học ngay' }).click()
   check('D4 "▶ Học ngay" opens the study of that lesson day', await ok(binh.waitForURL(/\/study\?date=\d{4}-\d{2}-\d{2}$/, { timeout: 10_000 })))
 
@@ -297,7 +297,7 @@ try {
   await openClass(binh)
   await bSection.waitFor({ timeout: 15_000 })
   check('E4 Bình sees each photo under its own name', await ok(bSection.getByText('· Bài 5 tr.14').waitFor({ timeout: 10_000 })) && await bSection.getByText('· Bài 6 tr.15').isVisible()
-    && /📌 Còn 5 bài/.test(await bSection.getByRole('heading').textContent()))
+    && /Còn 5 bài/.test(await bSection.getByRole('heading').textContent()))
   check('E5 phone: the class page with 5 pieces fits the screen', await noHScroll(binh))
 
   // ── F. One assignment in several parts ("bài nhiều phần", owner 12/12) ──
@@ -329,9 +329,9 @@ try {
   await binh.reload()
   await bSection.waitFor({ timeout: 15_000 })
   const setCard = bSection.getByTestId('homework-set')
-  check('F6 Bình: the set is ONE card with its 2 parts, each with a button ("📌 Còn 6 bài")',
+  check('F6 Bình: the set is ONE card with its 2 parts, each with a button ("Còn 6 bài")',
     await ok(setCard.waitFor({ timeout: 10_000 })) && await setCard.getByTestId('set-part').count() === 2
-    && /📌 Còn 6 bài/.test(await bSection.getByRole('heading').first().textContent()) && await setCard.getByText(/Đã xong 0\/2 phần/).isVisible())
+    && /Còn 6 bài/.test(await bSection.getByRole('heading').first().textContent()) && await setCard.getByText(/Đã xong 0\/2 phần/).isVisible())
   await binh.screenshot({ path: path.join(shots, 'F_student_set.png'), fullPage: true })
   await setCard.getByRole('link').filter({ hasText: 'Nộp ảnh' }).click()
   const banner = binh.getByTestId('set-banner')

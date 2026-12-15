@@ -69,6 +69,64 @@ body { margin: 0; }
   .podium-rise, .sticker-stamp, .goal-pop, .pic-in { animation: none; }
 }
 
+/* ── Animated icons (design A, 14/12) — components/AnimIcon.tsx, rules in business/motion.ts ──
+   Each part's animation is declared once; .ai-once plays it one time, .ai-loop forever. */
+.ai { display: inline-block; flex-shrink: 0; overflow: visible; vertical-align: middle; }
+.ai * { transform-box: fill-box; }
+:is(.ai-once, .ai-loop) .ai-lid { transform-origin: 0% 100%; animation: ai-hop 2.6s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-shake { transform-origin: 50% 50%; animation: ai-shake 3s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-flick { transform-origin: 50% 100%; animation: ai-flick 0.9s ease-in-out 2 alternate; }
+:is(.ai-once, .ai-loop) .ai-twinkle { transform-origin: 50% 50%; animation: ai-twinkle 1.8s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-draw { stroke-dasharray: 32; animation: ai-draw 1.2s ease-out both; }
+:is(.ai-once, .ai-loop) .ai-shine { animation: ai-shine 2.2s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-page { transform-origin: 0% 50%; animation: ai-flip 1.4s ease-in-out 2 alternate; }
+:is(.ai-once, .ai-loop) .ai-write { animation: ai-write 1.2s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-w1 { animation: ai-wave 1.4s; }
+:is(.ai-once, .ai-loop) .ai-w2 { animation: ai-wave 1.4s 0.25s; }
+:is(.ai-once, .ai-loop) .ai-float { animation: ai-float 2.4s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-fire { transform-origin: 50% 0%; animation: ai-flick 0.25s 6 alternate; }
+:is(.ai-once, .ai-loop) .ai-shackle { animation: ai-lock 1.6s ease-in-out; }
+:is(.ai-once, .ai-loop) .ai-swing { transform-origin: 50% 8%; animation: ai-swing 2.4s ease-in-out; }
+.ai.ai-loop * { animation-iteration-count: infinite; }
+.ai.ai-loop .ai-shackle { animation-duration: 2.6s; }
+.ai.ai-paused * { animation-play-state: paused; }
+@keyframes ai-hop { 0%, 55%, 100% { transform: none; } 65% { transform: translateY(-7px) rotate(-14deg); } 75% { transform: translateY(-2px) rotate(4deg); } 85% { transform: none; } }
+@keyframes ai-shake { 0%, 70%, 100% { transform: none; } 74% { transform: rotate(-12deg); } 78% { transform: rotate(12deg); } 82% { transform: rotate(-9deg); } 86% { transform: rotate(9deg); } 92% { transform: none; } }
+@keyframes ai-flick { from { transform: scaleY(0.9) skewX(-3deg); } to { transform: scaleY(1.06) skewX(3deg); } }
+@keyframes ai-twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.14) rotate(10deg); } }
+@keyframes ai-draw { from { stroke-dashoffset: 32; } 60%, to { stroke-dashoffset: 0; } }
+@keyframes ai-shine { 0%, 60%, 100% { opacity: 0; } 75% { opacity: 1; } }
+@keyframes ai-flip { 0%, 30% { transform: scaleX(1); } 70%, 100% { transform: scaleX(-1); } }
+@keyframes ai-write { 0%, 100% { transform: none; } 25% { transform: translate(2px, -2px); } 50% { transform: translate(0, 1px); } 75% { transform: translate(-2px, -1px); } }
+@keyframes ai-wave { 0%, 100% { opacity: 1; } 25% { opacity: 0.15; } }
+@keyframes ai-float { 0%, 100% { transform: none; } 50% { transform: translateY(-5px); } }
+@keyframes ai-lock { 0%, 40% { transform: translateY(-6px); } 55%, 100% { transform: none; } }
+@keyframes ai-swing { 0%, 60%, 100% { transform: none; } 68% { transform: rotate(16deg); } 76% { transform: rotate(-12deg); } 84% { transform: rotate(6deg); } 92% { transform: none; } }
+
+/* Celebration: the icon pops in once, confetti falls once (~1.4 s). */
+@keyframes ai-pop { 0% { transform: scale(0.3); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.ai-pop { animation: ai-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes ai-fall {
+  0% { transform: translate(0, -24px) rotate(0); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate(var(--ai-cf-x, 0), 260px) rotate(540deg); opacity: 0; }
+}
+.ai-cf { position: absolute; top: 0; width: 9px; height: 14px; border-radius: 3px; opacity: 0; animation: ai-fall 1.4s cubic-bezier(0.3, 0.6, 0.6, 1) forwards; }
+
+/* The one main button of a screen: a small hop every few seconds; rests while pointed at. */
+@keyframes btn-hop { 0%, 72%, 100% { transform: none; } 80% { transform: translateY(-4px); } 88% { transform: translateY(0); } 93% { transform: translateY(-1.5px); } }
+.btn-hop { animation: btn-hop 2.6s ease-in-out infinite; }
+.btn-hop:hover, .btn-hop:focus-visible, .btn-hop:disabled { animation: none; }
+/* Primary buttons sit on a darker edge and press down into it. */
+.btn-3d { box-shadow: 0 4px 0 var(--btn-edge); }
+.btn-3d:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--btn-edge); }
+.btn-3d:disabled { box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ai, .ai *, .ai-pop, .btn-hop { animation: none !important; }
+  .ai-cf { display: none; }
+}
+
 /* Printing the student record (đợt 13): white page, cards not split across pages, colours kept. */
 @media print {
   body { background: #fff !important; }

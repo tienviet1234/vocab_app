@@ -83,7 +83,7 @@ export const formatScore = (n: number) => String(n).replace('.', ',')
 
 export interface DueCard { text: string; urgency: Urgency; count: number }
 /**
- * "📌 Còn 2 bài, hạn tối nay 21:00" for homework not done yet (earliest due first);
+ * "Còn 2 bài, hạn tối nay 21:00" for homework not done yet (earliest due first);
  * null when nothing is left. Overdue work is named as such.
  */
 export function dueCard(todo: { dueAt: string }[], now: Date | number): DueCard | null {
@@ -94,9 +94,9 @@ export function dueCard(todo: { dueAt: string }[], now: Date | number): DueCard 
   if (open.length) {
     const first = open[0]
     const extra = overdue.length ? ` · ${overdue.length} bài quá hạn` : ''
-    return { text: `📌 Còn ${open.length} bài, hạn ${dueLabel(first.dueAt, now)}${extra}`, urgency: overdue.length ? 'overdue' : urgencyOf(first.dueAt, now), count: sorted.length }
+    return { text: `Còn ${open.length} bài, hạn ${dueLabel(first.dueAt, now)}${extra}`, urgency: overdue.length ? 'overdue' : urgencyOf(first.dueAt, now), count: sorted.length }
   }
-  return { text: `📌 ${overdue.length} bài đã quá hạn — nộp muộn vẫn được`, urgency: 'overdue', count: sorted.length }
+  return { text: `${overdue.length} bài đã quá hạn — nộp muộn vẫn được`, urgency: 'overdue', count: sorted.length }
 }
 
 /** Value for <input type="datetime-local"> in the device's time. */

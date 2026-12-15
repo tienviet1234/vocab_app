@@ -11,17 +11,22 @@ const BTN_STYLE: Record<BtnKind, { background: string; color: string; border: st
   danger: { background: C.white, color: C.danger, border: C.dangerSoft },
 }
 
+/**
+ * `hop`: the screen's ONE main call-to-action ("Bắt đầu", "Học … từ") gives a small hop every
+ * few seconds (business/motion.ts rule 1). Primary buttons sit on a darker edge they press into.
+ */
 export function Btn({
-  kind = 'primary', size = 'md', className = '', children, ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: BtnKind; size?: 'sm' | 'md' | 'lg' }) {
+  kind = 'primary', size = 'md', hop = false, className = '', children, ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: BtnKind; size?: 'sm' | 'md' | 'lg'; hop?: boolean }) {
   const pad = size === 'sm' ? 'px-3 py-1.5 text-sm' : size === 'lg' ? 'px-6 py-3.5 text-lg' : 'px-4 py-2.5 text-base'
+  const raised = kind === 'primary'
   return (
     <button
       type="button"
       {...rest}
-      style={{ ...BTN_STYLE[kind], borderWidth: 2, borderStyle: 'solid', ...rest.style }}
+      style={{ ...BTN_STYLE[kind], borderWidth: 2, borderStyle: 'solid', ['--btn-edge' as string]: C.brandDark, ...rest.style }}
       className={`inline-flex items-center justify-center gap-2 rounded-2xl font-extrabold transition
-        hover:brightness-[0.95] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${pad} ${className}`}
+        hover:brightness-[0.95] disabled:cursor-not-allowed disabled:opacity-50 ${raised ? 'btn-3d' : 'active:translate-y-px'} ${hop ? 'btn-hop' : ''} ${pad} ${className}`}
     >
       {children}
     </button>
@@ -30,7 +35,8 @@ export function Btn({
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-3xl p-5 ${className}`} style={{ background: C.white, border: `2px solid ${C.line}` }}>
+    // data-card: a stable hook for the browser scenarios (styling classes change with the design).
+    <div data-card="" className={`rounded-[28px] p-5 ${className}`} style={{ background: C.white, border: `2px solid ${C.line}` }}>
       {children}
     </div>
   )

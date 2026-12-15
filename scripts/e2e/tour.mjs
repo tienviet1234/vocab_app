@@ -190,7 +190,7 @@ await chapter('8. Bé Na xếp loại từ', async () => {
 
 await chapter('9. Bé Na luyện nghe & gõ', async () => {
   await openClass()
-  const listen = s.getByRole('button', { name: '🎧 Nghe & gõ' })
+  const listen = s.getByRole('button', { name: 'Nghe & gõ' })
   if (!(await listen.isVisible())) { console.log('  (máy không có giọng tiếng Anh — bỏ qua)'); return }
   await listen.click()
   for (let i = 0; i < 4; i++) {

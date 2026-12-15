@@ -88,7 +88,7 @@ try {
   await t.getByText('Lớp 2A').first().click()
   await t.getByRole('tab', { name: '📊 Theo dõi' }).click()
   await t.getByTestId('monitoring-grid').waitFor({ timeout: 15000 })
-  const stat = async (label) => (await t.locator('div.rounded-3xl', { hasText: label }).locator('.text-3xl').first().textContent()).trim()
+  const stat = async (label) => (await t.locator('div[data-card]', { hasText: label }).locator('.text-3xl').first().textContent()).trim()
   check('M1 studied today 2/3', (await stat('Đã học hôm nay')) === '2/3')
   check('M2 class accuracy = 3 right of 9 answers = 33%', (await stat('Độ đúng (14 ngày)')) === '33%', await stat('Độ đúng (14 ngày)'))
   check('M3 one student to nudge', (await stat('Cần nhắc')) === '1')

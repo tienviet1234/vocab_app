@@ -78,7 +78,7 @@ try {
   await t.getByRole('tab', { name: '📋 Dán nhiều từ' }).first().click()
   await t.locator('textarea').first().fill(`${PASTE_TODAY}\napple - trùng`)
   await t.getByRole('button', { name: 'Lưu 5 từ' }).waitFor()
-  await t.locator('div.rounded-3xl', { has: t.getByRole('heading', { name: /Từ của buổi học/ }) }).scrollIntoViewIfNeeded()
+  await t.locator('div[data-card]', { has: t.getByRole('heading', { name: /Từ của buổi học/ }) }).scrollIntoViewIfNeeded()
   await shot(t, '03-gv-dan-tu-tu-excel', { full: true })
   await t.getByRole('button', { name: 'Lưu 5 từ' }).click()
   await t.getByText('Đã lưu 5 từ.').waitFor()

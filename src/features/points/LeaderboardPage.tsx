@@ -81,7 +81,7 @@ export function LeaderboardPage() {
             <p className="font-bold" style={{ color: BOARD.soft }}>{className} · Tuần {weekRangeLabel(data.weekStart)}</p>
           </div>
           {isTeacher && (
-            <Btn onClick={() => setTv(true)} style={{ background: BOARD.gold, borderColor: BOARD.gold, color: BOARD.fieldDeep }}>📺 Chiếu lên TV</Btn>
+            <Btn onClick={() => setTv(true)} style={{ background: BOARD.gold, borderColor: BOARD.gold, color: BOARD.fieldDeep, ['--btn-edge' as string]: BOARD.goldDeep }}>📺 Chiếu lên TV</Btn>
           )}
         </div>
 

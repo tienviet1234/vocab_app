@@ -75,9 +75,9 @@ try {
   await s.getByRole('radio', { name: /Anh-Anh/ }).click()
 
   // ── A. Listening: "🎧 Nghe & gõ" — every first answer wrong, every second try right ──
-  await s.getByRole('button', { name: '🎧 Nghe & gõ' }).click()
+  await s.getByRole('button', { name: 'Nghe & gõ' }).click()
   await s.getByText('✨ Từ mới').waitFor({ timeout: 15_000 })
-  await s.getByRole('button', { name: '🔊 Nghe', exact: true }).click()
+  await s.getByRole('button', { name: 'Nghe', exact: true }).click()
   const normal = await lastSpoken(s)
   await s.getByRole('button', { name: '🐢 Nghe chậm' }).click()
   const slow = await lastSpoken(s)
@@ -88,9 +88,9 @@ try {
     if (await done(s).isVisible()) break
     const before = await s.evaluate(() => window.__spoken.length)
     const card = s.getByRole('button', { name: 'Em nhớ rồi, kiểm tra thôi →' })
-    await card.or(s.getByRole('button', { name: '🔊 Nghe lại' })).first().waitFor({ timeout: 15_000 })
+    await card.or(s.getByRole('button', { name: 'Nghe lại' })).first().waitFor({ timeout: 15_000 })
     if (await card.isVisible()) await card.click()
-    await s.getByRole('button', { name: '🔊 Nghe lại' }).waitFor({ timeout: 10_000 })
+    await s.getByRole('button', { name: 'Nghe lại' }).waitFor({ timeout: 10_000 })
     await s.waitForFunction((n) => window.__spoken.length > n, before, { timeout: 10_000 })
     const heard = (await lastSpoken(s)).text
     if (i === 0) {
@@ -113,14 +113,14 @@ try {
 
   // "Em không nghe được lúc này": the same word asked another way, no more listening.
   await s.goto(classUrl)
-  await s.getByRole('button', { name: '🎧 Nghe & gõ' }).click()
-  await s.getByRole('button', { name: '🔊 Nghe lại' }).waitFor({ timeout: 15_000 })
+  await s.getByRole('button', { name: 'Nghe & gõ' }).click()
+  await s.getByRole('button', { name: 'Nghe lại' }).waitFor({ timeout: 15_000 })
   await s.getByRole('button', { name: '🔇 Em không nghe được lúc này' }).click()
-  check('L7 cannot listen: a normal question instead', await ok(s.locator('.text-4xl').first().waitFor({ timeout: 5000 })) && !(await s.getByRole('button', { name: '🔊 Nghe lại' }).count()))
+  check('L7 cannot listen: a normal question instead', await ok(s.locator('.text-4xl').first().waitFor({ timeout: 5000 })) && !(await s.getByRole('button', { name: 'Nghe lại' }).count()))
   await answerCurrent(s, true, WORDS)
   await s.keyboard.press('Enter')
   await s.locator('.text-4xl').first().waitFor({ timeout: 10_000 })
-  check('L7b and no listening for the rest of the session', !(await s.getByRole('button', { name: '🔊 Nghe lại' }).count()))
+  check('L7b and no listening for the rest of the session', !(await s.getByRole('button', { name: 'Nghe lại' }).count()))
   check('M1 study page fits 390px', await noHScroll(s))
   await s.getByRole('button', { name: '← Thoát' }).click()
 
@@ -132,7 +132,7 @@ try {
   await q.getByRole('button', { name: 'Đăng nhập' }).click()
   await openClass(q)
   await q.getByRole('button', { name: '▶ Học 6 từ của ngày này' }).waitFor({ timeout: 10_000 })
-  check('L8 no English voice: no "Nghe & gõ" button', !(await q.getByRole('button', { name: '🎧 Nghe & gõ' }).count()))
+  check('L8 no English voice: no "Nghe & gõ" button', !(await q.getByRole('button', { name: 'Nghe & gõ' }).count()))
   const dayHref = await q.locator('a', { has: q.getByRole('button', { name: '▶ Học 6 từ của ngày này' }) }).getAttribute('href')
   await q.goto(`${BASE}${dayHref}&listen=1`)
   check('L8b the listening link says so and asks normal questions', await ok(q.getByText(/Máy này chưa đọc được tiếng Anh thành tiếng/).waitFor({ timeout: 10_000 }))

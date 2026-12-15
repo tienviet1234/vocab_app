@@ -20,6 +20,7 @@ import { useSpeech } from '@/lib/speech'
 import { DailyGoalCard } from '@/features/points/DailyGoalCard'
 import { ClassHomework } from '@/features/homework/StudentHomework'
 import { ClassTests } from '@/features/tests/ClassTests'
+import { AnimIcon } from '@/components/AnimIcon'
 
 /** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
 export function StudentClassPage() {
@@ -82,7 +83,7 @@ export function StudentClassPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link to={`/app/classes/${id}/study?date=${date}`}><Btn size="lg">▶ Học {dayTotal} từ của ngày này</Btn></Link>
           {/* Only where the device can read English aloud. */}
-          {speech.available && <Link to={`/app/classes/${id}/study?date=${date}&listen=1`}><Btn size="lg" kind="soft">🎧 Nghe & gõ</Btn></Link>}
+          {speech.available && <Link to={`/app/classes/${id}/study?date=${date}&listen=1`}><Btn size="lg" kind="soft"><AnimIcon name="speaker" size={28} />Nghe & gõ</Btn></Link>}
           {sortableCount > 0 && <Link to={`/app/classes/${id}/sort?date=${date}`}><Btn size="lg" kind="soft">🧩 Xếp loại từ ({sortableCount} từ)</Btn></Link>}
           {dayStats && <span className="font-bold" style={{ color: C.muted }}>🟢 Đã thuộc {dayStats.mastered}/{dayStats.total}</span>}
         </div>
@@ -153,16 +154,19 @@ function ReviewCard({ classId, data, error }: { classId: string; data?: MyProgre
   const todo = summary.dueToday + fresh
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4" >
-      <div>
-        <div className="text-xl font-black" style={{ color: C.ink }}>🎯 Ôn tập hôm nay</div>
+      <div className="flex items-start gap-3">
+        <AnimIcon name={todo ? 'book' : 'check'} size={52} />
+        <div>
+        <div className="text-xl font-black" style={{ color: C.ink }}>Ôn tập hôm nay</div>
         <p className="font-semibold" style={{ color: C.muted }}>
           {todo ? `${summary.dueToday} từ đến hạn ôn${fresh ? `, ${fresh} từ mới` : ''}.` : 'Em đã ôn xong hôm nay! 🎉'}
         </p>
         <p className="text-sm font-bold" style={{ color: C.muted }}>
           🟢 Đã thuộc {summary.mastered} · 🟡 Đang học {summary.learning} · ⚪ Mới {summary.new} (tổng {summary.total} từ)
         </p>
+        </div>
       </div>
-      {todo > 0 && <Link to={`/app/classes/${classId}/study`}><Btn size="lg">Bắt đầu ôn</Btn></Link>}
+      {todo > 0 && <Link to={`/app/classes/${classId}/study`}><Btn size="lg" hop>Bắt đầu ôn</Btn></Link>}
     </Card>
   )
 }

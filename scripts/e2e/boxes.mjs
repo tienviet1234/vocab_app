@@ -106,8 +106,8 @@ try {
 
   // ── Home card, header link, mobile, teacher blocked ─────────────────
   await s.goto(`${BASE}/app`)
-  check('H1 home card shows streak and collection', await ok(s.getByText('🔥 Chuỗi 1 ngày · 1 linh vật').waitFor({ timeout: 5000 })))
-  await s.getByRole('link', { name: '🎁 Hộp mù' }).first().click()
+  check('H1 home card shows streak and collection', await ok(s.getByText('Chuỗi 1 ngày · 1 linh vật').waitFor({ timeout: 5000 })))
+  await s.getByRole('link', { name: 'Hộp mù', exact: true }).first().click()
   await s.getByRole('heading', { name: '🎁 Hộp mù' }).waitFor()
   check('M1 boxes page has no horizontal scroll at 390px', !(await s.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
   await t.goto(`${BASE}/app/boxes`)

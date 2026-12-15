@@ -31,7 +31,7 @@ export async function answerCurrent(p, right, words, pictures = {}) {
   const card = p.getByRole('button', { name: 'Em nhớ rồi, kiểm tra thôi →' })
   // Wait until EITHER the flashcard OR a question is on screen — deciding before the
   // page has rendered picks the wrong branch on a slow machine.
-  const listen = p.getByRole('button', { name: '🔊 Nghe lại' })
+  const listen = p.getByRole('button', { name: 'Nghe lại' })
   const spokenBefore = await p.evaluate(() => window.__spoken?.length ?? 0)
   // Called with the listening question already up (and read): its reading is the last one.
   const alreadyUp = await listen.isVisible()

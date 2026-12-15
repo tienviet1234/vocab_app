@@ -10,6 +10,8 @@ import { useSubmit } from '@/lib/useSubmit'
 import { dateTimeLabel } from '@/business/recordView'
 import { countdownText, handInWarning, isHurry, kindsText, msLeftOf, nextUnanswered, scoreText, statusLabel } from '@/business/testView'
 import { useNow } from '@/features/homework/useNow'
+import { AnimIcon, Confetti } from '@/components/AnimIcon'
+import { clockPlay, resultCelebration } from '@/business/motion'
 import { TEST_KIND_LABEL } from '../../../server/src/utils/testRules'
 
 /** Student › one timed test: rules → one question at a time against the server's clock → score. */
@@ -59,7 +61,7 @@ function Intro({ t, onStarted }: { t: StudentTest; onStarted: (a: Attempt) => vo
   return (
     <div data-testid="test-intro"><Card className="space-y-4">
       <div className="space-y-1 text-center">
-        <div className="text-5xl" aria-hidden="true">⏱️</div>
+        <AnimIcon name="clock" size={72} className="mx-auto block" />
         <h1 className="text-2xl font-black" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{t.title}</h1>
         <p className="font-bold" style={{ color: C.brand }}>{t.questionCount} câu · {t.minutes} phút</p>
         <p className="text-sm font-semibold" style={{ color: C.muted }}>{kindsText(t.kinds)}</p>
@@ -76,7 +78,7 @@ function Intro({ t, onStarted }: { t: StudentTest; onStarted: (a: Attempt) => vo
                 <li>📶 Lỡ tắt máy / mất mạng: mở lại là làm tiếp, giờ vẫn chạy.</li>
               </ul>
               {error && <Alert>{error}</Alert>}
-              <Btn size="lg" className="w-full" onClick={start} disabled={busy}>{busy ? 'Đang soạn đề...' : '🚀 Bắt đầu'}</Btn>
+              <Btn size="lg" hop className="min-h-14 w-full" onClick={start} disabled={busy}>{busy ? 'Đang soạn đề...' : <><AnimIcon name="rocket" size={30} />Bắt đầu</>}</Btn>
             </>
           )}
     </Card></div>
@@ -152,8 +154,8 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
     <div className="space-y-4" data-testid="test-quiz">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-sm" style={{ background: hurry ? C.coralSoft : C.white, border: `2px solid ${hurry ? C.coral : C.line}` }}>
         <span className="font-extrabold" style={{ color: C.ink }}>Câu {index + 1}/{a.total}</span>
-        <span className="text-2xl font-black tabular-nums" style={{ color: hurry ? C.danger : C.brand }} role="timer" aria-live={hurry ? 'polite' : 'off'} data-testid="test-countdown">
-          ⏰ {countdownText(msLeft)}
+        <span className="flex items-center gap-1.5 text-[28px] leading-none font-black tabular-nums" style={{ color: hurry ? C.danger : C.brand }} role="timer" aria-live={hurry ? 'polite' : 'off'} data-testid="test-countdown">
+          <AnimIcon name="clock" size={32} play={clockPlay(msLeft)} />{countdownText(msLeft)}
         </span>
         <span className="text-sm font-bold" style={{ color: C.muted }}>Đã chốt {a.answered}/{a.total}</span>
       </div>
@@ -191,7 +193,7 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
                   const on = choice === o
                   return (
                     <button key={o} type="button" role="radio" aria-checked={on} onClick={() => setChoice(o)}
-                      className="min-h-14 rounded-2xl px-4 py-3 text-left text-lg font-extrabold transition"
+                      className="min-h-15 rounded-2xl px-4 py-3 text-left text-lg font-extrabold transition"
                       style={{ background: on ? C.brandSoft : C.white, color: on ? C.brand : C.ink, border: `3px solid ${on ? C.brand : C.line}` }}
                       lang={q.kind === 'meaningToWord' ? 'en' : 'vi'}
                     >{o}</button>
@@ -200,8 +202,8 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
               </div>
             )}
             {saveError && <Alert>{saveError}</Alert>}
-            <Btn type="submit" size="lg" className="w-full" disabled={!choice.trim() || saving || msLeft <= 0}>
-              {saving ? 'Đang lưu...' : '🔒 Chốt câu này →'}
+            <Btn type="submit" size="lg" className="min-h-14 w-full" disabled={!choice.trim() || saving || msLeft <= 0}>
+              {saving ? 'Đang lưu...' : <><AnimIcon name="lock" size={28} play="still" ink={C.white} />Chốt câu này →</>}
             </Btn>
           </form>
         )}
@@ -217,18 +219,20 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
 }
 
 function Result({ a, classId }: { a: Attempt; classId: string }) {
-  const great = (a.score ?? 0) >= 8
+  const { icon, confetti } = resultCelebration(a.score)
+  const great = confetti
   return (
     <div className="space-y-4" data-testid="test-result">
-      <Card className="space-y-2 text-center">
-        <div className="text-5xl" aria-hidden="true">{great ? '🏆' : '🏅'}</div>
+      <div className="relative overflow-hidden rounded-[28px]"><Card className="space-y-2 text-center">
+        {confetti && <Confetti />}
+        <AnimIcon name={icon} size={84} className="ai-pop mx-auto block" />
         <h1 className="text-xl font-black" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{a.title}</h1>
-        <p className="text-6xl font-black tabular-nums" style={{ color: great ? C.mintInk : C.brand }} data-testid="test-score">
-          {scoreText(a.score)}<span className="text-2xl" style={{ color: C.muted }}>/10</span>
+        <p className="text-[88px] leading-none font-black tabular-nums" style={{ color: great ? C.mintInk : C.brand }} data-testid="test-score">
+          {scoreText(a.score)}<span className="text-3xl" style={{ color: C.muted }}>/10</span>
         </p>
         <p className="font-bold" style={{ color: C.ink }}>Đúng {a.correct ?? 0}/{a.total} câu · {statusLabel(a.status)}</p>
         <p className="text-sm font-semibold" style={{ color: C.muted }}>{great ? 'Giỏi quá! Cô đã nhận được bài của em.' : 'Cô đã nhận được bài. Ôn lại các từ rồi lần sau làm tốt hơn nhé!'}</p>
-      </Card>
+      </Card></div>
       {a.resultsVisible ? (
         <Card className="space-y-2">
           <h2 className="text-lg font-black" style={{ color: C.ink }}>Xem lại từng câu</h2>

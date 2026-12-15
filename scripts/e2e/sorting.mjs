@@ -26,7 +26,7 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
   return page
 }
 const stamp = Date.now().toString(36)
-const classSection = (p) => p.locator('div.rounded-3xl', { has: p.getByRole('heading', { name: /Từ của buổi học/ }) })
+const classSection = (p) => p.locator('div[data-card]', { has: p.getByRole('heading', { name: /Từ của buổi học/ }) })
 const noHScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const WORDS = { cat: 'con mèo', run: 'chạy', happy: 'vui', water: 'nước', quickly: 'nhanh', dog: 'con chó' }
 // What the right box is for each word (dictionary: water = noun + verb → either is right).

@@ -26,9 +26,9 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
   return page
 }
 const stamp = Date.now().toString(36)
-const classSection = (p) => p.locator('div.rounded-3xl', { has: p.getByRole('heading', { name: /Từ của buổi học/ }) })
-const notebookSection = (p) => p.locator('div.rounded-3xl', { has: p.getByRole('heading', { name: /Sổ từ của em/ }) })
-const teacherWordsSection = (p) => p.locator('div.rounded-3xl', { has: p.getByRole('heading', { name: /Từ cô dạy/ }) })
+const classSection = (p) => p.locator('div[data-card]', { has: p.getByRole('heading', { name: /Từ của buổi học/ }) })
+const notebookSection = (p) => p.locator('div[data-card]', { has: p.getByRole('heading', { name: /Sổ từ của em/ }) })
+const teacherWordsSection = (p) => p.locator('div[data-card]', { has: p.getByRole('heading', { name: /Từ cô dạy/ }) })
 // `has` is matched INSIDE each li, so it must be a page-relative locator, not one chained from `sec`.
 const row = (sec, word) => sec.locator('li', { has: sec.page().locator('span.text-lg', { hasText: new RegExp(`^${word}$`) }) })
 const text = async (loc) => (await loc.textContent()) ?? ''

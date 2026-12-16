@@ -64,7 +64,7 @@ async function classesWorkedIn(studentIds: Types.ObjectId[]): Promise<Types.Obje
  * that class, its current students. Without (the student's own ⭐): every class they are
  * in or ever worked in.
  */
-async function homeworkDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId) {
+export async function homeworkDays(studentIds: Types.ObjectId[], classId?: Types.ObjectId) {
   const classes = classId
     ? await ClassModel.find({ _id: classId }, 'studentIds posBoxes').lean()
     : await ClassModel.find({ $or: [{ studentIds: { $in: studentIds } }, { _id: { $in: await classesWorkedIn(studentIds) } }] }, 'studentIds posBoxes').lean()

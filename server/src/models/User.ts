@@ -14,6 +14,13 @@ export interface IUser extends Document {
   dailyGoal?: number
   /** Avatar frame the student chose (a complete mascot set, utils/collectionRules.ts). */
   avatarFrame?: string
+  /** Login card (utils/familyRules.ts): HMAC of the card's token — the token itself is never stored. */
+  cardHash?: string
+  cardIssuedAt?: Date
+  /** The child's secret animal (PICTURE_IDS), asked after the card is scanned. */
+  picture?: string
+  pictureFails?: number
+  pictureLockedUntil?: Date
   createdAt: Date
   updatedAt: Date
 }
@@ -30,12 +37,18 @@ const UserSchema = new Schema<IUser>(
     /** Student's daily ⭐ goal (utils/pointsRules.ts DAILY_GOALS); absent = the default. */
     dailyGoal: { type: Number },
     avatarFrame: { type: String, maxlength: 40 },
+    cardHash: { type: String, select: false },
+    cardIssuedAt: { type: Date },
+    picture: { type: String, maxlength: 40, select: false },
+    pictureFails: { type: Number },
+    pictureLockedUntil: { type: Date },
   },
   { timestamps: true },
 )
 
 UserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } })
 UserSchema.index({ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } } })
+UserSchema.index({ cardHash: 1 }, { unique: true, partialFilterExpression: { cardHash: { $type: 'string' } } })
 
 export const User = model<IUser>('User', UserSchema)
 

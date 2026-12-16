@@ -128,6 +128,7 @@ const READS: Row[] = [
   { name: 'my progress A', method: 'get', path: () => `/classes/${id.A}/my-progress`, want: T('no', 'no', 'ok', 'no', 'no') },
   { name: 'speed review A', method: 'get', path: () => `/classes/${id.A}/speed-review`, want: T('no', 'no', 'ok', 'no', 'no') },
   { name: 'leaderboard A', method: 'get', path: () => `/classes/${id.A}/leaderboard`, want: T('ok', 'no', 'ok', 'no', 'no') },
+  { name: 'yard A', method: 'get', path: () => `/classes/${id.A}/yard`, want: T('ok', 'no', 'ok', 'no', 'no') },
   { name: 'my points', method: 'get', path: () => '/me/points', want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: 'my boxes', method: 'get', path: () => '/boxes', want: T('no', 'no', 'ok', 'ok', 'ok') },
   { name: 'sort items A', method: 'get', path: () => `/classes/${id.A}/pos-sort-items`, query: () => ({ date: TODAY }), want: T('no', 'no', 'ok', 'no', 'no') },
@@ -165,6 +166,8 @@ const WRITES: Row[] = [
   { name: 'turn leaderboard of A', method: 'put', path: () => `/classes/${id.A}`, body: () => ({ leaderboardOn: true }), want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'remove sA from A', method: 'delete', path: () => `/classes/${id.A}/students/${id.sA}`, want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
   { name: "reset sA's password", method: 'put', path: () => `/classes/${id.A}/students/${id.sA}/password`, body: () => ({ password: '654321' }), want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
+  { name: "new login card for sA", method: 'post', path: () => `/classes/${id.A}/login-cards`, body: () => ({ studentIds: [id.sA] }), want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
+  { name: "sA's secret animal", method: 'put', path: () => `/classes/${id.A}/students/${id.sA}/picture`, body: () => ({ picture: 'cu-chu' }), want: { anon: 'no', tB: 'no', sA: 'no', sB: 'no', gone: 'no' } },
   { name: 'add a class word to A', method: 'post', path: () => '/vocab-words', body: () => ({ classId: id.A, date: TODAY, scope: 'class', kind: 'lesson', items: [{ word: 'rain', meaning: 'mưa' }] }), want: T('ok', 'no', 'no', 'no', 'no') },
   { name: "add to sA's notebook", method: 'post', path: () => '/vocab-words', body: () => ({ classId: id.A, date: TODAY, scope: 'student', kind: 'notMemorized', studentId: id.sA, items: [{ word: 'wind', meaning: 'gió' }] }), want: { anon: 'no', tB: 'no', sB: 'no', gone: 'no' } },
   { name: 'edit class word wA', method: 'put', path: () => `/vocab-words/${id.wA}`, body: () => ({ meaning: 'con mèo' }), want: T('ok', 'no', 'no', 'no', 'no') },
@@ -256,6 +259,7 @@ describe('what each role sees', () => {
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}`)).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/leaderboard`)).body.data),
       JSON.stringify((await call('sA', 'get', `/classes/${id.A}/leaderboard`)).body.data),
+      JSON.stringify((await call('sA', 'get', `/classes/${id.A}/yard`)).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/monitoring`)).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/homework-board`, undefined, { date: TODAY })).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/pos-sort-report`)).body.data),
@@ -272,6 +276,9 @@ describe('what each role sees', () => {
     expect(r).not.toMatch(/passwordHash|gone\.em/)
     const lb = JSON.stringify((await call('sA', 'get', `/classes/${id.A}/leaderboard`)).body)
     expect(lb).not.toMatch(/passwordHash|username/)
+    // The yard carries short names only — never the full name, a username or points.
+    const yard = JSON.stringify((await call('sA', 'get', `/classes/${id.A}/yard`)).body)
+    expect(yard).not.toMatch(/passwordHash|username|"name"|total|rank/)
   })
   it('the removed student keeps every ⭐ — the homework bonus of the class they left too', async () => {
     expect(goneBefore.total).toBeGreaterThanOrEqual(20)
@@ -288,6 +295,9 @@ describe('features talking to each other', () => {
     expect(st.on).toBe(false)
     expect(st.students).toEqual([])
     expect((await call('tA', 'get', `/classes/${id.A}/leaderboard`)).body.data.students.length).toBe(1)
+    // The yard follows the same switch.
+    expect((await call('sA', 'get', `/classes/${id.A}/yard`)).body.data).toMatchObject({ on: false, kids: [] })
+    expect((await call('tA', 'get', `/classes/${id.A}/yard`)).body.data.kids.length).toBe(1)
     // ⭐ and the daily goal do not depend on the board.
     expect((await call('sA', 'get', '/me/points')).body.data.total).toBeGreaterThan(0)
     await call('tA', 'put', `/classes/${id.A}`, { leaderboardOn: true })
@@ -306,7 +316,8 @@ describe('features talking to each other', () => {
     const fresh = (await call('tA', 'post', `/classes/${id.A}/join-code`)).body.data.joinCode as string
     expect(fresh).not.toBe(old)
     expect((await call('anon', 'get', `/join-codes/${old}`)).status).toBe(404)
-    expect((await call('anon', 'post', '/auth/students', { name: 'Lạ', username: 'la.em', password: '123456', joinCode: old })).status).toBe(404)
+    const signUp = { childName: 'Em Lạ', picture: 'cu-chu' }
+    expect((await call('anon', 'post', '/auth/family-signups', { ...signUp, joinCode: old })).status).toBe(404)
     expect((await call('anon', 'get', `/join-codes/${fresh}`)).status).toBe(200)
     id.codeA = fresh
   })

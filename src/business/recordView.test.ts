@@ -78,6 +78,8 @@ describe('the actions log in words', () => {
     expect(describeActivity({ action: 'vocab.delete', details: { word: 'kite', meaning: 'con diều', date: '2026-12-10', scope: 'student' } })).toBe('"kite" (con diều) · buổi 10/12/2026 · sổ riêng của em')
     expect(describeActivity({ action: 'class.update', details: { changes: { leaderboardOn: { from: true, to: false } } } })).toBe('bảng thi đua: có → không')
     expect(describeActivity({ action: 'class.resetPassword', details: {} })).toBe('')
+    expect(describeActivity({ action: 'family.signUp', details: { ownLogin: false } })).toBe('Thẻ đăng nhập (quét thẻ + chọn con vật)')
+    expect(describeActivity({ action: 'family.signUp', details: { ownLogin: true } })).toMatch(/mật khẩu riêng/)
   })
 })
 

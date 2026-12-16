@@ -15,6 +15,7 @@ import { AppLayout } from '@/features/AppLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { TeacherRegisterPage } from '@/features/auth/TeacherRegisterPage'
 import { JoinPage } from '@/features/auth/JoinPage'
+import { CardLoginPage } from '@/features/auth/CardLoginPage'
 import { TeacherHome } from '@/features/teacher/TeacherHome'
 import { ClassDetailPage } from '@/features/teacher/ClassDetailPage'
 import { StudentHome } from '@/features/student/StudentHome'
@@ -25,10 +26,12 @@ import { PosSortPage } from '@/features/sort/PosSortPage'
 import { SpeedPage } from '@/features/speed/SpeedPage'
 import { GroupsPage } from '@/features/groups/GroupsPage'
 import { LeaderboardPage } from '@/features/points/LeaderboardPage'
+import { YardPage } from '@/features/points/YardPage'
 import { HandInPage } from '@/features/homework/HandInPage'
 import { SharedReportPage } from '@/features/reports/SharedReportPage'
 import { StudentRecordPage } from '@/features/record/StudentRecordPage'
 import { TestPage } from '@/features/tests/TestPage'
+import { TermsPage } from '@/features/legal/TermsPage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -77,8 +80,11 @@ function Root() {
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><TeacherRegisterPage /></GuestOnly>} />
       <Route path="/join" element={<JoinPage />} />
+      {/* What a login card's QR opens (token after "#", never sent to a server). */}
+      <Route path="/the" element={<CardLoginPage />} />
       {/* A parent's private link (no account): outside the login, nothing else of the app. */}
       <Route path="/phieu/:token" element={<SharedReportPage />} />
+      <Route path="/dieu-khoan" element={<TermsPage />} />
       <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route index element={<Home />} />
         <Route path="classes/:id" element={<ClassPage />} />
@@ -89,6 +95,7 @@ function Root() {
         <Route path="classes/:id/tests/:testId" element={<StudentOnly><TestPage /></StudentOnly>} />
         {/* Both roles: students see their class's board, the teacher also projects it (?tv=1). */}
         <Route path="classes/:id/leaderboard" element={<LeaderboardPage />} />
+        <Route path="classes/:id/yard" element={<YardPage />} />
         <Route path="classes/:id/students/:studentId" element={<StudentRecordPage />} />
         <Route path="classes/:id/groups" element={<StudentOnly><GroupsPage /></StudentOnly>} />
         <Route path="boxes" element={<StudentOnly><BoxesPage /></StudentOnly>} />

@@ -85,6 +85,7 @@ export const HISTORY_MAX = 30
 
 export const ACTIVITY_ACTIONS = [
   'class.create', 'class.update', 'class.joinCode', 'class.join', 'class.removeStudent', 'class.resetPassword',
+  'family.signUp', 'card.issue', 'card.picture',
   'vocab.update', 'vocab.delete',
   'assignment.create', 'assignment.update', 'assignment.delete',
   'submission.handIn', 'submission.grade',
@@ -101,6 +102,9 @@ export const ACTIVITY_LABEL: Record<ActivityAction, string> = {
   'class.join': 'Em vào lớp',
   'class.removeStudent': 'Xóa em khỏi lớp',
   'class.resetPassword': 'Đặt lại mật khẩu cho em',
+  'family.signUp': 'Phụ huynh đăng ký cho em vào lớp',
+  'card.issue': 'Cấp thẻ đăng nhập mới cho em',
+  'card.picture': 'Đặt lại con vật bí mật cho em',
   'vocab.update': 'Sửa từ',
   'vocab.delete': 'Xóa từ',
   'assignment.create': 'Giao bài',

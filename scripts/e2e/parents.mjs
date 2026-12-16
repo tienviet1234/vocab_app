@@ -6,6 +6,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
+import { apiSignUp } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -52,7 +53,7 @@ try {
   })).added
   const kids = {}
   for (const [name, user] of [['Lê Minh An', 'an'], ['Trần Thanh Bình', 'binh'], ['Võ Chi', 'chi']]) {
-    kids[user] = await api('POST', '/auth/students', null, { name, username: `${user}.${stamp}`, password: '123456', joinCode: cls.joinCode })
+    kids[user] = await apiSignUp(BASE, { name, username: `${user}.${stamp}`, joinCode: cls.joinCode })
   }
   let n = 0
   for (const w of words) await api('POST', '/reviews', kids.an.accessToken, { answerId: `parents-${stamp}-${n++}`, wordId: w.id, mode: 'wordToMeaning', correct: true, msSpent: 800 })

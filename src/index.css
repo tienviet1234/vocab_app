@@ -129,8 +129,43 @@ body { margin: 0; }
 
 /* Printing the student record (đợt 13): white page, cards not split across pages, colours kept. */
 @media print {
+  /* Login cards / class QR (15/12): only the open sheet prints, cards at bank-card size. */
+  body:has(.print-sheet) > :not(.print-sheet) { display: none !important; }
+  .print-sheet { position: static !important; overflow: visible !important; background: #fff !important; }
+  .print-cards { display: grid !important; grid-template-columns: repeat(2, 86mm) !important; gap: 6mm !important; }
+  .login-card { width: 86mm; height: 54mm; box-sizing: border-box; break-inside: avoid; }
   body { background: #fff !important; }
   main { max-width: none !important; padding: 0 !important; }
   [data-testid='record-session'], [data-testid='record-homework'] > li { break-inside: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ── "Sân lớp": walking mascots (YardPage). Positions come from business/yard.ts as CSS variables. ── */
+.yard-kid { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.yard-walk { display: flex; flex-direction: column; align-items: center; animation: yard-walk var(--dur, 9s) ease-in-out var(--delay, 0s) infinite alternate; }
+@keyframes yard-walk { from { transform: translateX(calc(var(--amp, 0px) * -1)); } to { transform: translateX(var(--amp, 0px)); } }
+/* A small waddle while walking; children with good news today hop now and then. */
+.yard-bob { transform-origin: 50% 100%; animation: yard-bob 0.9s ease-in-out var(--delay, 0s) infinite alternate; }
+@keyframes yard-bob { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-4%) rotate(3deg); } }
+.yard-hop { transform-origin: 50% 100%; animation: yard-hop 2.6s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s) infinite; }
+@keyframes yard-hop {
+  0%, 52%, 100% { transform: translateY(0) scale(1, 1) rotate(-3deg); }
+  26% { transform: translateY(-3%) rotate(3deg); }
+  60% { transform: translateY(0) scale(1.08, 0.92); }
+  72% { transform: translateY(-22%) scale(0.96, 1.05); }
+  86% { transform: translateY(0) scale(1.05, 0.95); }
+}
+.yard-shadow { animation: yard-shadow 2.6s ease-in-out var(--delay, 0s) infinite; }
+@keyframes yard-shadow { 0%, 60%, 86%, 100% { transform: scaleX(1); opacity: 1; } 72% { transform: scaleX(0.7); opacity: 0.6; } }
+.yard-bubble { transform-origin: 50% 100%; animation: yard-bubble 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes yard-bubble { from { opacity: 0; transform: translateY(8px) scale(0.7); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+.yard-pencil { animation: yard-pencil 0.7s ease-in-out infinite alternate; transform-origin: 20% 90%; }
+@keyframes yard-pencil { from { transform: rotate(-14deg) translateY(0); } to { transform: rotate(10deg) translateY(-3px); } }
+.yard-cloud { animation: yard-cloud var(--dur, 80s) linear var(--delay, 0s) infinite; }
+@keyframes yard-cloud { from { transform: translateX(-30vw); } to { transform: translateX(130vw); } }
+.yard-sun { animation: yard-sun 6s ease-in-out infinite alternate; }
+@keyframes yard-sun { from { transform: scale(1); } to { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) {
+  .yard-walk, .yard-bob, .yard-hop, .yard-shadow, .yard-pencil, .yard-cloud, .yard-sun { animation: none; }
+  .yard-bubble { animation-duration: 1ms; }
 }

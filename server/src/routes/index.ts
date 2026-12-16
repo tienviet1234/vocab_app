@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { env } from '../config/env.js'
 import rateLimit from 'express-rate-limit'
 import { authenticate, requireRole } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
@@ -19,9 +20,12 @@ import * as push from '../controllers/pushController.js'
 import * as reports from '../controllers/reportController.js'
 import * as evidence from '../controllers/evidenceController.js'
 import * as tests from '../controllers/testController.js'
+import * as family from '../controllers/familyController.js'
+import * as yard from '../controllers/yardController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
-  loginBody, registerStudentBody, registerTeacherBody, resetPasswordBody,
+  loginBody, registerTeacherBody, resetPasswordBody,
+  cardLoginBody, cardLookupBody, familySignUpBody, issueCardsBody, pictureBody,
   groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
   assignmentListQuery, assignmentCreateBody, assignmentBundleBody, reportPreviewQuery, reportCreateBody, reportTokenParams, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
@@ -33,7 +37,7 @@ import { loginAttemptKey } from '../utils/accountRules.js'
 // A whole class often signs up from ONE school wifi (one IP): keep the general
 // limit generous, count only FAILED logins strictly.
 const tooFast = { success: false, code: 'RATE_LIMIT', message: 'Thao tác nhanh quá, đợi vài phút rồi thử lại nhé.' }
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: tooFast })
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.AUTH_RATE_LIMIT, standardHeaders: true, legacyHeaders: false, message: tooFast })
 const failedLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 40, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
   message: { success: false, code: 'RATE_LIMIT', message: 'Đăng nhập sai quá nhiều lần, thử lại sau 15 phút.' },
@@ -53,7 +57,10 @@ export const apiRouter = Router()
 
 apiRouter.use('/auth', authLimiter)
 apiRouter.post('/auth/teachers', validate({ body: registerTeacherBody }), auth.registerTeacher)
-apiRouter.post('/auth/students', validate({ body: registerStudentBody }), auth.registerStudent)
+// Children's accounts are opened by a parent from the class QR (familyController) — no self sign-up.
+apiRouter.post('/auth/family-signups', validate({ body: familySignUpBody }), family.familySignUp)
+apiRouter.post('/auth/card-lookups', validate({ body: cardLookupBody }), family.cardLookup)
+apiRouter.post('/auth/card-sessions', validate({ body: cardLoginBody }), family.cardLogin)
 apiRouter.post('/auth/sessions', failedLoginLimiter, failedLoginPerAccountLimiter, validate({ body: loginBody }), auth.login)
 apiRouter.delete('/auth/sessions', auth.logout)
 apiRouter.post('/auth/refresh', auth.refresh)
@@ -66,6 +73,8 @@ apiRouter.get('/classes', authenticate, classes.listClasses)
 apiRouter.post('/classes', authenticate, requireRole('teacher'), validate({ body: classCreateBody }), classes.createClass)
 apiRouter.get('/classes/:id', authenticate, validate({ params: idParams }), classes.getClass)
 apiRouter.put('/classes/:id', authenticate, requireRole('teacher'), validate({ params: idParams, body: classUpdateBody }), classes.updateClass)
+apiRouter.post('/classes/:id/login-cards', authenticate, requireRole('teacher'), validate({ params: idParams, body: issueCardsBody }), family.issueCards)
+apiRouter.put('/classes/:id/students/:studentId/picture', authenticate, requireRole('teacher'), validate({ params: classStudentParams, body: pictureBody }), family.setPicture)
 apiRouter.post('/classes/:id/join-code', authenticate, requireRole('teacher'), validate({ params: idParams }), classes.regenerateJoinCode)
 apiRouter.delete('/classes/:id/students/:studentId', authenticate, requireRole('teacher'), validate({ params: classStudentParams }), classes.removeStudent)
 apiRouter.put(
@@ -105,6 +114,8 @@ apiRouter.post('/speed-rounds', authenticate, requireRole('student'), validate({
 
 // ⭐ points (worked out from the answers, utils/pointsRules.ts), daily goal, class leaderboard.
 apiRouter.get('/classes/:id/leaderboard', authenticate, validate({ params: idParams }), points.leaderboard)
+// "Sân lớp": the class's mascots + app-written good news of today (utils/yardRules.ts).
+apiRouter.get('/classes/:id/yard', authenticate, validate({ params: idParams }), yard.yard)
 apiRouter.get('/me/points', authenticate, requireRole('student'), points.myPoints)
 apiRouter.put('/me/daily-goal', authenticate, requireRole('student'), validate({ body: dailyGoalBody }), points.setDailyGoal)
 

@@ -52,6 +52,30 @@ export const ART = {
   silhouette: '#D9D4EE',
 } as const
 
+/** "Sân lớp": a bright morning yard (classroom TV in a lit room, the app by day). */
+export const YARD = {
+  skyTop: '#BFE3FF',
+  skyLow: '#EAF6FF',
+  sunGlow: '#FFE9A3',
+  cloud: '#FFFFFF',
+  hillBack: '#A8DE86',
+  hillMid: '#86CF6E',
+  grass: '#6CC260',
+  grassDeep: '#4FA94C',
+  /** Text on the sky (≥ 4.5:1 on skyTop). */
+  skyInk: '#17406B',
+  trunk: '#B97A45',
+  leaf: '#3E9E4F',
+  leafLight: '#5DBE63',
+  shadow: 'rgba(30, 60, 30, 0.22)',
+  bubbleShadow: 'rgba(30, 27, 58, 0.20)',
+  /** A child without a mascot yet is a little sprout in their own colour (body, belly). */
+  sprouts: [
+    ['#5CC46B', '#C9F2C4'], ['#58B4F0', '#CFEBFF'], ['#F59BC0', '#FFE3EF'],
+    ['#FFB547', '#FFE9C2'], ['#A98BF5', '#E7DEFF'], ['#FF8A6B', '#FFE0D6'],
+  ] as const,
+} as const
+
 export const RARITY_COLOR = {
   common: '#8A93A6',
   rare: '#3B82F6',

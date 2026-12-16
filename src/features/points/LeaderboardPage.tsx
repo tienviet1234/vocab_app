@@ -111,13 +111,15 @@ function BackLink({ id }: { id: string }) {
   return <Link to={`/app/classes/${id}`} className="text-sm font-bold" style={{ color: C.muted }}>← Về lớp</Link>
 }
 
-function TeacherControls({ classId, on }: { classId: string; on: boolean }) {
+/** The teacher's switch for what students see of the class: the board AND the yard. */
+export function TeacherControls({ classId, on }: { classId: string; on: boolean }) {
   const qc = useQueryClient()
   const { run, busy, error } = useSubmit()
   const toggle = () => run(async () => {
     await classService.update(classId, { leaderboardOn: !on })
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['leaderboard', classId] }),
+      qc.invalidateQueries({ queryKey: ['yard', classId] }),
       qc.invalidateQueries({ queryKey: ['class', classId] }),
     ])
   })
@@ -125,7 +127,7 @@ function TeacherControls({ classId, on }: { classId: string; on: boolean }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3" style={{ background: on ? C.mintSoft : C.sunSoft }}>
         <span className="font-extrabold" style={{ color: C.ink }} role="status">
-          {on ? '👀 Học sinh đang xem được bảng này.' : '🙈 Học sinh đang KHÔNG thấy bảng này (chỉ cô thấy).'}
+          {on ? '👀 Học sinh đang xem được Bảng thi đua và Sân lớp.' : '🙈 Học sinh đang KHÔNG thấy Bảng thi đua và Sân lớp (chỉ cô thấy).'}
         </span>
         <Btn kind="ghost" size="sm" onClick={() => void toggle()} disabled={busy}>
           {on ? 'Ẩn với học sinh' : 'Cho học sinh xem'}

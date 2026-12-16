@@ -8,7 +8,7 @@ import path from 'node:path'
 const root = path.resolve(import.meta.dirname, '../..')
 const shots = path.resolve(process.argv[2] ?? path.join(root, 'e2e-shots'))
 const PORTS = { mongo: 27091, api: 4191, web: 5191 }
-const SCENARIOS = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : ['accounts', 'vocab', 'details', 'sorting', 'study', 'practice', 'points', 'pictures', 'boxes', 'monitoring', 'homework', 'parents', 'records', 'tests', 'system', 'livecheck']
+const SCENARIOS = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : ['accounts', 'vocab', 'details', 'sorting', 'study', 'practice', 'points', 'yard', 'pictures', 'boxes', 'monitoring', 'homework', 'parents', 'records', 'tests', 'system', 'livecheck']
 const logs = {}
 const children = []
 let stopping = false
@@ -69,6 +69,8 @@ try {
     MONGO_URI: `mongodb://127.0.0.1:${PORTS.mongo}/vocab-e2e?replicaSet=testset`,
     JWT_ACCESS_SECRET: 'e2e-access', JWT_REFRESH_SECRET: 'e2e-refresh', TEACHER_INVITE_CODE: 'GV-DEV',
     CLIENT_ORIGIN: `http://localhost:${PORTS.web}`,
+    // Every scenario signs up and logs in from this one machine: past the real 300 / 15 min (never raised in production).
+    AUTH_RATE_LIMIT: '5000',
   }, '[server] http')
   // Test the REAL production build (vite preview), not the dev server.
   console.log('▶ building web…')

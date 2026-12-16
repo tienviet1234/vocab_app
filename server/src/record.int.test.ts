@@ -88,7 +88,7 @@ describe("the teacher's record of one student", () => {
     expect(d.homework[0].submission).toMatchObject({ score: 8, comment: 'Đã sửa', gradeHistory: [{ score: 6, comment: '' }] })
     expect(d.notebook).toMatchObject([{ word: 'kite', meaning: 'con diều', kind: 'notMemorized' }])
     const actions = (d.activity as { action: string }[]).map((l) => l.action)
-    expect(actions).toEqual(['submission.grade', 'submission.grade', 'submission.handIn', 'submission.handIn', 'class.join'])
+    expect(actions).toEqual(['submission.grade', 'submission.grade', 'submission.handIn', 'submission.handIn', 'family.signUp'])
   })
   it('every answer, oldest first, with what was typed', async () => {
     const r = await request(app).get(`/api/classes/${classId}/students/${anId}/answers?from=${t0 - MIN}&to=${Date.now() + MIN}`).set(bearer(teacher))

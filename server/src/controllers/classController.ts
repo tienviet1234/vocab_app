@@ -74,10 +74,14 @@ export const getClass = asyncHandler(async (req: Request, res: Response) => {
   }
   const cls = await ownClass(req, res)
   if (!cls) return
-  const students = await User.find({ _id: { $in: cls.studentIds } }, 'name username createdAt').sort({ name: 1 }).lean()
+  const students = await User.find({ _id: { $in: cls.studentIds } }).select('name username createdAt cardIssuedAt +picture').sort({ name: 1 }).lean()
   ok(res, {
     ...teacherView(cls),
-    students: students.map((s) => ({ id: String(s._id), name: s.name, username: s.username, joinedAt: s.createdAt })),
+    // Login card status (familyController): the animal itself never leaves the server.
+    students: students.map((s) => ({
+      id: String(s._id), name: s.name, username: s.username, joinedAt: s.createdAt,
+      cardIssuedAt: s.cardIssuedAt ?? null, hasPicture: !!s.picture,
+    })),
   })
 })
 

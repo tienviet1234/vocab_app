@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
-import { answerCurrent, speechStub } from './helpers.mjs'
+import { answerCurrent, speechStub, parentSignsUp } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const out = process.argv[2]
@@ -87,24 +87,23 @@ try {
   const code = (await t.getByTestId('join-code').textContent()).trim()
 
   // ── Students join ───────────────────────────────────────────────────
+  // A parent opens each child's account from the class link (name + secret animal).
   async function join(name, user) {
     const p = await newPage(PHONE)
     await p.goto(`${BASE}/join?code=${code}`)
-    await p.getByLabel('Họ tên của em').fill(name)
-    await p.getByLabel('Tên đăng nhập').fill(`${user}.${stamp}`)
-    await p.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-    await p.getByLabel('Nhập lại mật khẩu').fill('123456')
-    return p
+    await p.getByText('Con sẽ vào lớp').waitFor()
+    return { p, signUp: () => parentSignsUp(p, { name, username: `${user}.${stamp}` }) }
   }
-  const bao = await join('Nguyễn Bảo Anh', 'bao.anh')
+  const first = await join('Nguyễn Bảo Anh', 'bao.anh')
+  const bao = first.p
   await shot(bao, '02-hs-vao-lop-bang-ma')
-  await bao.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await first.signUp()
   await bao.getByText('Chào Nguyễn Bảo Anh!').waitFor()
 
   const others = []
   for (const [name, user] of [['Trần Minh Khang', 'minh.khang'], ['Lê Gia Hân', 'gia.han'], ['Phạm Đức Huy', 'duc.huy']]) {
-    const p = await join(name, user)
-    await p.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+    const { p, signUp } = await join(name, user)
+    await signUp()
     await p.getByText(`Chào ${name}!`).waitFor()
     others.push(p)
   }

@@ -1,7 +1,7 @@
 // Browser scenario for phase 2 (vocabulary by lesson day). Run from vocab_app root:
 //   node scripts/e2e/vocab.mjs <shotsDir>   (dev servers running: mongo, api, vite)
 import { chromium } from 'playwright-core'
-import { speechStub } from './helpers.mjs'
+import { speechStub, parentSignsUp } from './helpers.mjs'
 import * as XLSX from 'xlsx'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -126,11 +126,7 @@ try {
   // ── Student ─────────────────────────────────────────────────────────
   const s = await newPage({ width: 390, height: 844 })
   await s.goto(`${BASE}/join?code=${code}`)
-  await s.getByLabel('Họ tên của em').fill('Trần Minh Khang')
-  await s.getByLabel('Tên đăng nhập').fill(`khang.${stamp}`)
-  await s.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-  await s.getByLabel('Nhập lại mật khẩu').fill('123456')
-  await s.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await parentSignsUp(s, { name: 'Trần Minh Khang', username: `khang.${stamp}`, password: '123456' })
   // The card becomes a link only once the class list has loaded.
   await s.getByText('Xem từ cô dạy và ghi từ vào sổ của em.').click({ timeout: 15000 })
   await s.getByRole('heading', { name: /Từ cô dạy \(5\)/ }).waitFor({ timeout: 5000 })

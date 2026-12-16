@@ -75,9 +75,14 @@ describe('accounts and classes', () => {
     expect(res.body.data).toEqual({ className: 'Lớp 3A', teacherName: 'Cô Lan' })
   })
 
+  // A parent opens the child's account (class QR) — see family.int.test.ts for the full flow.
+  const family = (over: Record<string, unknown>) => ({
+    childName: 'Bảo Anh', picture: 'meo-muop', ...over,
+  })
+
   it('wrong code does not create an orphan student account', async () => {
-    const res = await request(app).post('/api/auth/students')
-      .send({ name: 'Bảo Anh', username: 'baoanh', password: '123456', joinCode: 'ZZZZZZ' })
+    const res = await request(app).post('/api/auth/family-signups')
+      .send(family({ username: 'baoanh', password: '123456', joinCode: 'ZZZZZZ' }))
     expect(res.status).toBe(404)
     const login = await request(app).post('/api/auth/sessions').send({ identifier: 'baoanh', password: '123456' })
     expect(login.status).toBe(401)
@@ -85,20 +90,22 @@ describe('accounts and classes', () => {
 
   let studentToken = ''
   let studentId = ''
-  it('student signs up with the code and lands in the class', async () => {
-    const res = await request(app).post('/api/auth/students')
-      .send({ name: 'Bảo Anh', username: 'BaoAnh', password: '123456', joinCode })
+  it('a parent signs the child up with the code; the child lands in the class', async () => {
+    const res = await request(app).post('/api/auth/family-signups')
+      .send(family({ username: 'BaoAnh', password: '123456', joinCode }))
     expect(res.status).toBe(201)
     expect(res.body.data.joinedClass.name).toBe('Lớp 3A')
-    studentToken = res.body.data.accessToken
-    studentId = res.body.data.user.id
+    const login = await request(app).post('/api/auth/sessions').send({ identifier: 'baoanh', password: '123456' })
+    studentToken = login.body.data.accessToken
+    studentId = login.body.data.user.id
+    expect(studentId).toBe(res.body.data.child.id)
     const list = await request(app).get('/api/classes').set(bearer(studentToken))
     expect(list.body.data).toEqual([{ id: classId, name: 'Lớp 3A', teacherName: 'Cô Lan', archived: false }])
   })
 
   it('username is unique case-insensitively', async () => {
-    const res = await request(app).post('/api/auth/students')
-      .send({ name: 'Khác', username: 'baoanh', password: '123456', joinCode })
+    const res = await request(app).post('/api/auth/family-signups')
+      .send(family({ childName: 'Khác', username: 'baoanh', password: '123456', joinCode }))
     expect(res.status).toBe(409)
   })
 

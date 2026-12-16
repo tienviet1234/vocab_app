@@ -4,7 +4,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
-import { answerCurrent, speechStub } from './helpers.mjs'
+import { answerCurrent, speechStub, parentSignsUp } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -32,11 +32,7 @@ const WORDS = { red: 'màu đỏ', blue: 'màu xanh dương', green: 'màu xanh 
 async function joinAs(code, name, username) {
   const p = await newPage({ width: 390, height: 844 })
   await p.goto(`${BASE}/join?code=${code}`)
-  await p.getByLabel('Họ tên của em').fill(name)
-  await p.getByLabel('Tên đăng nhập').fill(username)
-  await p.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-  await p.getByLabel('Nhập lại mật khẩu').fill('123456')
-  await p.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await parentSignsUp(p, { name: name, username: username, password: '123456' })
   await p.getByText(`Chào ${name}!`).waitFor({ timeout: 15000 })
   return p
 }

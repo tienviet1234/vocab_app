@@ -16,7 +16,7 @@ export const useMyPoints = (enabled = true) => useQuery({ queryKey: MY_POINTS_KE
 
 /**
  * Today's ⭐ against the child's daily goal: a ring that fills, the week as 7 days,
- * the 3 goals to choose from. With `classId`, a way into the class's "Bảng thi đua".
+ * the 3 goals to choose from. With `classId`, a way into the class's "Bảng thi đua" and "Sân lớp".
  */
 export function DailyGoalCard({ classId, leaderboardOn = false }: { classId?: string; leaderboardOn?: boolean }) {
   const q = useMyPoints()
@@ -50,6 +50,7 @@ export function DailyGoalCard({ classId, leaderboardOn = false }: { classId?: st
             <Btn style={{ background: BOARD.field, borderColor: BOARD.field, ['--btn-edge' as string]: BOARD.fieldDeep }}><AnimIcon name="trophy" size={24} />Bảng thi đua</Btn>
           </Link>
         )}
+        {classId && leaderboardOn && <Link to={`/app/classes/${classId}/yard`}><Btn kind="soft">🏡 Sân lớp</Btn></Link>}
         <Btn kind="ghost" size="sm" onClick={() => setChoosing((v) => !v)} aria-expanded={choosing}>
           {choosing ? 'Đóng' : '🎯 Đổi mục tiêu'}
         </Btn>

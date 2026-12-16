@@ -4,7 +4,7 @@
 // hidden, and writes <dir>/segments.json for tourVideo.mjs to cut into one video.
 // Each chapter is independent: a step that fails is logged and the tour goes on.
 import { chromium } from 'playwright-core'
-import { answerCurrent } from './helpers.mjs'
+import { answerCurrent, parentSignsUp, apiSignUp } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const stamp = Date.now().toString(36)
@@ -129,21 +129,14 @@ await chapter('5. Cô lấy mã lớp', async () => {
   code = (await t.getByTestId('join-code').textContent()).trim()
   await wait(t, 2500)
   // A second, made-up classmate who has not studied yet (shows up in "Theo dõi" as one to nudge).
-  await fetch(`${BASE}/api/auth/students`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Bé Tí', username: `be.ti.${stamp}`, password: '123456', joinCode: code }),
-  })
+  await apiSignUp(BASE, { name: 'Bé Tí', username: `be.ti.${stamp}`, joinCode: code })
 })
 
 const s = await newPage(PHONE, [], 's')
 await chapter('6. Bé Na vào lớp bằng mã (trên điện thoại)', async () => {
   await s.goto(`${BASE}/join?code=${code}`)
   await wait(s, 1200)
-  await s.getByLabel('Họ tên của em').fill('Bé Na')
-  await s.getByLabel('Tên đăng nhập').fill(`be.na.${stamp}`)
-  await s.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-  await s.getByLabel('Nhập lại mật khẩu').fill('123456')
-  await s.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await parentSignsUp(s, { name: 'Bé Na', username: `be.na.${stamp}`, password: '123456' })
   await s.getByText(CLASS).first().waitFor({ timeout: 15_000 })
   await wait(s, 1500)
   await tourScroll(s, 3000)

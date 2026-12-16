@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { authRateLimit } from '../utils/limitRules.js'
 
 function required(key: string): string {
   const v = process.env[key]
@@ -22,6 +23,8 @@ export const env = {
   CLIENT_ORIGIN: process.env.CLIENT_ORIGIN ?? 'http://localhost:5174',
   /** Proxies in front of the app (production: Vercel + Render = 2). See createApp. */
   TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 1),
+  /** /api/auth requests per IP and 15 min — 300 in production, ALWAYS (utils/limitRules.ts). */
+  AUTH_RATE_LIMIT: authRateLimit(process.env.AUTH_RATE_LIMIT, isProd),
   /**
    * Homework reminders on phones (Web Push). Optional: without these the app works, just
    * without "🔔 Bật nhắc". Make a pair with `npx web-push generate-vapid-keys` (docs/NHAC-BAI-TAP.md).

@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { answerCurrent, speechStub } from './helpers.mjs'
+import { answerCurrent, speechStub, parentSignsUp } from './helpers.mjs'
 
 // The scenario's own in-memory database (never a real one): read-only checks of the evidence kept.
 const mongoose = createRequire(path.resolve(import.meta.dirname, '../../server/package.json'))('mongoose')
@@ -58,11 +58,7 @@ const bigPhoto = (p) => p.evaluate(() => {
 async function joinAs(code, name, username, viewport) {
   const s = await newPage(viewport)
   await s.goto(`${BASE}/join?code=${code}`)
-  await s.getByLabel('Họ tên của em').fill(name)
-  await s.getByLabel('Tên đăng nhập').fill(username)
-  await s.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-  await s.getByLabel('Nhập lại mật khẩu').fill('123456')
-  await s.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await parentSignsUp(s, { name: name, username: username, password: '123456' })
   await s.getByText('Lớp Bài Tập').first().waitFor({ timeout: 15_000 })
   return s
 }

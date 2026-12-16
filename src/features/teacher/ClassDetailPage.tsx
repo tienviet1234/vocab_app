@@ -14,6 +14,7 @@ import { passwordProblem } from '@/business/accountRules'
 import { errorMessage } from '@/lib/api'
 import { classService, type ClassStudent, type TeacherClassDetail } from '@/lib/services'
 import { useSubmit } from '@/lib/useSubmit'
+import { CardStatus, ClassJoinQr, PictureSetter, joinLink, useIssueCards } from './LoginCards'
 
 export function ClassDetailPage() {
   const { id = '' } = useParams()
@@ -129,6 +130,7 @@ function ClassHeader({ cls }: { cls: TeacherClassDetail }) {
           <Btn kind="ghost" size="sm" onClick={() => setEditing(true)}>Đổi tên</Btn>
           <Btn kind="ghost" size="sm" onClick={toggleArchive} disabled={busy}>{cls.archived ? 'Mở lại lớp' : 'Đóng lớp'}</Btn>
           <Link to={`/app/classes/${cls.id}/leaderboard`}><Btn kind="soft" size="sm">🏆 Bảng thi đua · 📺 chiếu TV</Btn></Link>
+          <Link to={`/app/classes/${cls.id}/yard`}><Btn kind="soft" size="sm">🏡 Sân lớp · 📺 chiếu TV</Btn></Link>
           {cls.leaderboardOn === false && <span className="text-sm font-bold" style={{ color: C.muted }}>(đang ẩn với học sinh)</span>}
         </div>
       )}
@@ -141,7 +143,7 @@ function JoinCodeCard({ cls }: { cls: TeacherClassDetail }) {
   const [copied, setCopied] = useState<'code' | 'link' | null>(null)
   const { run, busy, error } = useSubmit()
   const refresh = useRefreshClass(cls.id)
-  const link = `${window.location.origin}/join?code=${cls.joinCode}`
+  const link = joinLink(cls.joinCode)
 
   const copy = async (what: 'code' | 'link') => {
     try {
@@ -161,7 +163,7 @@ function JoinCodeCard({ cls }: { cls: TeacherClassDetail }) {
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="text-sm font-bold" style={{ color: C.muted }}>Mã lớp, đưa cho học sinh</div>
+          <div className="text-sm font-bold" style={{ color: C.muted }}>Mã lớp — phụ huynh quét QR bên dưới hoặc nhập mã</div>
           <div className="text-5xl font-black tracking-[0.2em]" style={{ color: C.brand }} data-testid="join-code">{cls.joinCode}</div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -170,6 +172,7 @@ function JoinCodeCard({ cls }: { cls: TeacherClassDetail }) {
           <Btn kind="ghost" onClick={regenerate} disabled={busy}>Đổi mã</Btn>
         </div>
       </div>
+      <ClassJoinQr cls={cls} />
       {cls.archived && <Alert kind="info">Lớp đang đóng, mã này tạm không dùng được.</Alert>}
       {error && <Alert>{error}</Alert>}
     </Card>
@@ -177,22 +180,30 @@ function JoinCodeCard({ cls }: { cls: TeacherClassDetail }) {
 }
 
 function StudentsCard({ cls }: { cls: TeacherClassDetail }) {
+  const refresh = useRefreshClass(cls.id)
+  const cards = useIssueCards(cls, refresh)
   return (
     <Card className="space-y-3">
-      <h2 className="text-xl font-black" style={{ color: C.ink }}>Học sinh ({cls.students.length})</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-black" style={{ color: C.ink }}>Học sinh ({cls.students.length})</h2>
+        {cls.students.length > 0 && <Btn kind="soft" onClick={() => cards.issue(cls.students)} disabled={cards.busy}>🪪 In thẻ đăng nhập cả lớp</Btn>}
+      </div>
+      {cards.error && <Alert>{cards.error}</Alert>}
       {cls.students.length === 0 ? (
-        <p style={{ color: C.muted }}>Chưa có em nào. Học sinh mở app, chọn "Vào lớp bằng mã lớp" rồi nhập mã ở trên.</p>
+        <p style={{ color: C.muted }}>Chưa có em nào. Phụ huynh quét mã QR của lớp ở trên để đăng ký cho con.</p>
       ) : (
         <ul className="divide-y" style={{ borderColor: C.line }}>
-          {cls.students.map((s) => <StudentRow key={s.id} classId={cls.id} student={s} />)}
+          {cls.students.map((s) => <StudentRow key={s.id} classId={cls.id} student={s} onNewCard={() => cards.issue([s])} />)}
         </ul>
       )}
+      {cards.view}
     </Card>
   )
 }
 
-function StudentRow({ classId, student }: { classId: string; student: ClassStudent }) {
+function StudentRow({ classId, student, onNewCard }: { classId: string; student: ClassStudent; onNewCard: () => void }) {
   const [resetting, setResetting] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [password, setPassword] = useState('')
   const [done, setDone] = useState<string | null>(null)
   const { run, busy, error } = useSubmit()
@@ -220,8 +231,11 @@ function StudentRow({ classId, student }: { classId: string; student: ClassStude
         <div>
           <div className="font-extrabold" style={{ color: C.ink }}>{student.name}</div>
           <div className="text-sm" style={{ color: C.muted }}>@{student.username}</div>
+          <CardStatus s={student} />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Btn kind="ghost" size="sm" onClick={onNewCard}>Cấp thẻ mới</Btn>
+          <Btn kind="ghost" size="sm" onClick={() => setPicking((v) => !v)} aria-expanded={picking}>Đặt con vật</Btn>
           <Btn kind="ghost" size="sm" onClick={() => { setResetting((v) => !v); setDone(null) }}>Đặt lại mật khẩu</Btn>
           <Btn kind="danger" size="sm" onClick={remove} disabled={busy}>Xóa khỏi lớp</Btn>
         </div>
@@ -234,6 +248,7 @@ function StudentRow({ classId, student }: { classId: string; student: ClassStude
           <Btn type="submit" disabled={busy || !password || !!pwError}>Lưu mật khẩu</Btn>
         </form>
       )}
+      {picking && <PictureSetter classId={classId} student={student} onDone={refresh} />}
       {done && <Alert kind="success">{done}. Em sẽ phải đăng nhập lại trên mọi máy.</Alert>}
       {error && <Alert>{error}</Alert>}
     </li>

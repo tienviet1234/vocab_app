@@ -59,5 +59,8 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 13.1 | Lưu bằng chứng 180 ngày: mỗi câu trả lời giữ chữ của từ + em gõ gì + giờ thật, ôn nhanh giữ từng câu, mỗi lần nộp bài + mọi lần chấm lại, ảnh vở giữ bản nhỏ tới đủ 180 ngày, nhật ký thao tác của cô | ✅ |
 | 13.2 | Hồ sơ học tập từng em: từng buổi tới từng câu trả lời, phút học mỗi ngày, em hay học lúc nào, mọi lần nộp + chấm lại, nhật ký; tải Excel, in; phiếu phụ huynh có "Nhật ký học" | ✅ |
 | 13.3 | Bài kiểm tra hẹn giờ: cô đặt bài (buổi, số câu, số phút, giờ mở/đóng), máy chủ soạn đề riêng + tính giờ + chấm /10, mỗi em 1 lần, làm tiếp khi tải lại, hết giờ tự nộp, đáp án mở khi bài đóng; kết quả từng câu + Excel; có trong hồ sơ và phiếu phụ huynh | ✅ |
+| 14a | Giao diện hướng A + 12 icon động tự vẽ (luật chuyển động có test) | ✅ |
+| 14b | Phụ huynh quét QR lớp đăng ký cho con (tên + con vật, không bước đồng ý) · thẻ QR riêng + con vật bí mật · cô in/cấp lại thẻ | ✅ |
+| 14c | Sân lớp: linh vật cả lớp đi lại, lời khen app tự viết (không chat, chỉ tin vui, tên 2 chữ), chiếu TV + trong app · dòng điều khoản dưới nút đăng ký | ✅ |
 | 13.4–13.5 | Kiểm tra tự động mỗi tuần · em tự đặt bài / tự nộp bài | ⏳ |
 | sau | Ai cầm máy (phụ huynh/học sinh) | ⏸️ |

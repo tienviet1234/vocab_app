@@ -5,7 +5,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
-import { answerCurrent, speechStub } from './helpers.mjs'
+import { answerCurrent, speechStub, apiSignUp } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -83,7 +83,7 @@ try {
   const bonus = (await call('POST', '/vocab-words', teacher, { classId: cls.id, date: yesterday, scope: 'class', kind: 'lesson', items: [{ word: 'star', meaning: 'ngôi sao' }] })).added[0]
   const tokens = {}
   for (const [i, [name, distinct, extra]] of CLASS.entries()) {
-    const s = await call('POST', '/auth/students', null, { name, username: `hs${i}.${stamp}`, password: '123456', joinCode: cls.joinCode })
+    const s = await apiSignUp(BASE, { name, username: `hs${i}.${stamp}`, joinCode: cls.joinCode })
     tokens[name] = { token: s.accessToken, id: s.user.id, username: `hs${i}.${stamp}` }
     for (let k = 0; k < distinct + extra; k++) {
       await call('POST', '/reviews', s.accessToken, { answerId: newId(), wordId: added[k % distinct].id, mode: 'typing', correct: true, msSpent: 900 })
@@ -138,7 +138,7 @@ try {
   await t.getByText('Lớp Sao Mai').first().click()
   await t.getByRole('link', { name: /Bảng thi đua/ }).click()
   await t.getByRole('heading', { name: '🏆 Bảng thi đua' }).waitFor({ timeout: 15_000 })
-  check('T1 teacher sees the whole board and that students see it', await t.getByText('👀 Học sinh đang xem được bảng này.').isVisible() && !(await t.getByTestId('my-rank').count()))
+  check('T1 teacher sees the whole board and that students see it', await t.getByText('👀 Học sinh đang xem được Bảng thi đua và Sân lớp.').isVisible() && !(await t.getByTestId('my-rank').count()))
   await t.waitForTimeout(1500)
   await t.screenshot({ path: path.join(shots, 'T_board_desktop.png'), fullPage: true })
   const tv = await newPage({ width: 1920, height: 1080 })
@@ -165,7 +165,7 @@ try {
   check('V5 Esc leaves the TV view', await ok(tv.getByTestId('tv-board').waitFor({ state: 'detached', timeout: 5000 })) && !tv.url().includes('tv=1'))
 
   await t.getByRole('button', { name: 'Ẩn với học sinh' }).click()
-  check('O1 teacher hides the board', await ok(t.getByText(/Học sinh đang KHÔNG thấy bảng này/).waitFor({ timeout: 10_000 })))
+  check('O1 teacher hides the board', await ok(t.getByText(/Học sinh đang KHÔNG thấy Bảng thi đua và Sân lớp/).waitFor({ timeout: 10_000 })))
   await s.reload()
   check('O2 the student sees "Cô đang tạm ẩn", no names', await ok(s.getByRole('heading', { name: 'Cô đang tạm ẩn bảng thi đua' }).waitFor({ timeout: 10_000 }))
     && !(await s.getByText('Nguyễn Minh Khang').count()))
@@ -173,7 +173,7 @@ try {
   await s.getByTestId('daily-goal').waitFor({ timeout: 10_000 })
   check('O3 and no board button in the class while hidden', !(await s.getByRole('link', { name: /Bảng thi đua/ }).count()))
   await t.getByRole('button', { name: 'Cho học sinh xem' }).click()
-  await t.getByText('👀 Học sinh đang xem được bảng này.').waitFor({ timeout: 10_000 })
+  await t.getByText('👀 Học sinh đang xem được Bảng thi đua và Sân lớp.').waitFor({ timeout: 10_000 })
   await s.reload()
   check('O4 shown again: same points as before (nothing reset)', await ok(s.getByRole('link', { name: /Bảng thi đua/ }).waitFor({ timeout: 10_000 }))
     && (await call('GET', `/classes/${cls.id}/leaderboard`, tokens[ME].token)).students.find((r) => r.id === tokens[ME].id).total === 84)

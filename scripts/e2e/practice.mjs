@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
-import { answerCurrent, lastSpoken, speechStub } from './helpers.mjs'
+import { answerCurrent, lastSpoken, speechStub, parentSignsUp } from './helpers.mjs'
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
 const shots = process.argv[2]
@@ -63,11 +63,7 @@ try {
   const s = await newPage({ width: 390, height: 844 })
   const username = `vy.${stamp}`
   await s.goto(`${BASE}/join?code=${code}`)
-  await s.getByLabel('Họ tên của em').fill('Đỗ Tường Vy')
-  await s.getByLabel('Tên đăng nhập').fill(username)
-  await s.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-  await s.getByLabel('Nhập lại mật khẩu').fill('123456')
-  await s.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await parentSignsUp(s, { name: 'Đỗ Tường Vy', username: username, password: '123456' })
   await openClass(s)
   const classUrl = s.url()
   check('P1 nothing to practise yet: no speed review, no difficult words', await ok(s.getByRole('button', { name: '▶ Học 6 từ của ngày này' }).waitFor({ timeout: 10_000 }))

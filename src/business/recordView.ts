@@ -104,6 +104,8 @@ export function describeActivity(line: Pick<ActivityLine, 'action' | 'details'>)
       return `${str(d.from)} → ${str(d.to)}`
     case 'class.join':
       return d.signUp ? 'Tạo tài khoản bằng mã lớp' : 'Vào lớp bằng mã lớp'
+    case 'family.signUp':
+      return d.ownLogin ? 'Thẻ đăng nhập + tên đăng nhập, mật khẩu riêng' : 'Thẻ đăng nhập (quét thẻ + chọn con vật)'
     case 'report.create':
       return `${str(d.periodDays)} ngày · ${((d.sections as string[]) ?? []).length} mục${d.note ? ` · “${str(d.note)}”` : ''}`
     case 'class.create':

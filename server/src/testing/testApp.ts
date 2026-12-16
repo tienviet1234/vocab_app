@@ -39,8 +39,14 @@ export async function createClass(app: Express, token: string, name: string) {
   return res.body.data as { id: string; joinCode: string }
 }
 
+/** A parent opens the child's account (username + password for the tests), then the child logs in. */
 export async function signUpStudent(app: Express, joinCode: string, username: string, name = username) {
-  const res = await request(app).post('/api/auth/students').send({ name, username, password: '123456', joinCode })
+  const res = await request(app).post('/api/auth/family-signups').send({
+    joinCode, childName: name,
+    picture: 'meo-muop', username, password: '123456', sameNameOk: true,
+  })
   if (res.status !== 201) throw new Error(`student sign-up failed: ${res.status} ${JSON.stringify(res.body)}`)
-  return res.body.data as { accessToken: string; user: { id: string } }
+  const login = await request(app).post('/api/auth/sessions').send({ identifier: username, password: '123456' })
+  if (login.status !== 200) throw new Error(`student login failed: ${login.status}`)
+  return login.body.data as { accessToken: string; user: { id: string } }
 }

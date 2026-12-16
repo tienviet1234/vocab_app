@@ -3,15 +3,11 @@ import bcrypt from 'bcryptjs'
 import { env } from '../config/env.js'
 import { User, publicUser, type IUser } from '../models/User.js'
 import { RefreshToken } from '../models/RefreshToken.js'
-import { ClassModel } from '../models/Class.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { ok, created, badRequest, unauthorized, conflict, notFound, forbidden } from '../utils/response.js'
 import { hashToken, newRefreshToken, signAccessToken } from '../utils/tokens.js'
-import {
-  REFRESH_GRACE_MS, loginLookup, normalizeEmail, normalizeJoinCode, normalizeUsername, passwordProblem, refreshTokenUsable, usernameProblem,
-} from '../utils/accountRules.js'
+import { REFRESH_GRACE_MS, loginLookup, normalizeEmail, passwordProblem, refreshTokenUsable } from '../utils/accountRules.js'
 import type { AuthRequest } from '../middleware/auth.js'
-import { logActivity } from '../services/activityLog.js'
 
 const COOKIE = 'vocab_rt'
 const cookieOptions = () => ({
@@ -23,7 +19,7 @@ const cookieOptions = () => ({
   maxAge: env.REFRESH_DAYS * 24 * 60 * 60 * 1000,
 })
 
-async function issueSession(res: Response, user: Pick<IUser, 'name' | 'role' | 'email' | 'username'> & { _id: unknown }) {
+export async function issueSession(res: Response, user: Pick<IUser, 'name' | 'role' | 'email' | 'username'> & { _id: unknown }) {
   const token = newRefreshToken()
   await RefreshToken.create({
     userId: user._id,
@@ -53,33 +49,6 @@ export const registerTeacher = asyncHandler(async (req: Request, res: Response) 
     if (isDuplicateKey(err)) { conflict(res, 'Email này đã có tài khoản.', 'EMAIL_TAKEN'); return }
     throw err
   }
-})
-
-/** POST /api/auth/students — creates the account AND joins the class of the code. */
-export const registerStudent = asyncHandler(async (req: Request, res: Response) => {
-  const body = req.body as { name: string; username: string; password: string; joinCode: string }
-  const username = normalizeUsername(body.username)
-  const unProblem = usernameProblem(username)
-  if (unProblem) { badRequest(res, unProblem); return }
-  const pwProblem = passwordProblem(body.password, 'student')
-  if (pwProblem) { badRequest(res, pwProblem); return }
-
-  // Check the class BEFORE creating the account: a wrong code must not leave an orphan account.
-  const cls = await ClassModel.findOne({ joinCode: normalizeJoinCode(body.joinCode), archived: false })
-  if (!cls) { notFound(res, 'Mã lớp không đúng hoặc lớp đã đóng.'); return }
-
-  let user
-  try {
-    user = await User.create({
-      name: body.name, role: 'student', username, passwordHash: await bcrypt.hash(body.password, 10),
-    })
-  } catch (err) {
-    if (isDuplicateKey(err)) { conflict(res, 'Tên đăng nhập này đã có người dùng, chọn tên khác.', 'USERNAME_TAKEN'); return }
-    throw err
-  }
-  await ClassModel.updateOne({ _id: cls._id }, { $addToSet: { studentIds: user._id } })
-  await logActivity({ classId: cls._id, actorId: String(user._id), actorRole: 'student', studentId: user._id, action: 'class.join', details: { signUp: true } })
-  created(res, { ...(await issueSession(res, user)), joinedClass: { id: String(cls._id), name: cls.name } })
 })
 
 /** POST /api/auth/sessions — login with email (teacher) or username (student). */

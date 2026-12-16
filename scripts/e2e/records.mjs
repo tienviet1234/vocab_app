@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { apiSignUp } from './helpers.mjs'
 
 const XLSX = createRequire(path.resolve(import.meta.dirname, '../../package.json'))('xlsx')
 const BASE = process.env.E2E_BASE ?? 'http://localhost:5174'
@@ -57,8 +58,8 @@ try {
   const words = Object.fromEntries((await api('POST', '/vocab-words', teacher, {
     classId: cls.id, date: today, scope: 'class', kind: 'lesson', items: [{ word: 'cat', meaning: 'con mèo' }, { word: 'dog', meaning: 'con chó' }],
   })).added.map((w) => [w.word, w.id]))
-  const an = await api('POST', '/auth/students', null, { name: 'Lê Minh An', username: `an.${stamp}`, password: '123456', joinCode: cls.joinCode })
-  const binh = await api('POST', '/auth/students', null, { name: 'Trần Thanh Bình', username: `binh.${stamp}`, password: '123456', joinCode: cls.joinCode })
+  const an = await apiSignUp(BASE, { name: 'Lê Minh An', username: `an.${stamp}`, joinCode: cls.joinCode })
+  const binh = await apiSignUp(BASE, { name: 'Trần Thanh Bình', username: `binh.${stamp}`, joinCode: cls.joinCode })
   const t0 = Date.now() - 50 * MIN
   let n = 0
   const answer = (who, word, correct, at, given) => api('POST', '/reviews', who.accessToken, { answerId: `rec-${stamp}-${n++}`, wordId: words[word], mode: 'typing', correct, msSpent: 30_000, given, answeredAt: at })

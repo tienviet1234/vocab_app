@@ -80,9 +80,14 @@ try {
   const B = (await call('POST', '/classes', tB, { name: `[THỬ] Lớp bên cạnh ${today}` })).data
   cleanup.push(async () => { await call('PUT', `/classes/${A.id}`, tA, { archived: true }); await call('PUT', `/classes/${B.id}`, tB, { archived: true }) })
   const student = async (code, name, who) => {
-    const r = await call('POST', '/auth/students', null, { name, username: `thu.${stamp}.${who}`, password: sPass, joinCode: code })
-    if (r.status !== 201) throw new Error(`student sign-up refused (${r.status}): ${r.body?.message ?? ''}`)
-    return { token: r.data.accessToken, id: r.data.user.id, username: `thu.${stamp}.${who}` }
+    // A parent opens the child's account from the class code (15/12); the test child also gets a password.
+    const r = await call('POST', '/auth/family-signups', null, {
+      joinCode: code, childName: name, picture: 'meo-muop', username: `thu.${stamp}.${who}`, password: sPass, sameNameOk: true,
+    })
+    if (r.status !== 201) throw new Error(`family sign-up refused (${r.status}): ${r.body?.message ?? ''}`)
+    const l = await call('POST', '/auth/sessions', null, { identifier: `thu.${stamp}.${who}`, password: sPass })
+    if (l.status !== 200) throw new Error(`student login refused (${l.status})`)
+    return { token: l.data.accessToken, id: l.data.user.id, username: `thu.${stamp}.${who}`, card: r.data.cardToken }
   }
   const an = await student(A.joinCode, 'Em An (thử)', 'an')
   const binh = await student(A.joinCode, 'Em Bình (thử)', 'binh')
@@ -92,6 +97,12 @@ try {
     await call('DELETE', `/classes/${B.id}/students/${chi.id}`, tB)
   })
   check('1 two test teachers, two [THỬ] classes, three test students', !!A?.id && !!B?.id)
+  {
+    const look = await call('POST', '/auth/card-lookups', null, { token: an.card })
+    const wrong = await call('POST', '/auth/card-sessions', null, { token: an.card, picture: 'cu-chu' })
+    const right = await call('POST', '/auth/card-sessions', null, { token: an.card, picture: 'meo-muop' })
+    check('1c login card: scan shows the child, wrong animal refused, right animal logs in', look.status === 200 && wrong.status === 401 && right.status === 200, `${look.status}/${wrong.status}/${right.status}`)
+  }
 
   // Reminder keys (docs/NHAC-BAI-TAP.md). Only the PUBLIC key is ever sent out; a valid one is a
   // P-256 point (65 bytes, first byte 0x04) = 87 base64url chars starting with "B". Never print it whole.

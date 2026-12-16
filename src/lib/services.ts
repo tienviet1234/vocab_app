@@ -13,7 +13,11 @@ export interface TeacherClass {
   /** Class leaderboard shown to students (on unless the teacher turned it off). */
   leaderboardOn: boolean
 }
-export interface ClassStudent { id: string; name: string; username: string; joinedAt: string }
+export interface ClassStudent {
+  id: string; name: string; username: string; joinedAt: string
+  cardIssuedAt: string | null
+  hasPicture: boolean
+}
 export interface TeacherClassDetail extends TeacherClass { students: ClassStudent[] }
 export interface StudentClass { id: string; name: string; teacherName: string; archived: boolean; posBoxes: PosCode[]; leaderboardOn: boolean }
 
@@ -24,8 +28,6 @@ export const authService = {
     data<SessionPayload>(api.post('/auth/sessions', { identifier, password })),
   registerTeacher: (body: { name: string; email: string; password: string; inviteCode: string }) =>
     data<SessionPayload>(api.post('/auth/teachers', body)),
-  registerStudent: (body: { name: string; username: string; password: string; joinCode: string }) =>
-    data<SessionPayload & { joinedClass: { id: string; name: string } }>(api.post('/auth/students', body)),
 }
 
 export const classService = {

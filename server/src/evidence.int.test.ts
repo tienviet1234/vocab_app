@@ -171,14 +171,14 @@ describe('hand-ins and grades', () => {
 })
 
 describe("the teacher's actions log", () => {
-  it('password reset (never the password), removed student (name kept), joins', async () => {
+  it('password reset (never the password), removed student (name kept), sign-ups', async () => {
     await request(app).put(`/api/classes/${classId}/students/${binhId}/password`).set(bearer(teacher)).send({ password: 'mat-khau-moi-1' })
     await request(app).delete(`/api/classes/${classId}/students/${binhId}`).set(bearer(teacher))
     const reset = (await log({ action: 'class.resetPassword' }))[0]
     expect(JSON.stringify(reset)).not.toMatch(/mat-khau-moi-1/)
     expect(String(reset.studentId)).toBe(binhId)
     expect((await log({ action: 'class.removeStudent' }))[0].details).toMatchObject({ name: 'Trần Bình', username: 'binh.ev' })
-    expect((await log({ action: 'class.join' })).map((l) => String(l.studentId))).toEqual([anId, binhId])
+    expect((await log({ action: 'family.signUp' })).map((l) => String(l.studentId))).toEqual([anId, binhId])
   })
   it('GET activity-logs: newest first, one student, page by page, with names and labels', async () => {
     const all = await request(app).get(`/api/classes/${classId}/activity-logs`).set(bearer(teacher))

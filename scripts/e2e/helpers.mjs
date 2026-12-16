@@ -87,3 +87,43 @@ export async function answerCurrent(p, right, words, pictures = {}) {
   await options.nth(texts.indexOf(pick)).click()
   return label.startsWith('Từ nào') ? 'meaningToWord' : 'wordToMeaning'
 }
+
+/**
+ * A PARENT opens the child's account on the /join?code= page (15/12 — children no longer sign
+ * up alone): child's name, secret animal, and a username/password so the
+ * scenario can still log in by password later. Ends logged in as the child on /app.
+ * Returns the address the child's login card holds.
+ */
+export async function parentSignsUp(p, { name, username, password = '123456', picture = 'Mèo Mướp' }) {
+  await p.getByLabel('Họ tên của con').fill(name)
+  await p.getByRole('radio', { name: picture, exact: true }).click()
+  if (username) {
+    await p.getByText('Con lớn, muốn thêm tên đăng nhập').click()
+    await p.getByLabel('Tên đăng nhập của con').fill(username)
+    await p.getByLabel('Mật khẩu của con').fill(password)
+  }
+  await p.getByRole('button', { name: 'Tạo thẻ cho con' }).click()
+  const ready = p.getByTestId('card-ready')
+  const sameName = p.getByRole('button', { name: /Đây là em khác trùng tên/ })
+  await ready.or(sameName).first().waitFor({ timeout: 15_000 })
+  if (await sameName.isVisible()) { await sameName.click(); await ready.waitFor({ timeout: 15_000 }) }
+  const card = await p.getByTestId('card-qr').getAttribute('data-qr-value')
+  await p.getByRole('button', { name: 'Cho con vào học ngay trên máy này' }).click()
+  await p.waitForURL((u) => new URL(u).pathname === '/app', { timeout: 15_000 })
+  return card
+}
+
+/** The same by API (username/password), then the child's password login: { accessToken, user }. */
+export async function apiSignUp(base, { name, username, password = '123456', joinCode, picture = 'meo-muop' }) {
+  const post = async (url, body) => {
+    const r = await fetch(`${base}/api${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const json = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(`POST ${url} → ${r.status} ${JSON.stringify(json)}`)
+    return json.data
+  }
+  await post('/auth/family-signups', {
+    joinCode, childName: name,
+    picture, username, password, sameNameOk: true,
+  })
+  return post('/auth/sessions', { identifier: username, password })
+}

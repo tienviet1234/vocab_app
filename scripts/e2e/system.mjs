@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { answerCurrent, speechStub } from './helpers.mjs'
+import { answerCurrent, speechStub, parentSignsUp } from './helpers.mjs'
 
 // The scenario's own in-memory database (never a real one): used only to hand a student a full mascot set.
 const mongoose = createRequire(path.resolve(import.meta.dirname, '../../server/package.json'))('mongoose')
@@ -76,11 +76,7 @@ async function codeOf(t) {
 async function joinAs(code, name, username, className, viewport) {
   const s = await newPage(viewport)
   await s.goto(`${BASE}/join?code=${code}`)
-  await s.getByLabel('Họ tên của em').fill(name)
-  await s.getByLabel('Tên đăng nhập').fill(username)
-  await s.getByLabel('Mật khẩu', { exact: true }).fill('123456')
-  await s.getByLabel('Nhập lại mật khẩu').fill('123456')
-  await s.getByRole('button', { name: 'Tạo tài khoản và vào lớp' }).click()
+  await parentSignsUp(s, { name: name, username: username, password: '123456' })
   await s.getByText(className).first().waitFor({ timeout: 15_000 })
   return s
 }
@@ -248,7 +244,7 @@ try {
   await t.getByRole('button', { name: 'Mở lại lớp' }).click()
   await t.getByRole('button', { name: 'Đóng lớp' }).waitFor({ timeout: 10_000 })
   await visitor.goto(`${BASE}/join?code=${code2}`)
-  check('F20 reopened: the code works again', await ok(visitor.getByText('Em sắp vào lớp').waitFor({ timeout: 10_000 })))
+  check('F20 reopened: the code works again', await ok(visitor.getByText('Con sẽ vào lớp').waitFor({ timeout: 10_000 })))
   await an.screenshot({ path: path.join(shots, 'F_closed_class_student.png'), fullPage: true })
 
   // ── G. Mascot sets → avatar frame on the leaderboard ──────────────────

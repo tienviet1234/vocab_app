@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { apiSignUp } from './helpers.mjs'
 
 const XLSX = createRequire(path.resolve(import.meta.dirname, '../../package.json'))('xlsx')
 // The scenario's own in-memory database (never a real one): only to move Bình's deadline.
@@ -85,9 +86,9 @@ try {
   const cls = await api('POST', '/classes', teacher, { name: 'Lớp Kiểm Tra' })
   const today = todayVN()
   await api('POST', '/vocab-words', teacher, { classId: cls.id, date: today, scope: 'class', kind: 'lesson', items: Object.entries(WORDS).map(([word, meaning]) => ({ word, meaning })) })
-  const an = await api('POST', '/auth/students', null, { name: 'Lê Minh An', username: `an.${stamp}`, password: '123456', joinCode: cls.joinCode })
-  const binh = await api('POST', '/auth/students', null, { name: 'Trần Thanh Bình', username: `binh.${stamp}`, password: '123456', joinCode: cls.joinCode })
-  const chi = await api('POST', '/auth/students', null, { name: 'Phạm Bảo Chi', username: `chi.${stamp}`, password: '123456', joinCode: cls.joinCode })
+  const an = await apiSignUp(BASE, { name: 'Lê Minh An', username: `an.${stamp}`, joinCode: cls.joinCode })
+  const binh = await apiSignUp(BASE, { name: 'Trần Thanh Bình', username: `binh.${stamp}`, joinCode: cls.joinCode })
+  const chi = await apiSignUp(BASE, { name: 'Phạm Bảo Chi', username: `chi.${stamp}`, joinCode: cls.joinCode })
 
   // ── A. The teacher sets a test ───────────────────────────────────────
   const t = await newPage()

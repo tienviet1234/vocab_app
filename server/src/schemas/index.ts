@@ -22,12 +22,20 @@ export const registerTeacherBody = z.object({
   inviteCode: z.string().max(100),
 })
 
-export const registerStudentBody = z.object({
-  name: z.string().trim().min(1).max(80),
-  username: z.string().max(30),
-  password: z.string().max(100),
+// Family sign-up (utils/familyRules.ts checks the content and answers in Vietnamese).
+export const familySignUpBody = z.object({
   joinCode: z.string().max(20),
+  childName: z.string().max(200),
+  picture: z.string().max(40),
+  username: z.string().max(30).optional(),
+  password: z.string().max(100).optional(),
+  sameNameOk: z.boolean().optional(),
 })
+const cardToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Thẻ không đúng.')
+export const cardLookupBody = z.object({ token: cardToken })
+export const cardLoginBody = z.object({ token: cardToken, picture: z.string().max(40) })
+export const issueCardsBody = z.object({ studentIds: z.array(objectId).min(1).max(80) })
+export const pictureBody = z.object({ picture: z.string().max(40) })
 
 export const loginBody = z.object({
   identifier: z.string().trim().min(1).max(200),

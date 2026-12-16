@@ -124,6 +124,15 @@ App học từ vựng **độc lập** (không gắn LMS app_edu — người d�
 
 - Chủ app 16/12: chỗ tỉ lệ đúng luôn ghi SỐ CÂU trước rồi mới ra % — "Đúng 35/70 câu (50%), tuần trước 63/70 câu (90%)" (`rightText`), không dùng chữ "điểm %".
 
+## Em tự học: lời hứa + bài tự nộp (16/12, đợt 13 bước 5)
+
+- **Collection riêng (`StudentGoal`, `SelfWork`)**, KHÔNG dùng `Assignment`/`Submission`: ⭐, hộp mù, nhắc hạn, "em cần nhắc", kiểm tra tuần không bao giờ đếm nhầm. Không cộng ⭐ (chủ app duyệt); chỉ có huy hiệu. Luật ở `promiseRules.ts` (app + server dùng chung, có test).
+- **"Giữ lời" không lưu ở đâu cả, luôn tính lại từ `ReviewLog`** theo ngày em TRẢ LỜI (`answeredAt ?? createdAt`, giờ VN; trả lời lúc mất mạng gửi lên sau vẫn đúng ngày). "Mỗi ngày N từ" = số từ KHÁC NHAU trả lời đúng trong ngày; "nghe & gõ hết buổi" = chỉ câu nghe đúng SAU khi hứa, danh sách từ chốt lúc hứa (`wordIds`: cô thêm từ sau không làm em thất hứa).
+- Dừng ngay trong ngày đặt = hủy, không tính (hồ sơ vẫn ghi). Dừng sau đó: ngày dừng vẫn tính. Chuỗi huy hiệu: đứt khi lỡ 1 ngày đã hứa, ngày không hứa không làm đứt, hôm nay chưa xong thì chưa tính.
+- **Bài tự nộp gửi 1 lần trong 1 yêu cầu, nộp rồi không sửa/xóa.** `clientId` + chỉ mục duy nhất: bấm 2 lần/gửi lại khi rớt mạng vẫn là 1. Tối đa 3 bài/ngày, 10 bài chờ cô xem, 200 ảnh đủ cỡ mỗi lớp (tách khỏi 1000 ảnh bài tập để ảnh tự nộp không làm em khác không nộp được bài cô giao — `SubmissionPhoto.owner: 'self'`). Ảnh cô chưa xem tính hạn theo ngày nộp.
+- Cô xem: điểm không bắt buộc; đổi điểm thì bản cũ vào `reviewHistory`.
+- Test: `promiseRules.test.ts`, `selfStudy.int.test.ts`, `roles.int.test.ts`, `selfStudyView.test.ts`; kịch bản trình duyệt `selfstudy`; lệnh smoke bước 11f–11j, 20e. File Excel hồ sơ giờ 10 sheet.
+
 ## Bài kiểm tra hẹn giờ (14/12, đợt 13 bước 3)
 - Lõi DÙNG CHUNG `server/src/utils/testRules.ts` (có test): soạn đề riêng từng em (`buildPaper` — thứ tự câu, 3 đáp án nhiễu khác từ + khác nghĩa, thiếu thì đổi sang "Gõ từ"), chấm (`isTestAnswerRight` dùng chung `isTypedCorrect` với màn học), điểm /10 (`testScore`), giờ làm = min(bắt đầu + số phút, giờ đóng) (`attemptDeadline`), câu gửi trễ quá `ANSWER_GRACE_MS` (5 giây) bị từ chối. Model `Test` + `TestAttempt` (khóa duy nhất testId + studentId = mỗi em 1 lần). KHÔNG cộng ⭐, KHÔNG đổi hộp Leitner.
 - Server `testController.ts`: máy chủ tính giờ (đồng hồ của em chạy theo `serverNow`, `msLeftOf`); mỗi câu chốt 1 lần (`updateOne` lọc `given: null` + `finishedAt: null`, `$inc correct`); đáp án đúng KHÔNG gửi cho em tới khi bài đóng (`resultsVisibleToStudent`); hết giờ tự đóng (`settle`); "Nộp bài" sau hạn = "Hết giờ (tự nộp)". Đã có em bắt đầu thì chỉ đổi được tên / giờ đóng / đóng sớm (`testEditProblem`), không xóa được (`testDeleteProblem`); đổi giờ đóng thì hạn của em đang làm tính lại. Nhật ký: `test.create/update/close/delete/start/finish`.

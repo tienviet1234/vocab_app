@@ -10,6 +10,7 @@ import { followUpBadge } from '@/business/homeworkView'
 import { useSubmit } from '@/lib/useSubmit'
 import { useAuthStore } from '@/store/authStore'
 import { SlippingBadge } from './WeeklyCheck'
+import { SelfWorkBadge } from '@/features/self/TeacherSelfStudy'
 
 /** "🔔 2 em cần nhắc bài tập" on the class card (nothing when nobody). */
 function FollowUpBadge({ classId }: { classId: string }) {
@@ -58,6 +59,7 @@ export function TeacherHome() {
                     {c.studentCount} học sinh{c.archived ? ' · Đã đóng' : ''}
                   </div>
                   <FollowUpBadge classId={c.id} />
+                  <SelfWorkBadge classId={c.id} />
                   <SlippingBadge classId={c.id} />
                 </div>
                 <div className="rounded-xl px-3 py-1.5 text-center" style={{ background: C.brandSoft }}>

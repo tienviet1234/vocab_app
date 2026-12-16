@@ -3,6 +3,8 @@ import { api } from './api'
 import type { RecordPeriod, RecordSummary, StudySession } from '../../server/src/utils/recordRules'
 import type { HomeworkKind, HomeworkState } from '../../server/src/utils/homeworkRules'
 import type { RecordWeek } from '@/business/weeklyView'
+import type { RecordSelfWork } from '@/business/selfStudyView'
+import type { StudentGoals } from './selfStudyService'
 
 export interface ActivityLine {
   id: string
@@ -57,6 +59,9 @@ export interface StudentRecord {
   activity: ActivityLine[]
   /** Weekly checks of the student in this class, newest first (weeklyRules.ts). */
   weeks: RecordWeek[]
+  /** "Em tự học" (promiseRules.ts): goals running or ended in the period, work handed in without being asked. */
+  promise: StudentGoals
+  selfWorks: RecordSelfWork[]
 }
 
 /** One answer (server/src/services/studentRecord.ts AnswerRow). */

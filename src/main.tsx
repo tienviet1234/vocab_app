@@ -28,6 +28,7 @@ import { GroupsPage } from '@/features/groups/GroupsPage'
 import { LeaderboardPage } from '@/features/points/LeaderboardPage'
 import { YardPage } from '@/features/points/YardPage'
 import { HandInPage } from '@/features/homework/HandInPage'
+import { SelfWorkPage } from '@/features/self/SelfWorkPage'
 import { SharedReportPage } from '@/features/reports/SharedReportPage'
 import { StudentRecordPage } from '@/features/record/StudentRecordPage'
 import { TestPage } from '@/features/tests/TestPage'
@@ -92,6 +93,7 @@ function Root() {
         <Route path="classes/:id/sort" element={<StudentOnly><PosSortPage /></StudentOnly>} />
         <Route path="classes/:id/speed" element={<StudentOnly><SpeedPage /></StudentOnly>} />
         <Route path="classes/:id/homework/:assignmentId" element={<StudentOnly><HandInPage /></StudentOnly>} />
+        <Route path="classes/:id/self-work" element={<StudentOnly><SelfWorkPage /></StudentOnly>} />
         <Route path="classes/:id/tests/:testId" element={<StudentOnly><TestPage /></StudentOnly>} />
         {/* Both roles: students see their class's board, the teacher also projects it (?tv=1). */}
         <Route path="classes/:id/leaderboard" element={<LeaderboardPage />} />

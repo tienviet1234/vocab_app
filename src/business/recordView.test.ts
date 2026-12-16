@@ -39,6 +39,8 @@ const record: StudentRecord = {
   }],
   notebook: [{ word: 'kite', meaning: 'con diều', kind: 'notMemorized', date: '2026-12-10', at: '2026-12-10T12:00:00.000Z' }],
   weeks: [],
+  promise: { goals: [], streak: 0, kept: 0, settled: 0 },
+  selfWorks: [],
   activity: [{ id: 'l1', at: '2026-12-13T02:00:00.000Z', action: 'submission.grade', label: 'Chấm bài', actorRole: 'teacher', actorName: 'Cô Lan', details: { title: 'Viết 2 câu', date: '2026-12-10', from: { score: 7, comment: 'Sai has' }, to: { score: 9, comment: 'Tốt' } } }],
 }
 const answers: AnswerRow[] = [
@@ -87,8 +89,8 @@ describe('the actions log in words', () => {
 describe('Excel file', () => {
   const sheets = recordSheets(record, answers, vn('2026-12-15T21:00:00'))
   const sheet = (name: string) => sheets.find((s) => s.name === name)!.rows
-  it('seven sheets, names fit Excel (≤ 31 characters)', () => {
-    expect(sheets.map((s) => s.name)).toEqual(['Tổng quan', 'Buổi học', 'Từng câu trả lời', 'Bài tập', 'Bài kiểm tra', 'Từ em tự soạn', 'Nhật ký', 'Từng tuần'])
+  it('ten sheets, names fit Excel (≤ 31 characters)', () => {
+    expect(sheets.map((s) => s.name)).toEqual(['Tổng quan', 'Buổi học', 'Từng câu trả lời', 'Bài tập', 'Bài kiểm tra', 'Từ em tự soạn', 'Nhật ký', 'Từng tuần', 'Lời hứa của em', 'Bài tự nộp'])
     for (const s of sheets) expect(s.name.length).toBeLessThanOrEqual(31)
     for (const s of sheets) expect(s.widths.length).toBeGreaterThanOrEqual(Math.max(...s.rows.map((r) => r.length)))
   })

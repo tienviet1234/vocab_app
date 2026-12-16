@@ -10,7 +10,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { bearer, createClass, signUpStudent, signUpTeacher, startTestApp } from './testing/testApp.js'
 import { Box } from './models/Box.js'
-import { dayInZone } from './utils/srsRules.js'
+import { addDays, dayInZone } from './utils/srsRules.js'
 
 type Role = 'anon' | 'tA' | 'tB' | 'sA' | 'sB' | 'gone'
 const ROLES: Role[] = ['anon', 'tA', 'tB', 'sA', 'sB', 'gone']
@@ -106,6 +106,17 @@ beforeAll(async () => {
   id.attGone = (await call('gone', 'post', `/tests/${id.testA}/attempts`)).body.data.id
   if (!id.attA || !id.attGone) throw new Error('test attempts not started')
 
+  // "Em tự học" (đợt 13.5): a goal and a hand-in of sA's own, and of the student to be removed.
+  const promise = { kind: 'dailyWords', from: TODAY, to: addDays(TODAY, 2), perDay: 5 }
+  const goalA = await call('sA', 'post', `/classes/${id.A}/goals`, { ...promise, clientId: answerId() })
+  if (goalA.status !== 201) throw new Error(`goal ${goalA.status} ${JSON.stringify(goalA.body)}`)
+  id.goalA = goalA.body.data.goals[0].id
+  id.goalGone = (await call('gone', 'post', `/classes/${id.A}/goals`, { ...promise, clientId: answerId() })).body.data.goals[0].id
+  const work = await call('sA', 'post', `/classes/${id.A}/self-works`, { clientId: answerId(), title: 'Vở của em A', photos: [{ data: JPEG }] })
+  if (work.status !== 201) throw new Error(`self work ${work.status} ${JSON.stringify(work.body)}`)
+  id.workA = work.body.data.id; id.pSelf = work.body.data.photos[0].id
+  await call('gone', 'post', `/classes/${id.A}/self-works`, { clientId: answerId(), title: 'Của em đã rời', text: 'x' })
+
   const removed = await call('tA', 'delete', `/classes/${id.A}/students/${id.gone}`)
   if (removed.status !== 200) throw new Error(`remove ${removed.status}`)
 }, 180_000)
@@ -156,6 +167,8 @@ const READS: Row[] = [
   { name: 'tests of A', method: 'get', path: () => `/classes/${id.A}/tests`, want: T('ok', 'no', 'ok', 'no', 'no') },
   { name: 'results of test A', method: 'get', path: () => `/tests/${id.testA}/results`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: "sA's test attempt", method: 'get', path: () => `/test-attempts/${id.attA}`, want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: 'goals of A', method: 'get', path: () => `/classes/${id.A}/goals`, want: T('ok', 'no', 'ok', 'no', 'no') },
+  { name: 'self-made hand-ins of A', method: 'get', path: () => `/classes/${id.A}/self-works`, want: T('ok', 'no', 'ok', 'no', 'no') },
   // Their own work: a removed student still sees their own result (nothing of anybody else).
   { name: "gone's own test attempt", method: 'get', path: () => `/test-attempts/${id.attGone}`, want: T('no', 'no', 'no', 'no', 'ok') },
 ]
@@ -211,6 +224,12 @@ const WRITES: Row[] = [
   { name: 'start test A', method: 'post', path: () => `/tests/${id.testA}/attempts`, want: T('no', 'no', 'ok', 'no', 'no') },
   { name: "answer in sA's attempt", method: 'put', path: () => `/test-attempts/${id.attA}/answers/0`, body: () => ({ given: 'cat', msSpent: 1000 }), want: T('no', 'no', 'ok', 'no', 'no') },
   { name: "hand in sA's attempt", method: 'post', path: () => `/test-attempts/${id.attA}/finish`, want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: 'set a goal in A', method: 'post', path: () => `/classes/${id.A}/goals`, body: () => ({ clientId: answerId(), kind: 'listenDay', lessonDate: TODAY, to: TODAY }), want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: "stop sA's goal", method: 'patch', path: () => `/goals/${id.goalA}`, body: () => ({ stopped: true }), want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: "stop gone's goal", method: 'patch', path: () => `/goals/${id.goalGone}`, body: () => ({ stopped: true }), want: T('no', 'no', 'no', 'no', 'no') },
+  { name: 'hand in on their own in A', method: 'post', path: () => `/classes/${id.A}/self-works`, body: () => ({ clientId: answerId(), title: 'Viết câu', text: 'I like cats.' }), want: T('no', 'no', 'ok', 'no', 'no') },
+  { name: "review sA's self-made hand-in", method: 'put', path: () => `/self-works/${id.workA}/review`, body: () => ({ score: 9, comment: 'Tốt' }), want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'take a photo out of a self-made hand-in (nobody can)', method: 'delete', path: () => `/submission-photos/${id.pSelf}`, want: T('no', 'no', 'no', 'no', 'no') },
   { name: 'push subscribe', method: 'post', path: () => '/push-subscriptions', body: () => ({ endpoint: 'https://push.example/abc', keys: { p256dh: 'k', auth: 'a' } }), want: { anon: 'no', tA: 'no', tB: 'no' } },
 ]
 
@@ -265,6 +284,8 @@ describe('what each role sees', () => {
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/homework-board`, undefined, { date: TODAY })).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/pos-sort-report`)).body.data),
       JSON.stringify((await call('tA', 'get', `/classes/${id.A}/homework-followups`)).body.data),
+      JSON.stringify((await call('tA', 'get', `/classes/${id.A}/goals`)).body.data),
+      JSON.stringify((await call('tA', 'get', `/classes/${id.A}/self-works`)).body.data),
     ]
     for (const l of lists) expect(l).not.toContain('Em Đã Rời')
   })

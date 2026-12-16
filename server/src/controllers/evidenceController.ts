@@ -20,6 +20,8 @@ import type { AuthRequest } from '../middleware/auth.js'
 import { WeeklyCheck } from '../models/WeeklyCheck.js'
 import { weekLabel } from '../utils/weeklyRules.js'
 import { WEEKS_LISTED } from './weeklyController.js'
+import { SelfWork } from '../models/SelfStudy.js'
+import { loadGoals } from '../services/studentGoals.js'
 
 const PAGE_MAX = 200
 
@@ -107,6 +109,12 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
   const attempts = (await TestAttempt.find({ studentId, testId: { $in: tests.map((t) => t._id) } }).lean()) as unknown as AttemptLean[]
   // Every weekly check of the student in this class (not only the period: it is a short list).
   const weekly = await WeeklyCheck.find({ classId: ctx.cls._id, studentId }).sort({ week: -1 }).limit(WEEKS_LISTED).lean()
+  // What the student did without being asked: goals running or ended in the period, work handed in during it.
+  const [goalsOf, selfWorks] = await Promise.all([
+    loadGoals(ctx.cls._id, [studentId], now, days - 1),
+    SelfWork.find({ classId: ctx.cls._id, studentId, day: { $gte: from, $lte: to } }).sort({ submittedAt: -1 }).lean(),
+  ])
+  const promise = goalsOf.get(studentId) ?? { goals: [], streak: 0, kept: 0, settled: 0 }
   const attemptOf = new Map(attempts.map((a) => [String(a.testId), a]))
   const { statuses } = await classProgress(ctx.cls, assignments, [studentId])
   const subOf = new Map(subs.map((s) => [String(s.assignmentId), s]))
@@ -140,6 +148,12 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
       return { ...testView(t, now.getTime()), attempt: a ? attemptViewForTeacher(a, now.getTime()) : null }
     }),
     weeks: weekly.map((c) => ({ week: c.week, label: weekLabel(c.week), stats: c.stats, prev: c.prev, reasons: c.reasons, takenAt: c.createdAt })),
+    promise,
+    selfWorks: selfWorks.map((s) => ({
+      id: String(s._id), title: s.title, text: s.text, photos: s.photoCount, submittedAt: s.submittedAt, photosDeletedAt: s.photosDeletedAt ?? null,
+      score: s.score ?? null, comment: s.comment, reviewedAt: s.reviewedAt ?? null,
+      reviewHistory: s.reviewHistory.map((h) => ({ score: h.score, comment: h.comment, reviewedAt: h.reviewedAt })),
+    })),
     notebook: notebook.map((v) => ({ word: v.word, meaning: v.meaning ?? '', kind: v.kind, date: v.date, at: v.createdAt })),
     activity: lines.map((l) => ({
       id: String(l._id), at: l.createdAt, action: l.action, label: ACTIVITY_LABEL[l.action], actorRole: l.actorRole,

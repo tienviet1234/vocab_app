@@ -89,6 +89,7 @@ export const ACTIVITY_ACTIONS = [
   'vocab.update', 'vocab.delete',
   'assignment.create', 'assignment.update', 'assignment.delete',
   'submission.handIn', 'submission.grade',
+  'goal.create', 'goal.stop', 'selfWork.handIn', 'selfWork.review',
   'report.create', 'report.revoke',
   'test.create', 'test.update', 'test.close', 'test.delete', 'test.start', 'test.finish',
 ] as const
@@ -112,6 +113,10 @@ export const ACTIVITY_LABEL: Record<ActivityAction, string> = {
   'assignment.delete': 'Xóa bài tập',
   'submission.handIn': 'Em nộp bài',
   'submission.grade': 'Chấm bài',
+  'goal.create': 'Em đặt lời hứa',
+  'goal.stop': 'Em dừng lời hứa',
+  'selfWork.handIn': 'Em tự nộp bài (cô không giao)',
+  'selfWork.review': 'Cô xem bài em tự nộp',
   'report.create': 'Tạo phiếu phụ huynh',
   'report.revoke': 'Thu hồi phiếu phụ huynh',
   'test.create': 'Tạo bài kiểm tra',

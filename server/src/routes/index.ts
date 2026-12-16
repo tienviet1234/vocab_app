@@ -23,6 +23,7 @@ import * as tests from '../controllers/testController.js'
 import * as family from '../controllers/familyController.js'
 import * as yard from '../controllers/yardController.js'
 import * as weekly from '../controllers/weeklyController.js'
+import * as selfStudy from '../controllers/selfStudyController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerTeacherBody, resetPasswordBody,
@@ -32,6 +33,7 @@ import {
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, studentRecordQuery, studentAnswersQuery, monitoringQuery, weeklyChecksQuery,
   testCreateBody, testUpdateBody, testAnswerParams, testAnswerBody,
+  goalCreateBody, goalStopBody, selfWorkBody, selfReviewBody,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
 
@@ -171,6 +173,15 @@ apiRouter.post('/assignments/:id/submission-photos', authenticate, requireRole('
 apiRouter.delete('/submission-photos/:id', authenticate, requireRole('student'), validate({ params: idParams }), homework.removeSubmissionPhoto)
 apiRouter.get('/submission-photos/:id', validate({ params: idParams, query: photoQuery }), homework.getSubmissionPhoto)
 apiRouter.put('/submissions/:id/grade', authenticate, requireRole('teacher'), validate({ params: idParams, body: gradeBody }), homework.gradeSubmission)
+
+// "Em tự học" (utils/promiseRules.ts): goals the student sets, work handed in without being asked.
+// The teacher looks and may score; nothing is edited or deleted, no ⭐, no boxes.
+apiRouter.get('/classes/:id/goals', authenticate, validate({ params: idParams }), selfStudy.listGoals)
+apiRouter.post('/classes/:id/goals', authenticate, requireRole('student'), validate({ params: idParams, body: goalCreateBody }), selfStudy.createGoal)
+apiRouter.patch('/goals/:id', authenticate, requireRole('student'), validate({ params: idParams, body: goalStopBody }), selfStudy.stopGoal)
+apiRouter.get('/classes/:id/self-works', authenticate, validate({ params: idParams }), selfStudy.listSelfWorks)
+apiRouter.post('/classes/:id/self-works', authenticate, requireRole('student'), validate({ params: idParams, body: selfWorkBody }), selfStudy.createSelfWork)
+apiRouter.put('/self-works/:id/review', authenticate, requireRole('teacher'), validate({ params: idParams, body: selfReviewBody }), selfStudy.reviewSelfWork)
 
 // Parents' progress report (utils/reportRules.ts): the class's teacher picks child, period and
 // parts, and gets one private view-only link per child; parents open it without an account.

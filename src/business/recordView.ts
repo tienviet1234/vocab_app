@@ -6,6 +6,7 @@ import { ACTIVITY_INFO, WEEKDAY_LABELS, clockLabel, inCenterZone, sessionTimeLab
 import { ATTEMPT_STATUS_LABEL, TEST_KIND_LABEL } from '../../server/src/utils/testRules'
 import type { AnswerRow, ActivityLine, RecordHomework, StudentRecord } from '@/lib/recordService'
 import { weeklySheetRows } from './weeklyView'
+import { goalSheetRows, selfWorkSheetRows } from './selfStudyView'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -85,6 +86,19 @@ export function describeActivity(line: Pick<ActivityLine, 'action' | 'details'>)
       const from = d.from as { score?: unknown; comment?: unknown } | null
       const to = d.to as { score?: unknown; comment?: unknown }
       return `${piece || 'Bài'}: ${from ? `${scoreText(from.score)} → ` : ''}${scoreText(to?.score)} điểm${to?.comment ? ` · “${str(to.comment)}”` : ''}`
+    }
+    case 'goal.create':
+      return `${str(d.name)}, ${str(d.when)}`
+    case 'goal.stop':
+      return `${str(d.name)}, ${str(d.when)}${d.cancelled ? ' · hủy ngay trong ngày đặt, không tính' : ''}`
+    case 'selfWork.handIn':
+      return `"${str(d.title)}"${d.photoCount ? ` · ${str(d.photoCount)} ảnh` : ''}${d.textLength ? ` · ${str(d.textLength)} ký tự` : ''}`
+    case 'selfWork.review': {
+      const one = (v: unknown) => {
+        const x = v as { score?: unknown; comment?: unknown }
+        return `${typeof x.score === 'number' ? `${scoreText(x.score)} điểm` : 'chỉ xem'}${x.comment ? ` “${str(x.comment)}”` : ''}`
+      }
+      return `"${str(d.title)}": ${d.from ? `${one(d.from)} → ` : ''}${one(d.to)}`
     }
     case 'assignment.create': {
       const items = (d.items as { kind: string; title?: string }[] | undefined) ?? []
@@ -214,6 +228,8 @@ export function recordSheets(r: StudentRecord, answers: readonly AnswerRow[], no
     { name: 'Từ em tự soạn', rows: notebook, widths: [17, 20, 30, 12, 26] },
     { name: 'Nhật ký', rows: log, widths: [17, 26, 24, 80] },
     { name: 'Từng tuần', rows: weeklySheetRows(r.weeks ?? []), widths: [14, 12, 11, 8, 12, 12, 10, 18, 11, 18, 10, 80] },
+    { name: 'Lời hứa của em', rows: goalSheetRows(r.promise?.goals ?? [], r.period.to, dateTimeLabel), widths: [17, 30, 20, 44, 14, 14, 80, 12] },
+    { name: 'Bài tự nộp', rows: selfWorkSheetRows(r.selfWorks ?? [], dateTimeLabel), widths: [17, 28, 60, 8, 17, 8, 40, 50] },
   ]
 }
 

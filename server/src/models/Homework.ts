@@ -101,7 +101,10 @@ export const Submission = model<ISubmission>('Submission', SubmissionSchema)
 
 /** One photo of a hand-in, kept in the app's own database (no outside service). */
 export interface ISubmissionPhoto extends Document {
+  /** The Submission, or the SelfWork (models/SelfStudy.ts) when `owner` is 'self'. */
   submissionId: Types.ObjectId
+  /** 'self' = handed in without being asked; empty = homework. */
+  owner?: 'self' | null
   classId: Types.ObjectId
   studentId: Types.ObjectId
   mime: 'image/webp' | 'image/jpeg' | 'image/png'
@@ -116,7 +119,8 @@ export interface ISubmissionPhoto extends Document {
 
 const SubmissionPhotoSchema = new Schema<ISubmissionPhoto>(
   {
-    submissionId: { type: Schema.Types.ObjectId, ref: 'Submission', required: true },
+    submissionId: { type: Schema.Types.ObjectId, required: true },
+    owner: { type: String, enum: ['self', null], default: null },
     classId: { type: Schema.Types.ObjectId, ref: 'Class', required: true },
     studentId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     mime: { type: String, enum: ['image/webp', 'image/jpeg', 'image/png'], required: true },

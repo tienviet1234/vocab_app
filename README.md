@@ -63,5 +63,5 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 14b | Phụ huynh quét QR lớp đăng ký cho con (tên + con vật, không bước đồng ý) · thẻ QR riêng + con vật bí mật · cô in/cấp lại thẻ | ✅ |
 | 14c | Sân lớp: linh vật cả lớp đi lại, lời khen app tự viết (không chat, chỉ tin vui, tên 2 chữ), chiếu TV + trong app · dòng điều khoản dưới nút đăng ký | ✅ |
 | 13.4 | Kiểm tra tự động mỗi tuần: sáng thứ Hai chụp số liệu tuần từng em, so với tuần trước, báo cô em nào "đang tụt" và vì sao (chỉ cô thấy); bản chụp giữ làm bằng chứng, có trong hồ sơ + Excel | ✅ |
-| 13.5 | Em tự đặt bài / tự nộp bài | ⏳ |
+| 13.5 | Em tự học: em tự đặt lời hứa (mỗi ngày ôn N từ / nghe & gõ hết 1 buổi), app tự đánh dấu từng ngày, huy hiệu "🔥 Giữ lời hứa N ngày"; em tự nộp bài cô không giao (ảnh / viết), cô xem, chấm nếu muốn; không cộng ⭐; có trong hồ sơ + Excel | ✅ |
 | sau | Ai cầm máy (phụ huynh/học sinh) | ⏸️ |

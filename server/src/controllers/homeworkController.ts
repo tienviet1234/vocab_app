@@ -412,7 +412,8 @@ export const addSubmissionPhoto = asyncHandler(async (req: Request, res: Respons
   const evidenceIssue = evidence && imageProblem(evidence, EVIDENCE_PHOTO_MAX_BYTES)
   if (evidenceIssue) { badRequest(res, evidenceIssue); return }
   // Only full-size photos count: evidence copies are small (kept 180 days, evidenceRules.ts).
-  if (await SubmissionPhoto.countDocuments({ classId: ctx.cls._id, shrunkAt: null }) >= HOMEWORK_LIMITS.photosPerClass) {
+  // Photos students hand in on their own have their own limit (promiseRules.ts): they never take homework's room.
+  if (await SubmissionPhoto.countDocuments({ classId: ctx.cls._id, shrunkAt: null, owner: { $ne: 'self' } }) >= HOMEWORK_LIMITS.photosPerClass) {
     conflict(res, 'Lớp đã đầy chỗ lưu ảnh bài nộp — báo cô nhé.', 'PHOTO_LIMIT')
     return
   }
@@ -441,8 +442,9 @@ export const addSubmissionPhoto = asyncHandler(async (req: Request, res: Respons
 
 /** DELETE /api/submission-photos/:id — the student removes one of their photos (until graded). */
 export const removeSubmissionPhoto = asyncHandler(async (req: Request, res: Response) => {
-  const photo = await SubmissionPhoto.findById(req.params.id, 'submissionId studentId').lean()
-  if (!photo || String(photo.studentId) !== userOf(req).id) { notFound(res, 'Không tìm thấy ảnh.'); return }
+  const photo = await SubmissionPhoto.findById(req.params.id, 'submissionId studentId owner').lean()
+  // A self-made hand-in is sent once and then nobody changes it (selfStudyController.ts).
+  if (!photo || photo.owner === 'self' || String(photo.studentId) !== userOf(req).id) { notFound(res, 'Không tìm thấy ảnh.'); return }
   const updated = await Submission.findOneAndUpdate({ _id: photo.submissionId, gradedAt: null }, { $pull: { photoIds: photo._id } }, { new: true }).lean()
   if (!updated) { conflict(res, 'Cô đã chấm bài này rồi, em không sửa được nữa.', 'GRADED'); return }
   await SubmissionPhoto.deleteOne({ _id: photo._id })

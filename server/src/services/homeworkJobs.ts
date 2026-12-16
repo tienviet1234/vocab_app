@@ -11,6 +11,8 @@ import { classProgress, unitStatusOf, unitsOf } from './homeworkProgress.js'
 import { webPushSender, type PushSender } from './push.js'
 import { reminderText, remindersDue } from '../utils/homeworkRules.js'
 import { PHOTO_FULL_KEEP_DAYS, photoStage } from '../utils/evidenceRules.js'
+import { SelfWork } from '../models/SelfStudy.js'
+import { selfPhotoStage } from '../utils/promiseRules.js'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -77,6 +79,7 @@ export async function sendDueReminders(now = new Date(), sender: PushSender | nu
  * Hand-in photos after grading (evidenceRules.ts photoStage): 60 days after grading the full
  * photo is replaced by its small evidence copy; once 180 days after handing in have passed too,
  * the photos go (score, comment and text stay). Grading again starts the 60 days again.
+ * Work students handed in on their own follows the same rule (promiseRules.ts selfPhotoStage).
  */
 export async function applyPhotoRetention(now = new Date()): Promise<{ shrunk: number; deleted: number }> {
   const graded = new Date(now.getTime() - PHOTO_FULL_KEEP_DAYS * DAY)
@@ -91,18 +94,34 @@ export async function applyPhotoRetention(now = new Date()): Promise<{ shrunk: n
       if (!cleared) continue
       deleted += (await SubmissionPhoto.deleteMany({ _id: { $in: s.photoIds } })).deletedCount
     } else if (stage === 'shrink') {
-      const photos = await SubmissionPhoto.find({ _id: { $in: s.photoIds }, shrunkAt: null, 'evidence.size': { $gt: 0 } }, 'evidence').lean()
-      for (const p of photos) {
-        const e = p.evidence!
-        const done = await SubmissionPhoto.updateOne(
-          { _id: p._id, shrunkAt: null },
-          { $set: { data: e.data, mime: e.mime, size: e.size, evidence: null, shrunkAt: now } },
-        )
-        shrunk += done.modifiedCount
-      }
+      shrunk += await shrinkPhotos(s.photoIds, now)
     }
   }
+  const works = await SelfWork.find({ submittedAt: { $lte: graded }, 'photoIds.0': { $exists: true } }, 'photoIds submittedAt reviewedAt').lean()
+  for (const w of works) {
+    const stage = selfPhotoStage(w, now)
+    if (stage === 'delete') {
+      // Only if it was not reviewed (again) meanwhile.
+      const cleared = await SelfWork.findOneAndUpdate({ _id: w._id, reviewedAt: w.reviewedAt ?? null }, { $set: { photoIds: [], photosDeletedAt: now } })
+      if (cleared) deleted += (await SubmissionPhoto.deleteMany({ _id: { $in: w.photoIds } })).deletedCount
+    } else if (stage === 'shrink') shrunk += await shrinkPhotos(w.photoIds, now)
+  }
   return { shrunk, deleted }
+}
+
+/** Full photos → their small evidence copies. Returns how many changed. */
+async function shrinkPhotos(photoIds: readonly Types.ObjectId[], now: Date): Promise<number> {
+  let shrunk = 0
+  const photos = await SubmissionPhoto.find({ _id: { $in: photoIds }, shrunkAt: null, 'evidence.size': { $gt: 0 } }, 'evidence').lean()
+  for (const p of photos) {
+    const e = p.evidence!
+    const done = await SubmissionPhoto.updateOne(
+      { _id: p._id, shrunkAt: null },
+      { $set: { data: e.data, mime: e.mime, size: e.size, evidence: null, shrunkAt: now } },
+    )
+    shrunk += done.modifiedCount
+  }
+  return shrunk
 }
 
 const EVERY = 5 * 60 * 1000

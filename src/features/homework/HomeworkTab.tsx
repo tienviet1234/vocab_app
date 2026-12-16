@@ -24,6 +24,7 @@ import { POINTS } from '../../../server/src/utils/pointsRules'
 import { isSortable, posBoxesOf } from '../../../server/src/utils/posSortRules'
 import { TONE, URGENCY } from './homeworkStyles'
 import { HomeworkTv } from './HomeworkTv'
+import { SelfStudyCard } from '@/features/self/TeacherSelfStudy'
 import { useNow } from './useNow'
 
 /**
@@ -70,6 +71,7 @@ export function HomeworkTab({ cls }: { cls: TeacherClassDetail }) {
   return (
     <div className="space-y-5">
       <FollowUpCard classId={cls.id} onOpenDay={(d) => { setDate(d); setGrading(null) }} />
+      <SelfStudyCard classId={cls.id} />
       <DayPicker days={days.data ?? []} selected={date} today={today} onSelect={(d) => { setDate(d); setGrading(null) }} countOf={(d) => d.classCount} />
       {tv && board.data && <HomeworkTv board={board.data} updatedAt={board.dataUpdatedAt} onExit={() => setTv(false)} />}
       <GiveCard

@@ -14,6 +14,7 @@ import { RECORD_PERIODS, WEEKDAY_LABELS, clockLabel, inCenterZone, sessionTimeLa
 import { formatScore } from '@/business/homeworkView'
 import { RecordTests } from '@/features/tests/RecordTests'
 import { RecordWeeks } from '@/features/teacher/WeeklyCheck'
+import { RecordSelfStudy } from '@/features/self/RecordSelfStudy'
 
 /**
  * Teacher › class › student: "Hồ sơ học tập" (đợt 13 bước 2) — every session down to each
@@ -128,6 +129,11 @@ function RecordBody({ r, classId, days, setDays, refreshing }: { r: StudentRecor
       <Card className="space-y-3">
         <h2 className="text-lg font-black" style={{ color: C.ink }}>⏱️ Bài kiểm tra ({r.tests.length})</h2>
         {r.tests.length ? <RecordTests tests={r.tests} /> : <Empty>Lớp chưa có bài kiểm tra nào mở trong thời gian này.</Empty>}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-lg font-black" style={{ color: C.ink }}>🌱 Em tự học ({r.promise.goals.length + r.selfWorks.length})</h2>
+        <RecordSelfStudy promise={r.promise} works={r.selfWorks} today={r.period.to} />
       </Card>
 
       <Card className="space-y-3">

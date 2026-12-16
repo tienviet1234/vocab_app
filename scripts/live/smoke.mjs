@@ -3,7 +3,7 @@
 // typing (never printed, never saved, never sent anywhere but the app's own sign-up).
 //
 // What it creates: 2 test teacher accounts, 3 test student accounts, 2 classes named
-// "[THỬ] …", 4 words, 1 homework, a few answers / ⭐ / boxes (the class yard reads them, writes nothing). Every password is random and
+// "[THỬ] …", 4 words, 1 homework, 1 promise, 1 self-made hand-in (text, no photo), a few answers / ⭐ / boxes (the class yard reads them, writes nothing). Every password is random and
 // kept only in memory, so nobody can sign in to these accounts afterwards. At the end the
 // students are taken out of the classes and both classes are CLOSED (the app has no
 // "delete class"). Real classes and real students are never read or touched.
@@ -142,6 +142,10 @@ try {
     ['not signed in → class yard of A', await call('GET', `/classes/${A.id}/yard`, null)],
     ['another teacher → weekly check of A', await call('GET', `/classes/${A.id}/weekly-checks`, tB)],
     ['student → weekly check of own class', await call('GET', `/classes/${A.id}/weekly-checks`, an.token)],
+    ['another teacher → promises of A', await call('GET', `/classes/${A.id}/goals`, tB)],
+    ['student of another class → promises of A', await call('GET', `/classes/${A.id}/goals`, chi.token)],
+    ['another teacher → self-made work of A', await call('GET', `/classes/${A.id}/self-works`, tB)],
+    ['student of another class → hand in work to A', await call('POST', `/classes/${A.id}/self-works`, chi.token, { clientId: answerId(), title: 'x', text: 'x', photos: [] })],
   ]
   for (const [name, r] of refusals) check(`4 refused: ${name}`, isNo(r.status), String(r.status))
 
@@ -187,6 +191,30 @@ try {
   check('11d leaderboard switched off: students see an empty yard, the teacher still sees everyone',
     isOk(switched.status) && offStudent.data?.on === false && offStudent.data?.kids.length === 0 && offTeacher.data?.kids.length === 2,
     `${switched.status}/${offStudent.data?.kids?.length}/${offTeacher.data?.kids?.length}`)
+  // Em tự học (13.5): own promises + work handed in without being asked. No ⭐, no boxes.
+  const starsBefore = (await call('GET', '/me/points', an.token)).data?.total
+  const promised = await call('POST', `/classes/${A.id}/goals`, an.token, { clientId: answerId(), kind: 'listenDay', lessonDate: today, to: today })
+  const goalId = promised.data?.goals?.[0]?.id
+  const seenByTeacher = (await call('GET', `/classes/${A.id}/goals`, tA)).data?.students ?? []
+  const seenByBinh = (await call('GET', `/classes/${A.id}/goals`, binh.token)).data?.goals ?? []
+  check('11f a student makes a promise: the teacher sees it, a classmate does not',
+    promised.status === 201 && !!goalId && seenByTeacher.length === 1 && seenByTeacher[0].studentId === an.id && seenByBinh.length === 0, `${promised.status}`)
+  const stolen = await call('PATCH', `/goals/${goalId}`, binh.token, { stopped: true })
+  const teacherStops = await call('PATCH', `/goals/${goalId}`, tA, { stopped: true })
+  check('11g nobody else can stop that promise (classmate, teacher)', isNo(stolen.status) && isNo(teacherStops.status), `${stolen.status}/${teacherStops.status}`)
+  const workBody = { clientId: answerId(), title: 'Đặt câu (thử)', text: 'The cat is on the book.', photos: [] }
+  const work = await call('POST', `/classes/${A.id}/self-works`, an.token, workBody)
+  await call('POST', `/classes/${A.id}/self-works`, an.token, workBody)
+  const waiting = (await call('GET', `/classes/${A.id}/self-works`, tA)).data?.items ?? []
+  check('11h work handed in without being asked (sent twice = once): the teacher sees it', work.status === 201 && waiting.length === 1 && waiting[0].text === workBody.text, `${work.status}, ${waiting.length} bài`)
+  const notHers = await call('PUT', `/self-works/${work.data?.id}/review`, tB, { score: 1, comment: 'x' })
+  const ownScore = await call('PUT', `/self-works/${work.data?.id}/review`, an.token, { score: 10, comment: 'x' })
+  const looked = await call('PUT', `/self-works/${work.data?.id}/review`, tA, { score: 9.5, comment: 'Chăm quá! (thử)' })
+  const mine = (await call('GET', `/classes/${A.id}/self-works`, an.token)).data?.items?.[0]
+  check('11i only the class teacher can score it, the student sees the score',
+    isNo(notHers.status) && isNo(ownScore.status) && looked.status === 200 && mine?.score === 9.5, `${notHers.status}/${ownScore.status}/${looked.status}`)
+  const starsAfter = (await call('GET', '/me/points', an.token)).data?.total
+  check('11j no ⭐ from promises or self-made work', starsBefore === starsAfter, `${starsBefore} → ${starsAfter}`)
   await call('DELETE', `/classes/${A.id}/students/${binh.id}`, tA)
   check('12 removed from the class: keeps every ⭐ (homework bonus too)', (await call('GET', '/me/points', binh.token)).data.total === binhPts)
   check('13 …and cannot open the class any more', isNo((await call('GET', `/classes/${A.id}`, binh.token)).status))
@@ -230,6 +258,8 @@ try {
       && !!(await s.locator(`[data-testid="yard-kid"][data-kid="${an.id}"]`).getAttribute('data-bubble')))
   await s.goto(`${BASE}/app/classes/${B.id}`)
   check('20 opening the other class: refused with a way home', await s.getByTestId('page-error').waitFor({ timeout: 20_000 }).then(() => true, () => false))
+  await s.goto(`${BASE}/app/classes/${A.id}/self-work`)
+  check('20e self-made work page: the hand-in with its score', await s.getByTestId('my-self-work').getByText('9,5 điểm').waitFor({ timeout: 20_000 }).then(() => true, () => false))
   const parent = await page()
   await parent.goto(`${BASE}/phieu/${reportToken}`)
   check('20b a parent opens the link on a phone, no login', await parent.getByTestId('report-stars').waitFor({ timeout: 20_000 }).then(() => true, () => false)

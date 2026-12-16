@@ -20,6 +20,7 @@ import { useSpeech } from '@/lib/speech'
 import { DailyGoalCard } from '@/features/points/DailyGoalCard'
 import { ClassHomework } from '@/features/homework/StudentHomework'
 import { ClassTests } from '@/features/tests/ClassTests'
+import { PromiseCard } from '@/features/self/PromiseCard'
 import { AnimIcon } from '@/components/AnimIcon'
 
 /** Student: today's review, the teacher's words of each lesson day, and their own notebook. */
@@ -67,6 +68,7 @@ export function StudentClassPage() {
       <ClassTests classId={id} />
       <ClassHomework classId={id} />
       <DailyGoalCard classId={id} leaderboardOn={cls.data?.leaderboardOn !== false} />
+      <PromiseCard classId={id} days={days.data ?? []} canListen={speech.available} />
       <ReviewCard classId={id} data={progress.data} error={progress.isError ? errorMessage(progress.error) : null} />
 
       <div className="flex flex-wrap gap-2">

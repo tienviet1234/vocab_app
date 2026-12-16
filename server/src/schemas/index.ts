@@ -6,6 +6,7 @@ import { IMAGE_MAX_BASE64 } from '../utils/imageRules.js'
 import { HOMEWORK_KINDS, HOMEWORK_LIMITS } from '../utils/homeworkRules.js'
 import { EVIDENCE_PHOTO_MAX_BYTES } from '../utils/evidenceRules.js'
 import { TEST_KINDS, TEST_LIMITS } from '../utils/testRules.js'
+import { GOAL_KINDS } from '../utils/promiseRules.js'
 
 /** Device clock (ms) of an answer — checked again by evidenceRules.clientAnsweredAt. */
 const deviceTime = z.number().finite().optional()
@@ -220,6 +221,26 @@ export const submissionPhotoBody = z.object({
 })
 export const handInBody = z.object({ text: z.string().max(HOMEWORK_LIMITS.text, 'Bài viết dài quá.').optional() })
 export const gradeBody = z.object({ score: z.number(), comment: z.string().max(HOMEWORK_LIMITS.comment).optional() })
+// ─── "Em tự học" (utils/promiseRules.ts) ─────────────────────────────────────
+/** Made on the device: the same tap sent twice is one goal / one hand-in. */
+const clientId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/, 'Mã không hợp lệ.')
+export const goalCreateBody = z.object({
+  clientId,
+  kind: z.enum(GOAL_KINDS),
+  from: lessonDate.optional(),
+  to: lessonDate,
+  perDay: z.number().int().optional(),
+  lessonDate: lessonDate.optional(),
+})
+export const goalStopBody = z.object({ stopped: z.literal(true) })
+export const selfWorkBody = z.object({
+  clientId,
+  title: z.string().max(200),
+  text: z.string().max(HOMEWORK_LIMITS.text, 'Bài viết dài quá.').default(''),
+  photos: z.array(submissionPhotoBody).max(HOMEWORK_LIMITS.photos, `Mỗi bài tối đa ${HOMEWORK_LIMITS.photos} ảnh.`).default([]),
+})
+/** `score` null = the teacher only looked / commented. */
+export const selfReviewBody = z.object({ score: z.number().nullable(), comment: z.string().max(HOMEWORK_LIMITS.comment).default('') })
 export const photoQuery = z.object({ s: z.string().max(64) })
 export const pushSubscribeBody = z.object({
   endpoint: z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'Địa chỉ không hợp lệ.'),

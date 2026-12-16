@@ -23,6 +23,8 @@ export function createApp(clientOrigin: string, trustProxyHops = 1) {
     origin: (origin, cb) => cb(null, !origin || allowed.includes(origin)),
     credentials: true,
   }))
+  // A self-made hand-in comes in one request: up to 3 photos with their evidence copies (~1.5 MB).
+  app.use(/^\/api\/classes\/[a-f\d]{24}\/self-works$/i, express.json({ limit: '2mb' }))
   app.use(express.json({ limit: '1mb' }))
   app.use(cookieParser())
 

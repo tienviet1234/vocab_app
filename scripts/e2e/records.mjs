@@ -119,9 +119,9 @@ try {
   const wb = XLSX.readFile(file)
   const rows = (name) => XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' })
   const answersSheet = rows('Từng câu trả lời')
-  check('A7 Excel: 8 sheets, every answer (with "dok"), both hand-ins, the log',
+  check('A7 Excel: 10 sheets, every answer (with "dok"), both hand-ins, the log',
     /^Ho-so-Le-Minh-An-/.test(download.suggestedFilename())
-    && JSON.stringify(wb.SheetNames) === JSON.stringify(['Tổng quan', 'Buổi học', 'Từng câu trả lời', 'Bài tập', 'Bài kiểm tra', 'Từ em tự soạn', 'Nhật ký', 'Từng tuần'])
+    && JSON.stringify(wb.SheetNames) === JSON.stringify(['Tổng quan', 'Buổi học', 'Từng câu trả lời', 'Bài tập', 'Bài kiểm tra', 'Từ em tự soạn', 'Nhật ký', 'Từng tuần', 'Lời hứa của em', 'Bài tự nộp'])
     && answersSheet.length === 4 && answersSheet.some((r) => r.includes('dok') && r.includes('Sai'))
     && rows('Bài tập')[1].includes(2) && rows('Nhật ký').length >= 5,
     `${download.suggestedFilename()} · ${answersSheet.length - 1} answers`)

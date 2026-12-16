@@ -241,37 +241,49 @@ try {
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
     return p
   }
+  // A slow moment on this machine or the network must not throw away the rest of the run: one page
+  // gets a second try, said out loud. Slow twice = the run stops and names the page.
+  const visit = async (p, url) => {
+    for (let tries = 1; ; tries++) {
+      const from = Date.now()
+      try { await p.goto(url, { timeout: 45_000 }); return } catch (err) {
+        const where = url.replace(BASE, '').replace(/^\/phieu\/.*/, '/phieu/…')
+        if (tries === 2) throw new Error(`page ${where} did not open twice: ${String(err?.message ?? err).split('\n')[0]}`)
+        console.log(`INFO  page ${where} did not open in ${Math.round((Date.now() - from) / 1000)}s, trying once more`)
+      }
+    }
+  }
   const s = await page()
-  await s.goto(`${BASE}/login`)
+  await visit(s, `${BASE}/login`)
   await s.getByLabel('Tên đăng nhập hoặc email').fill(an.username)
   await s.getByLabel('Mật khẩu').fill(sPass)
   await s.getByRole('button', { name: 'Đăng nhập' }).click()
   check('17 the student signs in on the real site and sees the class', await s.getByText(`[THỬ] Kiểm tra`).first().waitFor({ timeout: 30_000 }).then(() => true, () => false))
-  await s.goto(`${BASE}/app/boxes`)
+  await visit(s, `${BASE}/app/boxes`)
   check('18 boxes page: the collection by sets', await s.getByTestId('set-vuon-nho').waitFor({ timeout: 20_000 }).then(() => true, () => false))
-  await s.goto(`${BASE}/app/classes/${A.id}/leaderboard`)
+  await visit(s, `${BASE}/app/classes/${A.id}/leaderboard`)
   check('19 leaderboard page opens', await s.getByRole('heading', { name: '🏆 Bảng thi đua' }).waitFor({ timeout: 20_000 }).then(() => true, () => false))
-  await s.goto(`${BASE}/app/classes/${A.id}/yard`)
+  await visit(s, `${BASE}/app/classes/${A.id}/yard`)
   const yardShown = await s.getByTestId('yard-kid').nth(1).waitFor({ timeout: 20_000 }).then(() => true, () => false)
   check('19b class yard page: both children walk in the yard, my own tag says "(em)", my good news is on',
     yardShown && (await s.getByTestId('yard-kid').count()) === 2 && await s.getByTestId('yard').getByText('An (thử) (em)').isVisible()
       && !!(await s.locator(`[data-testid="yard-kid"][data-kid="${an.id}"]`).getAttribute('data-bubble')))
-  await s.goto(`${BASE}/app/classes/${B.id}`)
+  await visit(s, `${BASE}/app/classes/${B.id}`)
   check('20 opening the other class: refused with a way home', await s.getByTestId('page-error').waitFor({ timeout: 20_000 }).then(() => true, () => false))
-  await s.goto(`${BASE}/app/classes/${A.id}/self-work`)
+  await visit(s, `${BASE}/app/classes/${A.id}/self-work`)
   check('20e self-made work page: the hand-in with its score', await s.getByTestId('my-self-work').getByText('9,5 điểm').waitFor({ timeout: 20_000 }).then(() => true, () => false))
   const parent = await page()
-  await parent.goto(`${BASE}/phieu/${reportToken}`)
+  await visit(parent, `${BASE}/phieu/${reportToken}`)
   check('20b a parent opens the link on a phone, no login', await parent.getByTestId('report-stars').waitFor({ timeout: 20_000 }).then(() => true, () => false)
     && !(await parent.getByTestId('report-words').count()))
   const tv = await (await browser.newContext({ locale: 'vi-VN', viewport: { width: 1920, height: 1080 } })).newPage()
   tv.on('pageerror', (e) => errors.push(String(e)))
-  await tv.goto(`${BASE}/login`)
+  await visit(tv, `${BASE}/login`)
   await tv.getByLabel('Tên đăng nhập hoặc email').fill(`kiemtra.a.${stamp}@example.com`)
   await tv.getByLabel('Mật khẩu').fill(tPass)
   await tv.getByRole('button', { name: 'Đăng nhập' }).click()
   await tv.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 })
-  await tv.goto(`${BASE}/app/classes/${A.id}/yard?tv=1`)
+  await visit(tv, `${BASE}/app/classes/${A.id}/yard?tv=1`)
   check('20d the teacher puts the class yard on the TV: full screen, both children',
     await tv.getByTestId('tv-yard').getByTestId('yard-kid').nth(1).waitFor({ timeout: 20_000 }).then(() => true, () => false)
       && (await tv.getByTestId('tv-yard').getByTestId('yard-kid').count()) === 2)

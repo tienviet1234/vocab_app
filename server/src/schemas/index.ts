@@ -163,6 +163,7 @@ export const activityLogQuery = z.object({
 export const studentRecordQuery = z.object({ days: z.enum(['7', '14', '30', '90', '180']).default('30') })
 export const studentAnswersQuery = z.object({ from: z.string().regex(/^\d{10,14}$/), to: z.string().regex(/^\d{10,14}$/) })
 export const monitoringQuery = z.object({ days: z.enum(['7', '14', '30']).default('14') })
+export const weeklyChecksQuery = z.object({ week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })
 
 // ─── Parents' progress report (utils/reportRules.ts) ─────────────────────────
 const reportDays = z.coerce.number().refine(isReportPeriod, 'Chọn 7, 14 hoặc 30 ngày.')

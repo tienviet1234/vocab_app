@@ -5,6 +5,7 @@
 import { ACTIVITY_INFO, WEEKDAY_LABELS, clockLabel, inCenterZone, sessionTimeLabel, type StudySession } from '../../server/src/utils/recordRules'
 import { ATTEMPT_STATUS_LABEL, TEST_KIND_LABEL } from '../../server/src/utils/testRules'
 import type { AnswerRow, ActivityLine, RecordHomework, StudentRecord } from '@/lib/recordService'
+import { weeklySheetRows } from './weeklyView'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -212,6 +213,7 @@ export function recordSheets(r: StudentRecord, answers: readonly AnswerRow[], no
     { name: 'Bài kiểm tra', rows: tests, widths: [24, 36, 16, 16, 10, 8, 18, 18, 12] },
     { name: 'Từ em tự soạn', rows: notebook, widths: [17, 20, 30, 12, 26] },
     { name: 'Nhật ký', rows: log, widths: [17, 26, 24, 80] },
+    { name: 'Từng tuần', rows: weeklySheetRows(r.weeks ?? []), widths: [14, 12, 11, 8, 12, 12, 10, 18, 11, 18, 10, 80] },
   ]
 }
 

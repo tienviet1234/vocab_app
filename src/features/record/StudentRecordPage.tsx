@@ -13,6 +13,7 @@ import {
 import { RECORD_PERIODS, WEEKDAY_LABELS, clockLabel, inCenterZone, sessionTimeLabel, type RecordPeriod, type StudySession } from '../../../server/src/utils/recordRules'
 import { formatScore } from '@/business/homeworkView'
 import { RecordTests } from '@/features/tests/RecordTests'
+import { RecordWeeks } from '@/features/teacher/WeeklyCheck'
 
 /**
  * Teacher › class › student: "Hồ sơ học tập" (đợt 13 bước 2) — every session down to each
@@ -111,6 +112,12 @@ function RecordBody({ r, classId, days, setDays, refreshing }: { r: StudentRecor
         <h2 className="text-lg font-black" style={{ color: C.ink }}>📖 Các buổi học ({r.sessions.length})</h2>
         <p className="text-sm font-semibold" style={{ color: C.muted }}>1 buổi = các câu trả lời liền nhau (nghỉ quá 10 phút là buổi mới). Bấm "Xem từng câu" để thấy em trả lời gì.</p>
         {r.sessions.length ? <Sessions sessions={r.sessions} classId={classId} studentId={r.student.id} /> : <Empty>Em chưa học trong app trong thời gian này.</Empty>}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-lg font-black" style={{ color: C.ink }}>📉 Kiểm tra từng tuần ({r.weeks.length})</h2>
+        <p className="text-sm font-semibold" style={{ color: C.muted }}>App chụp số liệu mỗi sáng thứ Hai, so với tuần trước. Chỉ cô thấy.</p>
+        <RecordWeeks weeks={r.weeks} />
       </Card>
 
       <Card className="space-y-3">

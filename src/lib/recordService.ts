@@ -2,6 +2,7 @@ import type { TeacherAttempt, TestInfo } from './testService'
 import { api } from './api'
 import type { RecordPeriod, RecordSummary, StudySession } from '../../server/src/utils/recordRules'
 import type { HomeworkKind, HomeworkState } from '../../server/src/utils/homeworkRules'
+import type { RecordWeek } from '@/business/weeklyView'
 
 export interface ActivityLine {
   id: string
@@ -54,6 +55,8 @@ export interface StudentRecord {
   tests: (TestInfo & { attempt: TeacherAttempt | null })[]
   notebook: { word: string; meaning: string; kind: string; date: string; at: string }[]
   activity: ActivityLine[]
+  /** Weekly checks of the student in this class, newest first (weeklyRules.ts). */
+  weeks: RecordWeek[]
 }
 
 /** One answer (server/src/services/studentRecord.ts AnswerRow). */

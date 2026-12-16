@@ -140,6 +140,8 @@ try {
     ['another teacher → class yard of A', await call('GET', `/classes/${A.id}/yard`, tB)],
     ['student of another class → class yard of A', await call('GET', `/classes/${A.id}/yard`, chi.token)],
     ['not signed in → class yard of A', await call('GET', `/classes/${A.id}/yard`, null)],
+    ['another teacher → weekly check of A', await call('GET', `/classes/${A.id}/weekly-checks`, tB)],
+    ['student → weekly check of own class', await call('GET', `/classes/${A.id}/weekly-checks`, an.token)],
   ]
   for (const [name, r] of refusals) check(`4 refused: ${name}`, isNo(r.status), String(r.status))
 
@@ -175,6 +177,9 @@ try {
   check("11c class yard: today's good news — An studied 4 words + opened a box, Bình handed in on time",
     anKid?.facts.wordsToday === 4 && anKid?.facts.boxMascotId === opened.data?.mascotId && binhKid?.facts.homeworkOnTime >= 1,
     JSON.stringify({ an: anKid?.facts, binh: binhKid?.facts }))
+  // Weekly check (13.4): the class teacher opens it; children who arrived today are not in last week's.
+  const weekly = await call('GET', `/classes/${A.id}/weekly-checks`, tA)
+  check('11e weekly check: the teacher opens it, children who joined today are not in last week', weekly.status === 200 && Array.isArray(weekly.data?.rows) && weekly.data.rows.length === 0, `${weekly.status}`)
   const switched = await call('PUT', `/classes/${A.id}`, tA, { leaderboardOn: false })
   const offStudent = await call('GET', `/classes/${A.id}/yard`, an.token)
   const offTeacher = await call('GET', `/classes/${A.id}/yard`, tA)

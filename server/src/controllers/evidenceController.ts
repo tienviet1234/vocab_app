@@ -17,6 +17,9 @@ import { loadAnswerRows, loadRecordEvents } from '../services/studentRecord.js'
 import { Test, TestAttempt } from '../models/Test.js'
 import { attemptViewForTeacher, testView, type AttemptLean, type TestLean } from './testController.js'
 import type { AuthRequest } from '../middleware/auth.js'
+import { WeeklyCheck } from '../models/WeeklyCheck.js'
+import { weekLabel } from '../utils/weeklyRules.js'
+import { WEEKS_LISTED } from './weeklyController.js'
 
 const PAGE_MAX = 200
 
@@ -102,6 +105,8 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
     Test.find({ classId: ctx.cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(w.fromMs) } }).sort({ opensAt: 1 }).limit(200).lean() as unknown as Promise<TestLean[]>,
   ])
   const attempts = (await TestAttempt.find({ studentId, testId: { $in: tests.map((t) => t._id) } }).lean()) as unknown as AttemptLean[]
+  // Every weekly check of the student in this class (not only the period: it is a short list).
+  const weekly = await WeeklyCheck.find({ classId: ctx.cls._id, studentId }).sort({ week: -1 }).limit(WEEKS_LISTED).lean()
   const attemptOf = new Map(attempts.map((a) => [String(a.testId), a]))
   const { statuses } = await classProgress(ctx.cls, assignments, [studentId])
   const subOf = new Map(subs.map((s) => [String(s.assignmentId), s]))
@@ -134,6 +139,7 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
       const a = attemptOf.get(String(t._id))
       return { ...testView(t, now.getTime()), attempt: a ? attemptViewForTeacher(a, now.getTime()) : null }
     }),
+    weeks: weekly.map((c) => ({ week: c.week, label: weekLabel(c.week), stats: c.stats, prev: c.prev, reasons: c.reasons, takenAt: c.createdAt })),
     notebook: notebook.map((v) => ({ word: v.word, meaning: v.meaning ?? '', kind: v.kind, date: v.date, at: v.createdAt })),
     activity: lines.map((l) => ({
       id: String(l._id), at: l.createdAt, action: l.action, label: ACTIVITY_LABEL[l.action], actorRole: l.actorRole,

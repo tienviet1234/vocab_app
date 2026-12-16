@@ -9,13 +9,14 @@ import { homeworkService } from '@/lib/homeworkService'
 import { followUpBadge } from '@/business/homeworkView'
 import { useSubmit } from '@/lib/useSubmit'
 import { useAuthStore } from '@/store/authStore'
+import { SlippingBadge } from './WeeklyCheck'
 
 /** "🔔 2 em cần nhắc bài tập" on the class card (nothing when nobody). */
 function FollowUpBadge({ classId }: { classId: string }) {
   const q = useQuery({ queryKey: ['homework-followups', classId], queryFn: () => homeworkService.followUps(classId) })
   const text = followUpBadge(q.data?.students.length ?? 0)
   if (!text) return null
-  return <div className="mt-2 inline-block rounded-full px-3 py-1 text-sm font-extrabold" style={{ background: C.sunSoft, color: C.ink }} data-testid="followup-badge">{text}</div>
+  return <div className="mr-2 mt-2 inline-block rounded-full px-3 py-1 text-sm font-extrabold" style={{ background: C.sunSoft, color: C.ink }} data-testid="followup-badge">{text}</div>
 }
 
 export function TeacherHome() {
@@ -57,6 +58,7 @@ export function TeacherHome() {
                     {c.studentCount} học sinh{c.archived ? ' · Đã đóng' : ''}
                   </div>
                   <FollowUpBadge classId={c.id} />
+                  <SlippingBadge classId={c.id} />
                 </div>
                 <div className="rounded-xl px-3 py-1.5 text-center" style={{ background: C.brandSoft }}>
                   <div className="text-[10px] font-bold uppercase" style={{ color: C.muted }}>Mã lớp</div>

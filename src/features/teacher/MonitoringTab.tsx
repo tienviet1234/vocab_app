@@ -8,6 +8,7 @@ import { monitoringService, type Monitoring, type MonitoringRange } from '@/lib/
 import { shortDayLabel } from '@/business/lessonDays'
 import { lastStudiedLabel, nudgeOrder, nudgeReason, percent, INACTIVE_DAYS } from '@/business/monitoringView'
 import { KIND_INFO, STUDENT_KINDS } from '@/lib/vocabService'
+import { WeeklyCheckCard } from './WeeklyCheck'
 
 type Row = Monitoring['students'][number]
 type Cell = Row['cells'][number]
@@ -30,6 +31,9 @@ export function MonitoringTab({ classId }: { classId: string }) {
 
   return (
     <div className="space-y-5">
+      {/* Above the period buttons: they do not change it. */}
+      <WeeklyCheckCard classId={classId} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-semibold" style={{ color: C.muted }}>Số liệu học trên app của từng em. Bảng tự cập nhật mỗi lần mở.</p>
         <div className="flex gap-1" role="radiogroup" aria-label="Khoảng thời gian">

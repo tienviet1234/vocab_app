@@ -22,6 +22,7 @@ import * as evidence from '../controllers/evidenceController.js'
 import * as tests from '../controllers/testController.js'
 import * as family from '../controllers/familyController.js'
 import * as yard from '../controllers/yardController.js'
+import * as weekly from '../controllers/weeklyController.js'
 import {
   classCreateBody, classStudentParams, classUpdateBody, idParams, joinBody, joinCodeParams,
   loginBody, registerTeacherBody, resetPasswordBody,
@@ -29,7 +30,7 @@ import {
   groupCreateBody, groupListQuery, groupUpdateBody, groupWordParams, groupWordsBody, posSortAnswerBody, posSortItemsQuery, speedRoundBody, dailyGoalBody, wordImageBody, wordImageQuery, emojiFillBody,
   assignmentListQuery, assignmentCreateBody, assignmentBundleBody, reportPreviewQuery, reportCreateBody, reportTokenParams, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
-  dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, studentRecordQuery, studentAnswersQuery, monitoringQuery,
+  dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, studentRecordQuery, studentAnswersQuery, monitoringQuery, weeklyChecksQuery,
   testCreateBody, testUpdateBody, testAnswerParams, testAnswerBody,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -186,3 +187,4 @@ apiRouter.delete('/push-subscriptions', authenticate, validate({ query: pushUnsu
 
 // Teacher monitoring (own class only, checked in the controller).
 apiRouter.get('/classes/:id/monitoring', authenticate, requireRole('teacher'), validate({ params: idParams, query: monitoringQuery }), monitoring.classMonitoring)
+apiRouter.get('/classes/:id/weekly-checks', authenticate, requireRole('teacher'), validate({ params: idParams, query: weeklyChecksQuery }), weekly.classWeeklyChecks)

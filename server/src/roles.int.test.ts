@@ -151,6 +151,7 @@ const READS: Row[] = [
   { name: 'submission photo, bad signature', method: 'get', path: () => `/submission-photos/${id.pA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
   { name: 'word picture, bad signature', method: 'get', path: () => `/word-images/${id.wA}`, query: () => ({ s: 'x'.repeat(20) }), want: T('no', 'no', 'no', 'no', 'no') },
   { name: 'monitoring A', method: 'get', path: () => `/classes/${id.A}/monitoring`, want: T('ok', 'no', 'no', 'no', 'no') },
+  { name: 'weekly check A', method: 'get', path: () => `/classes/${id.A}/weekly-checks`, want: T('ok', 'no', 'no', 'no', 'no') },
   { name: 'push key', method: 'get', path: () => '/push-key', want: T('ok', 'ok', 'ok', 'ok', 'ok') },
   { name: 'tests of A', method: 'get', path: () => `/classes/${id.A}/tests`, want: T('ok', 'no', 'ok', 'no', 'no') },
   { name: 'results of test A', method: 'get', path: () => `/tests/${id.testA}/results`, want: T('ok', 'no', 'no', 'no', 'no') },

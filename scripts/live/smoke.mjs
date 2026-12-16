@@ -3,7 +3,7 @@
 // typing (never printed, never saved, never sent anywhere but the app's own sign-up).
 //
 // What it creates: 2 test teacher accounts, 3 test student accounts, 2 classes named
-// "[THỬ] …", 4 words, 1 homework, a few answers / ⭐ / boxes. Every password is random and
+// "[THỬ] …", 4 words, 1 homework, a few answers / ⭐ / boxes (the class yard reads them, writes nothing). Every password is random and
 // kept only in memory, so nobody can sign in to these accounts afterwards. At the end the
 // students are taken out of the classes and both classes are CLOSED (the app has no
 // "delete class"). Real classes and real students are never read or touched.
@@ -137,6 +137,9 @@ try {
     ['student → parents report', await call('POST', `/classes/${A.id}/progress-reports`, an.token, { studentIds: [an.id], days: 7, sections: ['stars'] })],
     ['student → reset a classmate password', await call('PUT', `/classes/${A.id}/students/${binh.id}/password`, an.token, { password: 'abcdef' })],
     ['not signed in → class A', await call('GET', `/classes/${A.id}`, null)],
+    ['another teacher → class yard of A', await call('GET', `/classes/${A.id}/yard`, tB)],
+    ['student of another class → class yard of A', await call('GET', `/classes/${A.id}/yard`, chi.token)],
+    ['not signed in → class yard of A', await call('GET', `/classes/${A.id}/yard`, null)],
   ]
   for (const [name, r] of refusals) check(`4 refused: ${name}`, isNo(r.status), String(r.status))
 
@@ -161,6 +164,24 @@ try {
   const board = (await call('GET', `/classes/${A.id}/leaderboard`, tA)).data.students
   check('10 the leaderboard lists both students', board.length === 2)
   check('11 nothing past due → nobody to follow up', (await call('GET', `/classes/${A.id}/homework-followups`, tA)).data?.students.length === 0)
+  // Sân lớp (16/12): today's good news only, short names, follows the leaderboard switch.
+  const yardT = await call('GET', `/classes/${A.id}/yard`, tA)
+  const yardKids = yardT.data?.kids ?? []
+  const yardText = JSON.stringify(yardT.body ?? {})
+  const anKid = yardKids.find((k) => k.id === an.id), binhKid = yardKids.find((k) => k.id === binh.id)
+  check('11b class yard: both children with short names only (no login name, no ⭐ / rank / score)',
+    yardT.status === 200 && yardKids.length === 2 && anKid?.shortName === 'An (thử)'
+      && !yardText.includes(an.username) && !yardText.includes('Em An') && !/"(total|rank|points|stars|score)"/.test(yardText), `${yardT.status}, ${yardKids.length} em`)
+  check("11c class yard: today's good news — An studied 4 words + opened a box, Bình handed in on time",
+    anKid?.facts.wordsToday === 4 && anKid?.facts.boxMascotId === opened.data?.mascotId && binhKid?.facts.homeworkOnTime >= 1,
+    JSON.stringify({ an: anKid?.facts, binh: binhKid?.facts }))
+  const switched = await call('PUT', `/classes/${A.id}`, tA, { leaderboardOn: false })
+  const offStudent = await call('GET', `/classes/${A.id}/yard`, an.token)
+  const offTeacher = await call('GET', `/classes/${A.id}/yard`, tA)
+  await call('PUT', `/classes/${A.id}`, tA, { leaderboardOn: true })
+  check('11d leaderboard switched off: students see an empty yard, the teacher still sees everyone',
+    isOk(switched.status) && offStudent.data?.on === false && offStudent.data?.kids.length === 0 && offTeacher.data?.kids.length === 2,
+    `${switched.status}/${offStudent.data?.kids?.length}/${offTeacher.data?.kids?.length}`)
   await call('DELETE', `/classes/${A.id}/students/${binh.id}`, tA)
   check('12 removed from the class: keeps every ⭐ (homework bonus too)', (await call('GET', '/me/points', binh.token)).data.total === binhPts)
   check('13 …and cannot open the class any more', isNo((await call('GET', `/classes/${A.id}`, binh.token)).status))
@@ -197,12 +218,28 @@ try {
   check('18 boxes page: the collection by sets', await s.getByTestId('set-vuon-nho').waitFor({ timeout: 20_000 }).then(() => true, () => false))
   await s.goto(`${BASE}/app/classes/${A.id}/leaderboard`)
   check('19 leaderboard page opens', await s.getByRole('heading', { name: '🏆 Bảng thi đua' }).waitFor({ timeout: 20_000 }).then(() => true, () => false))
+  await s.goto(`${BASE}/app/classes/${A.id}/yard`)
+  const yardShown = await s.getByTestId('yard-kid').nth(1).waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  check('19b class yard page: both children walk in the yard, my own tag says "(em)", my good news is on',
+    yardShown && (await s.getByTestId('yard-kid').count()) === 2 && await s.getByTestId('yard').getByText('An (thử) (em)').isVisible()
+      && !!(await s.locator(`[data-testid="yard-kid"][data-kid="${an.id}"]`).getAttribute('data-bubble')))
   await s.goto(`${BASE}/app/classes/${B.id}`)
   check('20 opening the other class: refused with a way home', await s.getByTestId('page-error').waitFor({ timeout: 20_000 }).then(() => true, () => false))
   const parent = await page()
   await parent.goto(`${BASE}/phieu/${reportToken}`)
   check('20b a parent opens the link on a phone, no login', await parent.getByTestId('report-stars').waitFor({ timeout: 20_000 }).then(() => true, () => false)
     && !(await parent.getByTestId('report-words').count()))
+  const tv = await (await browser.newContext({ locale: 'vi-VN', viewport: { width: 1920, height: 1080 } })).newPage()
+  tv.on('pageerror', (e) => errors.push(String(e)))
+  await tv.goto(`${BASE}/login`)
+  await tv.getByLabel('Tên đăng nhập hoặc email').fill(`kiemtra.a.${stamp}@example.com`)
+  await tv.getByLabel('Mật khẩu').fill(tPass)
+  await tv.getByRole('button', { name: 'Đăng nhập' }).click()
+  await tv.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 })
+  await tv.goto(`${BASE}/app/classes/${A.id}/yard?tv=1`)
+  check('20d the teacher puts the class yard on the TV: full screen, both children',
+    await tv.getByTestId('tv-yard').getByTestId('yard-kid').nth(1).waitFor({ timeout: 20_000 }).then(() => true, () => false)
+      && (await tv.getByTestId('tv-yard').getByTestId('yard-kid').count()) === 2)
   await call('DELETE', `/progress-reports/${report.data[0].id}`, tA)
   check('20c taken back: the link stops at once', (await call('GET', `/shared-reports/${reportToken}`, null)).status === 410)
   check('21 no errors in the pages', errors.length === 0, errors.slice(0, 2).join(' | '))

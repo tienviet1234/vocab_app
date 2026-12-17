@@ -134,6 +134,12 @@ export function describeActivity(line: Pick<ActivityLine, 'action' | 'details'>)
       return `"${str(d.title)}" (${str(d.questionCount)} câu, ${str(d.minutes)} phút)`
     case 'test.start':
       return `"${str(d.title)}" · ${str(d.questions)} câu · hết giờ lúc ${dateTimeLabel(str(d.deadline))}`
+    case 'test.roomStart':
+      return `"${d.title}" · ${d.joined} em trong phòng`
+    case 'test.letIn':
+      return `"${d.title}"`
+    case 'test.check':
+      return `"${d.title}" · ${d.result === 'knows' ? 'em thuộc' : 'em chưa thuộc'}`
     case 'test.finish':
       return `"${str(d.title)}" · đúng ${str(d.correct)}/${str(d.total)} · ${scoreText(d.score)}/10`
     default:

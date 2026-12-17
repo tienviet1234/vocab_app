@@ -7,3 +7,5 @@ dist-e2e
 .impeccable/review
 .impeccable/mocks
 .impeccable/build
+
+scripts/guide/guide-data.json

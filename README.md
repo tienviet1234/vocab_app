@@ -64,4 +64,6 @@ dừng giữa chừng, trông như lỗi app (đã gặp 02/12).
 | 14c | Sân lớp: linh vật cả lớp đi lại, lời khen app tự viết (không chat, chỉ tin vui, tên 2 chữ), chiếu TV + trong app · dòng điều khoản dưới nút đăng ký | ✅ |
 | 13.4 | Kiểm tra tự động mỗi tuần: sáng thứ Hai chụp số liệu tuần từng em, so với tuần trước, báo cô em nào "đang tụt" và vì sao (chỉ cô thấy); bản chụp giữ làm bằng chứng, có trong hồ sơ + Excel | ✅ |
 | 13.5 | Em tự học: em tự đặt lời hứa (mỗi ngày ôn N từ / nghe & gõ hết 1 buổi), app tự đánh dấu từng ngày, huy hiệu "🔥 Giữ lời hứa N ngày"; em tự nộp bài cô không giao (ảnh / viết), cô xem, chấm nếu muốn; không cộng ⭐; có trong hồ sơ + Excel | ✅ |
+| 14.1 | Kiểm tra tại lớp: cô chiếu mã đổi mỗi 30 giây, em quét → chọn tên → con vật bí mật → phòng chờ, cô bấm bắt đầu cho cả lớp | ✅ |
+| 14.2 | Theo dõi trực tiếp khi em làm bài + khung "Nên hỏi lại" (đoán từ cách làm, kèm từ để cô hỏi miệng) | ✅ |
 | sau | Ai cầm máy (phụ huynh/học sinh) | ⏸️ |

@@ -14,7 +14,7 @@ import { Assignment, Submission } from '../models/Homework.js'
 import { classProgress } from '../services/homeworkProgress.js'
 import { KIND_NAME } from '../services/progressReport.js'
 import { loadAnswerRows, loadRecordEvents } from '../services/studentRecord.js'
-import { Test, TestAttempt } from '../models/Test.js'
+import { TEST_RAN, Test, TestAttempt } from '../models/Test.js'
 import { attemptViewForTeacher, testView, type AttemptLean, type TestLean } from './testController.js'
 import type { AuthRequest } from '../middleware/auth.js'
 import { WeeklyCheck } from '../models/WeeklyCheck.js'
@@ -104,7 +104,7 @@ export const studentRecord = asyncHandler(async (req: Request, res: Response) =>
     VocabWord.find({ classId: ctx.cls._id, scope: 'student', studentId, createdBy: studentId, createdAt: { $gte: new Date(w.fromMs) } }, 'word meaning kind date createdAt').sort({ createdAt: 1 }).lean(),
     ActivityLog.find({ classId: ctx.cls._id, studentId, createdAt: { $gte: new Date(w.fromMs) } }).sort({ createdAt: -1 }).limit(500).lean(),
     // Timed tests open at some point in the period (not the ones still to come).
-    Test.find({ classId: ctx.cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(w.fromMs) } }).sort({ opensAt: 1 }).limit(200).lean() as unknown as Promise<TestLean[]>,
+    Test.find({ ...TEST_RAN, classId: ctx.cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(w.fromMs) } }).sort({ opensAt: 1 }).limit(200).lean() as unknown as Promise<TestLean[]>,
   ])
   const attempts = (await TestAttempt.find({ studentId, testId: { $in: tests.map((t) => t._id) } }).lean()) as unknown as AttemptLean[]
   // Every weekly check of the student in this class (not only the period: it is a short list).

@@ -8,6 +8,9 @@ import { errorMessage } from '@/lib/api'
 import { testService, type Attempt, type StudentTest } from '@/lib/testService'
 import { useSubmit } from '@/lib/useSubmit'
 import { dateTimeLabel } from '@/business/recordView'
+import { useAuthStore } from '@/store/authStore'
+import { isRushing } from '../../../server/src/utils/askAgainRules'
+import { usePresence, useScreenAwake } from './usePresence'
 import { countdownText, handInWarning, isHurry, kindsText, msLeftOf, nextUnanswered, scoreText, statusLabel } from '@/business/testView'
 import { useNow } from '@/features/homework/useNow'
 import { AnimIcon, Confetti } from '@/components/AnimIcon'
@@ -17,7 +20,9 @@ import { TEST_KIND_LABEL } from '../../../server/src/utils/testRules'
 /** Student › one timed test: rules → one question at a time against the server's clock → score. */
 export function TestPage() {
   const { id = '', testId = '' } = useParams()
-  const list = useQuery({ queryKey: ['my-tests', id], queryFn: () => testService.forStudent(id) })
+  const list = useQuery({ queryKey: ['my-tests', id], queryFn: () => testService.forStudent(id),
+    // In the waiting room: the teacher's "Bắt đầu" is noticed within 3 seconds.
+    refetchInterval: (q) => { const x = q.state.data?.items.find((i) => i.id === testId); return x?.room && x.joined && !x.roomStartedAt && x.state === 'open' ? 3000 : false } })
   const t = list.data?.items.find((x) => x.id === testId)
   const [attempt, setAttemptState] = useState<Attempt | null>(null)
   const receivedAt = useRef(0)
@@ -40,7 +45,7 @@ export function TestPage() {
   return (
     <div className="mx-auto max-w-xl space-y-4">
       {back}
-      {!attempt ? <Intro t={t} onStarted={setAttempt} />
+      {!attempt ? (t.room && t.state === 'open' ? <Waiting t={t} onStarted={setAttempt} /> : <Intro t={t} onStarted={setAttempt} />)
         : attempt.finished ? <Result a={attempt} classId={id} />
           : <Quiz a={attempt} receivedAt={receivedAt.current} setAttempt={setAttempt} classId={id} />}
     </div>
@@ -76,11 +81,47 @@ function Intro({ t, onStarted }: { t: StudentTest; onStarted: (a: Attempt) => vo
                 <li>🤫 Chưa biết đúng sai ngay. Cô mở đáp án sau khi bài đóng ({dateTimeLabel(t.closesAt)}).</li>
                 <li>⏰ Hết giờ thì bài tự nộp. Câu bỏ trống tính sai.</li>
                 <li>📶 Lỡ tắt máy / mất mạng: mở lại là làm tiếp, giờ vẫn chạy.</li>
+                <li>👀 Ở yên trong bài nhé: cô thấy được khi em rời màn hình.</li>
               </ul>
               {error && <Alert>{error}</Alert>}
               <Btn size="lg" hop className="min-h-14 w-full" onClick={start} disabled={busy}>{busy ? 'Đang soạn đề...' : <><AnimIcon name="rocket" size={30} />Bắt đầu</>}</Btn>
             </>
           )}
+    </Card></div>
+  )
+}
+
+/** A test in class: the child is in (or still has to scan) and waits; the paper opens by itself when the teacher starts. */
+function Waiting({ t, onStarted }: { t: StudentTest; onStarted: (a: Attempt) => void }) {
+  const name = useAuthStore((s) => s.user?.name ?? '')
+  const { run, busy, error } = useSubmit()
+  const go = useCallback(() => void run(async () => { onStarted(await testService.start(t.id)) }), [run, onStarted, t.id])
+  const ready = t.joined && !!t.roomStartedAt
+  useScreenAwake(t.joined)
+  useEffect(() => { if (ready) go() }, [ready, go])
+  if (!t.joined) {
+    return (
+      <Card className="space-y-4 text-center">
+        <AnimIcon name="lock" size={72} className="mx-auto block" />
+        <h1 className="text-2xl font-black" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{t.title}</h1>
+        <p className="font-bold" style={{ color: C.ink }}>Bài này làm tại lớp. Em quét mã cô chiếu trên bảng để vào.</p>
+        <Link to="/thi" className="block"><Btn size="lg" className="w-full">📷 Quét mã trên bảng</Btn></Link>
+      </Card>
+    )
+  }
+  return (
+    <div data-testid="test-waiting"><Card className="space-y-4 text-center">
+      <AnimIcon name={ready ? 'rocket' : 'clock'} size={84} play="loop" className="mx-auto block" />
+      <h1 className="text-2xl font-black" style={{ color: C.ink }}>{ready ? 'Bắt đầu!' : `${name}, em đã vào phòng`}</h1>
+      <p className="font-bold" style={{ color: C.brand, overflowWrap: 'anywhere' }}>{t.title} · {t.questionCount} câu · {t.minutes} phút</p>
+      {error ? <><Alert>{error}</Alert><Btn size="lg" className="w-full" onClick={go} disabled={busy}>Thử lại</Btn></>
+        : <p className="text-lg font-extrabold" style={{ color: C.ink }} role="status">{ready ? 'Đang soạn đề cho em...' : 'Đợi cô bấm bắt đầu. Bài sẽ tự mở.'}</p>}
+      <ul className="space-y-2 rounded-2xl p-4 text-left text-base font-semibold" style={{ background: C.bg, color: C.ink }}>
+        <li>🔒 Chọn xong bấm <b>Chốt</b>. Chốt rồi không đổi được.</li>
+        <li>🎲 Đề mỗi bạn một khác, nhìn bài bạn không giúp được em.</li>
+        <li>👀 Ở yên trong bài nhé: cô thấy được khi em rời màn hình.</li>
+        <li>⏰ Hết giờ thì bài tự nộp. Câu bỏ trống tính sai.</li>
+      </ul>
     </Card></div>
   )
 }
@@ -100,6 +141,10 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
   const lastAutoFinish = useRef(0)
   const q = a.questions[index]
   const unanswered = a.questions.filter((x) => !x.answered).length
+  const name = useAuthStore((s) => s.user?.name ?? '')
+  const [lastMs, setLastMs] = useState<number[]>([])
+  usePresence(a.id, index)
+  useScreenAwake(true)
 
   useEffect(() => { shownAt.current = Date.now(); setChoice(''); setSaveError(null) }, [index])
 
@@ -135,7 +180,9 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
     if (!given || saving || msLeft <= 0) return
     setSaving(true); setSaveError(null)
     try {
-      const fresh = await testService.answer(a.id, index, given, Date.now() - shownAt.current)
+      const spent = Date.now() - shownAt.current
+      const fresh = await testService.answer(a.id, index, given, spent)
+      setLastMs((xs) => [...xs.slice(-2), spent])
       setAttempt(fresh)
       const after = fresh.questions.findIndex((x, i) => i > index && !x.answered)
       const next = after >= 0 ? after : nextUnanswered(fresh.questions)
@@ -151,7 +198,8 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
   const hurry = isHurry(msLeft)
 
   return (
-    <div className="space-y-4" data-testid="test-quiz">
+    // No copying into / translating by another app: text cannot be selected, the browser is asked not to translate.
+    <div className="notranslate space-y-4 select-none" translate="no" onContextMenu={(e) => e.preventDefault()} onCopy={(e) => e.preventDefault()} data-testid="test-quiz">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-sm" style={{ background: hurry ? C.coralSoft : C.white, border: `2px solid ${hurry ? C.coral : C.line}` }}>
         <span className="font-extrabold" style={{ color: C.ink }}>Câu {index + 1}/{a.total}</span>
         <span className="flex items-center gap-1.5 text-[28px] leading-none font-black tabular-nums" style={{ color: hurry ? C.danger : C.brand }} role="timer" aria-live={hurry ? 'polite' : 'off'} data-testid="test-countdown">
@@ -159,6 +207,9 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
         </span>
         <span className="text-sm font-bold" style={{ color: C.muted }}>Đã chốt {a.answered}/{a.total}</span>
       </div>
+
+      {/* Whose paper this is: the teacher walking past sees a swapped phone at once. */}
+      <div className="text-center text-sm font-extrabold" style={{ color: C.muted }} data-testid="test-who">Bài của {name}</div>
 
       <nav className="flex flex-wrap gap-1.5" aria-label="Các câu">
         {a.questions.map((x, i) => (
@@ -184,6 +235,7 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
               <input
                 value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Từ tiếng Anh em gõ" lang="en" maxLength={60}
                 autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus
+                onPaste={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}
                 className="w-full rounded-2xl px-4 py-3 text-2xl font-bold outline-none focus:ring-4"
                 style={{ border: `2px solid ${C.line}`, color: C.ink, background: C.white }}
               />
@@ -202,6 +254,7 @@ function Quiz({ a, receivedAt, setAttempt, classId }: { a: Attempt; receivedAt: 
               </div>
             )}
             {saveError && <Alert>{saveError}</Alert>}
+            {isRushing(lastMs) && <Alert kind="info">🐢 Từ từ thôi, em đọc kỹ câu hỏi rồi hãy chọn nhé.</Alert>}
             <Btn type="submit" size="lg" className="min-h-14 w-full" disabled={!choice.trim() || saving || msLeft <= 0}>
               {saving ? 'Đang lưu...' : <><AnimIcon name="lock" size={28} play="still" ink={C.white} />Chốt câu này →</>}
             </Btn>

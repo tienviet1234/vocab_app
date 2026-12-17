@@ -8,6 +8,8 @@ export interface IRefreshToken extends Document {
   revokedAt?: Date
   /** Set when rotated: the token may be used again until then (its reply may have been lost). */
   graceUntil?: Date
+  /** A login that must end (from the board's code, no card): renewing it never goes past this. */
+  endsAt?: Date
 }
 
 const RefreshTokenSchema = new Schema<IRefreshToken>(
@@ -17,6 +19,7 @@ const RefreshTokenSchema = new Schema<IRefreshToken>(
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date },
     graceUntil: { type: Date },
+    endsAt: { type: Date },
   },
   { timestamps: true },
 )

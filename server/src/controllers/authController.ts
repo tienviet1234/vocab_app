@@ -10,23 +10,28 @@ import { REFRESH_GRACE_MS, loginLookup, normalizeEmail, passwordProblem, refresh
 import type { AuthRequest } from '../middleware/auth.js'
 
 const COOKIE = 'vocab_rt'
-const cookieOptions = () => ({
+const REFRESH_MS = env.REFRESH_DAYS * 24 * 60 * 60 * 1000
+/** How long a login made now may be renewed: the usual days, or less when it must end at `endsAt`. */
+const lifeMs = (endsAt?: Date) => Math.min(REFRESH_MS, endsAt ? Math.max(0, endsAt.getTime() - Date.now()) : REFRESH_MS)
+const cookieOptions = (endsAt?: Date) => ({
   httpOnly: true,
   secure: env.isProd,
   // Frontend (Vercel) and API (Render) are different sites in production.
   sameSite: (env.isProd ? 'none' : 'lax') as 'none' | 'lax',
   path: '/api/auth',
-  maxAge: env.REFRESH_DAYS * 24 * 60 * 60 * 1000,
+  maxAge: lifeMs(endsAt),
 })
 
-export async function issueSession(res: Response, user: Pick<IUser, 'name' | 'role' | 'email' | 'username'> & { _id: unknown }) {
+/** `endsAt`: a short login (roomRules.ROOM_SESSION_MS) that renewing cannot make longer. */
+export async function issueSession(res: Response, user: Pick<IUser, 'name' | 'role' | 'email' | 'username'> & { _id: unknown }, endsAt?: Date) {
   const token = newRefreshToken()
   await RefreshToken.create({
     userId: user._id,
     tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + env.REFRESH_DAYS * 24 * 60 * 60 * 1000),
+    expiresAt: new Date(Date.now() + lifeMs(endsAt)),
+    ...(endsAt ? { endsAt } : {}),
   })
-  res.cookie(COOKIE, token, cookieOptions())
+  res.cookie(COOKIE, token, cookieOptions(endsAt))
   return { accessToken: signAccessToken({ sub: String(user._id), role: user.role }), user: publicUser(user) }
 }
 
@@ -81,7 +86,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
   }
   const user = await User.findById(record.userId)
   if (!user || !user.isActive) { unauthorized(res, 'Tài khoản không còn hoạt động.'); return }
-  ok(res, await issueSession(res, user))
+  ok(res, await issueSession(res, user, record.endsAt))
 })
 
 /** DELETE /api/auth/sessions — logout. */

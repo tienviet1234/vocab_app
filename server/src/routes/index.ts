@@ -20,6 +20,7 @@ import * as push from '../controllers/pushController.js'
 import * as reports from '../controllers/reportController.js'
 import * as evidence from '../controllers/evidenceController.js'
 import * as tests from '../controllers/testController.js'
+import * as room from '../controllers/testRoomController.js'
 import * as family from '../controllers/familyController.js'
 import * as yard from '../controllers/yardController.js'
 import * as weekly from '../controllers/weeklyController.js'
@@ -32,7 +33,8 @@ import {
   assignmentListQuery, assignmentCreateBody, assignmentBundleBody, reportPreviewQuery, reportCreateBody, reportTokenParams, assignmentUpdateBody, boardQuery, submissionPhotoBody, handInBody, gradeBody, photoQuery,
   pushSubscribeBody, pushUnsubscribeQuery, avatarFrameBody,
   dictionaryFillBody, dictionaryQuery, vocabCreateBody, vocabDaysQuery, vocabListQuery, vocabUpdateBody, studyItemsQuery, reviewBody, activityLogQuery, studentRecordQuery, studentAnswersQuery, monitoringQuery, weeklyChecksQuery,
-  testCreateBody, testUpdateBody, testAnswerParams, testAnswerBody,
+  testCreateBody, testUpdateBody, testAnswerParams, testAnswerBody, testStartBody, testPresenceBody, testCheckBody,
+  roomCodeBody, roomTicketBody, roomLoginBody, roomLetInBody,
   goalCreateBody, goalStopBody, selfWorkBody, selfReviewBody,
 } from '../schemas/index.js'
 import { loginAttemptKey } from '../utils/accountRules.js'
@@ -55,6 +57,12 @@ const failedLoginPerAccountLimiter = rateLimit({
 // A parent's link has no account behind it: keep guessing pointless (the token is 144 random bits anyway).
 const sharedReportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: tooFast })
 const joinPreviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: tooFast })
+
+// A 6-digit code that lives a minute: only WRONG ones are counted (a whole class scans from one wifi).
+const wrongRoomCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 60, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+  message: { success: false, code: 'RATE_LIMIT', message: 'Nhập sai mã quá nhiều lần. Em nhờ cô nhé.' },
+})
 
 export const apiRouter = Router()
 
@@ -157,7 +165,16 @@ apiRouter.post('/classes/:id/tests', authenticate, requireRole('teacher'), valid
 apiRouter.get('/tests/:id/results', authenticate, requireRole('teacher'), validate({ params: idParams }), tests.testResults)
 apiRouter.patch('/tests/:id', authenticate, requireRole('teacher'), validate({ params: idParams, body: testUpdateBody }), tests.updateTest)
 apiRouter.delete('/tests/:id', authenticate, requireRole('teacher'), validate({ params: idParams }), tests.deleteTest)
-apiRouter.post('/tests/:id/attempts', authenticate, requireRole('student'), validate({ params: idParams }), tests.startAttempt)
+apiRouter.post('/tests/:id/attempts', authenticate, requireRole('student'), validate({ params: idParams, body: testStartBody }), tests.startAttempt)
+apiRouter.put('/tests/:id/students/:studentId/check', authenticate, requireRole('teacher'), validate({ params: classStudentParams, body: testCheckBody }), tests.checkAttempt)
+apiRouter.post('/test-attempts/:id/presence', authenticate, requireRole('student'), validate({ params: idParams, body: testPresenceBody }), tests.presence)
+// "📺 Kiểm tra tại lớp" (utils/roomRules.ts): a code that changes every 30 s, a waiting room, one start for all.
+apiRouter.get('/tests/:id/room', authenticate, requireRole('teacher'), validate({ params: idParams }), room.roomBoard)
+apiRouter.post('/tests/:id/room-start', authenticate, requireRole('teacher'), validate({ params: idParams }), room.startRoom)
+apiRouter.post('/tests/:id/room-entries', authenticate, requireRole('teacher'), validate({ params: idParams, body: roomLetInBody }), room.letIn)
+apiRouter.post('/room-codes', wrongRoomCodeLimiter, validate({ body: roomCodeBody }), room.openTicket)
+apiRouter.post('/room-entries', authenticate, requireRole('student'), validate({ body: roomTicketBody }), room.joinRoom)
+apiRouter.post('/auth/room-sessions', validate({ body: roomLoginBody }), room.roomLogin)
 apiRouter.get('/test-attempts/:id', authenticate, requireRole('student'), validate({ params: idParams }), tests.getAttempt)
 apiRouter.put('/test-attempts/:id/answers/:index', authenticate, requireRole('student'), validate({ params: testAnswerParams, body: testAnswerBody }), tests.answerQuestion)
 apiRouter.post('/test-attempts/:id/finish', authenticate, requireRole('student'), validate({ params: idParams }), tests.finishAttempt)

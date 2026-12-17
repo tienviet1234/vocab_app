@@ -15,7 +15,7 @@ export function ClassTests({ classId }: { classId: string }) {
   if (q.isError) return <Alert>{errorMessage(q.error, 'Không tải được bài kiểm tra.')}</Alert>
   if (!q.data?.items.length) return null
   const tests = sortStudentTests(q.data.items)
-  const now = tests.filter((t) => ['start', 'resume'].includes(studentTestCard(t).kind))
+  const now = tests.filter((t) => ['start', 'scan', 'resume'].includes(studentTestCard(t).kind))
   return (
     <section className="space-y-3 rounded-[28px] p-5" style={{ background: now.length ? C.coralSoft : C.brandSoft }} aria-labelledby="class-tests" data-testid="class-tests">
       <h2 id="class-tests" className="flex items-center gap-2 text-xl font-black" style={{ color: C.ink }}>
@@ -40,10 +40,11 @@ function TestItem({ t, classId }: { t: StudentTest; classId: string }) {
       <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="font-extrabold" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{t.title}</div>
-          <div className="text-sm" style={{ color: C.muted }}>{t.questionCount} câu · {t.minutes} phút · đóng {dateTimeLabel(t.closesAt)}</div>
+          <div className="text-sm" style={{ color: C.muted }}>{t.questionCount} câu · {t.minutes} phút{t.room ? ' · làm tại lớp' : ` · đóng ${dateTimeLabel(t.closesAt)}`}</div>
           <Chip tone={card.tone}>{card.label}</Chip>
         </div>
         {card.kind === 'start' ? <Link to={to} className="shrink-0 self-start sm:self-center"><Btn hop>Làm bài</Btn></Link>
+          : card.kind === 'scan' ? <Link to="/thi" className="shrink-0 self-start sm:self-center"><Btn hop>📷 Quét mã</Btn></Link>
           : card.kind === 'resume' ? <Link to={to} className="shrink-0 self-start sm:self-center"><Btn hop>Làm tiếp</Btn></Link>
             : card.kind === 'result' ? <Link to={to} className="shrink-0 self-start sm:self-center"><Btn size="sm" kind="ghost">Xem lại</Btn></Link>
               : null}

@@ -39,7 +39,8 @@ export function LoginPage() {
         <Btn type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'Đang đăng nhập...' : 'Đăng nhập'}</Btn>
       </form>
       <div className="space-y-2 border-t pt-4 text-center text-sm" style={{ borderColor: C.line, color: C.muted }}>
-        <p>Có thẻ đăng nhập? Mở camera, quét mã trên thẻ.</p>
+        <p>Có thẻ đăng nhập, hoặc cô đang chiếu mã kiểm tra?</p>
+        <Link to="/thi" className="block"><Btn kind="soft" className="w-full">📷 Quét mã ngay tại đây</Btn></Link>
         <p>Học sinh mới? <Link to="/join" className="font-extrabold" style={{ color: C.brand }}>Phụ huynh đăng ký bằng mã lớp</Link></p>
         <p>Quên mật khẩu? Nhờ cô giáo đặt lại trong lớp.</p>
         <p><Link to="/register" className="font-bold" style={{ color: C.muted }}>Giáo viên đăng ký tài khoản</Link></p>

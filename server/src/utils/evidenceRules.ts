@@ -92,6 +92,7 @@ export const ACTIVITY_ACTIONS = [
   'goal.create', 'goal.stop', 'selfWork.handIn', 'selfWork.review',
   'report.create', 'report.revoke',
   'test.create', 'test.update', 'test.close', 'test.delete', 'test.start', 'test.finish',
+  'test.roomStart', 'test.letIn', 'test.check',
 ] as const
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number]
 
@@ -125,6 +126,9 @@ export const ACTIVITY_LABEL: Record<ActivityAction, string> = {
   'test.delete': 'Xóa bài kiểm tra',
   'test.start': 'Em bắt đầu làm bài kiểm tra',
   'test.finish': 'Em nộp bài kiểm tra',
+  'test.roomStart': 'Bắt đầu kiểm tra tại lớp',
+  'test.letIn': 'Cô cho em vào phòng kiểm tra',
+  'test.check': 'Cô hỏi lại em sau bài kiểm tra',
 }
 
 type Changes = Record<string, { from: unknown; to: unknown }>

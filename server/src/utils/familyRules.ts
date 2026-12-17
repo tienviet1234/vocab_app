@@ -32,9 +32,9 @@ export function pictureLockMinutes(g: PictureGuard, now: number): number {
 }
 
 /** After a wrong animal: one more fail; the 5th rests the card for 15 minutes and starts the count again. */
-export function afterWrongPicture(g: PictureGuard, now: number): { pictureFails: number; pictureLockedUntil: Date | null } {
+export function afterWrongPicture(g: PictureGuard, now: number, maxFails: number = PICTURE_MAX_FAILS): { pictureFails: number; pictureLockedUntil: Date | null } {
   const fails = (g.pictureFails ?? 0) + 1
-  return fails >= PICTURE_MAX_FAILS
+  return fails >= maxFails
     ? { pictureFails: 0, pictureLockedUntil: new Date(now + PICTURE_LOCK_MS) }
     : { pictureFails: fails, pictureLockedUntil: null }
 }

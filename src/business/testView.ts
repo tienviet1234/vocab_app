@@ -4,7 +4,8 @@
  */
 import { ATTEMPT_STATUS_LABEL, TEST_KIND_LABEL, type AttemptStatus, type TestWindowState } from '../../server/src/utils/testRules'
 import { dateTimeLabel, dayLabel } from './recordView'
-import type { StudentTest, TestInfo, TestResults } from '@/lib/testService'
+import { LIVE_LABEL } from '../../server/src/utils/roomRules'
+import type { Live, RoomBoard, StudentTest, TestInfo, TestResults } from '@/lib/testService'
 
 /** "09:05" left; "1:02:03" past an hour; never negative. */
 export function countdownText(msLeft: number): string {
@@ -90,7 +91,7 @@ export function testResultSheets(r: TestResults, now = Date.now()): { name: stri
     ['Từ', datesText(t.dates)],
     ['Số câu · thời gian', `${t.questionCount} câu · ${t.minutes} phút`],
     ['Kiểu câu', kindsText(t.kinds)],
-    ['Mở → đóng', windowText(t) + (t.closedEarlyAt ? ' (cô đóng sớm)' : '')],
+    ['Mở → đóng', hoursText(t) + (t.closedEarlyAt ? ' (cô đóng sớm)' : '')],
     ['Xuất lúc', dateTimeLabel(now)],
     [],
     ['Đã làm xong', `${sum.done}/${sum.students} em`],
@@ -130,22 +131,45 @@ export const msLeftOf = (deadline: string | number, serverNow: number, receivedA
 
 export type StudentTestCard =
   | { kind: 'start'; label: string; tone: Tone }
+  | { kind: 'scan'; label: string; tone: Tone }
   | { kind: 'resume'; label: string; tone: Tone }
   | { kind: 'result'; label: string; tone: Tone }
   | { kind: 'soon'; label: string; tone: Tone }
   | { kind: 'missed'; label: string; tone: Tone }
 /** What the student's card says and offers for one test. */
-export function studentTestCard(t: Pick<StudentTest, 'state' | 'status' | 'score' | 'opensAt'>): StudentTestCard {
+export function studentTestCard(t: Pick<StudentTest, 'state' | 'status' | 'score' | 'opensAt'> & Partial<Pick<StudentTest, 'room' | 'joined' | 'roomStartedAt'>>): StudentTestCard {
   if (t.status === 'running') return { kind: 'resume', label: 'Đang làm dở', tone: 'warn' }
   if (t.status === 'finished' || t.status === 'timedOut') return { kind: 'result', label: `${scoreText(t.score)}/10${t.status === 'timedOut' ? ' · hết giờ' : ''}`, tone: 'good' }
   if (t.state === 'notOpen') return { kind: 'soon', label: `Mở lúc ${dateTimeLabel(t.opensAt)}`, tone: 'wait' }
   if (t.state === 'closed') return { kind: 'missed', label: 'Em chưa làm — bài đã đóng', tone: 'muted' }
+  if (t.room && !t.joined) return { kind: 'scan', label: 'Quét mã cô chiếu trên bảng để vào', tone: 'bad' }
+  if (t.room && !t.roomStartedAt) return { kind: 'start', label: 'Em đã vào phòng, đợi cô bắt đầu', tone: 'wait' }
   return { kind: 'start', label: 'Chưa làm', tone: 'bad' }
 }
 /** Order on the card: to do now first, then coming, then done, then missed. */
-const CARD_ORDER: Record<StudentTestCard['kind'], number> = { resume: 0, start: 1, soon: 2, result: 3, missed: 4 }
+const CARD_ORDER: Record<StudentTestCard['kind'], number> = { resume: 0, start: 1, scan: 1, soon: 2, result: 3, missed: 4 }
 export const sortStudentTests = <T extends Pick<StudentTest, 'state' | 'status' | 'score' | 'opensAt' | 'closesAt'>>(tests: readonly T[]) =>
   [...tests].sort((a, b) => CARD_ORDER[studentTestCard(a).kind] - CARD_ORDER[studentTestCard(b).kind] || new Date(a.closesAt).getTime() - new Date(b.closesAt).getTime())
+
+const LIVE_TONE: Record<Live['state'], Tone> = { absent: 'muted', notStarted: 'muted', waiting: 'wait', working: 'wait', away: 'bad', offline: 'warn', stuck: 'warn', done: 'good' }
+/** What a student is doing right now: "Rời màn hình 25 giây" (`now` = the server's clock). */
+export function liveChip(live: Live, now: number): { tone: Tone; text: string } {
+  const label = LIVE_LABEL[live.state]
+  return { tone: LIVE_TONE[live.state], text: live.since == null ? label : `${label} ${durationText((now - live.since) / 1000)}` }
+}
+/** For the board: who is in, who is not, who has handed in. */
+export function roomCounts(students: RoomBoard['students']) {
+  return {
+    all: students.length, joined: students.filter((s) => s.joined), missing: students.filter((s) => !s.joined),
+    done: students.filter((s) => s.live.state === 'done').length,
+  }
+}
+/** Asked before "Bắt đầu": who is still outside loses time, not the test. */
+export const startRoomText = (joined: number, missing: number) =>
+  missing ? `Bắt đầu cho ${joined} em? Còn ${missing} em chưa vào: vẫn quét mã vào sau được, nhưng còn ít giờ hơn.` : `Đủ cả ${joined} em. Bắt đầu nhé?`
+/** Hours of a test as the lists show them; a room's hours are the teacher's "Bắt đầu". */
+export const hoursText = (t: Pick<TestInfo, 'opensAt' | 'closesAt' | 'room' | 'roomStartedAt' | 'state'>) =>
+  !t.room ? windowText(t) : t.roomStartedAt ? windowText({ opensAt: t.roomStartedAt, closesAt: t.closesAt }) : t.state === 'closed' ? 'Cô chưa bấm bắt đầu' : 'Đang chờ cô bấm bắt đầu'
 
 /** "Còn 2 câu chưa trả lời — câu bỏ trống tính sai." for the hand-in confirm. */
 export function handInWarning(unanswered: number): string {

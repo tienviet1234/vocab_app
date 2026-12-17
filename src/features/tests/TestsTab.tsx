@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Btn, Card, Field, Spinner } from '@/components/ui'
 import { C } from '@/constants/colors'
@@ -7,12 +7,12 @@ import { errorMessage } from '@/lib/api'
 import { downloadWorkbook } from '@/lib/excelFile'
 import { useSubmit } from '@/lib/useSubmit'
 import { vocabService } from '@/lib/vocabService'
-import { testService, type TeacherAttempt, type TeacherTest } from '@/lib/testService'
+import { testService, type CheckResult, type ResultRow as Row, type TeacherTest, type TestResults } from '@/lib/testService'
 import type { TeacherClassDetail } from '@/lib/services'
 import { dayLabel, dateTimeLabel } from '@/business/recordView'
 import {
-  STATUS_TONE, WINDOW_LABEL, datesText, defaultWindow, durationText, fromLocalInput, kindsText, resultSummary, scoreText, statusLabel,
-  testFileName, testResultSheets, toLocalInput, windowText, type Tone,
+  STATUS_TONE, WINDOW_LABEL, datesText, defaultWindow, durationText, fromLocalInput, hoursText, kindsText, liveChip, resultSummary, scoreText, statusLabel,
+  testFileName, testResultSheets, toLocalInput, type Tone,
 } from '@/business/testView'
 import { TEST_KINDS, TEST_KIND_LABEL, TEST_LIMITS, type TestKind, type TestWindowState } from '../../../server/src/utils/testRules'
 
@@ -30,7 +30,8 @@ export const Chip = ({ tone, children }: { tone: Tone; children: string }) => (
 
 /** Teacher › class › "⏱️ Kiểm tra": set a timed test, watch who is doing it, results down to each answer. */
 export function TestsTab({ cls }: { cls: TeacherClassDetail }) {
-  const list = useQuery({ queryKey: ['tests', cls.id], queryFn: () => testService.forTeacher(cls.id), refetchInterval: 20_000 })
+  const list = useQuery({ queryKey: ['tests', cls.id], queryFn: () => testService.forTeacher(cls.id),
+    refetchInterval: (q) => (q.state.data?.items.some((t) => t.state === 'open') ? 5_000 : 20_000) })
   return (
     <div className="space-y-5">
       <NewTestCard classId={cls.id} />
@@ -49,6 +50,7 @@ export function TestsTab({ cls }: { cls: TeacherClassDetail }) {
 }
 
 function NewTestCard({ classId }: { classId: string }) {
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const days = useQuery({ queryKey: ['vocab-days', classId], queryFn: () => vocabService.days(classId) })
   const withWords = useMemo(() => (days.data ?? []).filter((d) => d.classCount > 0).sort((a, b) => (a.date < b.date ? 1 : -1)), [days.data])
@@ -57,7 +59,7 @@ function NewTestCard({ classId }: { classId: string }) {
   const [questionCount, setQuestionCount] = useState(10)
   const [minutes, setMinutes] = useState(10)
   const [kinds, setKinds] = useState<TestKind[]>([...TEST_KINDS])
-  const [mode, setMode] = useState<'inClass' | 'atHome' | 'custom'>('inClass')
+  const [mode, setMode] = useState<'inClass' | 'atHome' | 'custom' | 'room'>('inClass')
   const [opens, setOpens] = useState(() => toLocalInput(Date.now()))
   const [closes, setCloses] = useState(() => toLocalInput(defaultWindow(Date.now(), 'inClass', 10).closesAt))
   const [done, setDone] = useState<string | null>(null)
@@ -77,6 +79,15 @@ function NewTestCard({ classId }: { classId: string }) {
     const opensAt = fromLocalInput(opens)
     const closesAt = fromLocalInput(closes)
     const name = title.trim() || `Kiểm tra ${dates.length ? dates.map(dayLabel).join(', ') : 'từ của lớp'}`
+    if (mode === 'room') {
+      // Nothing runs yet: the board opens and the teacher starts the class from there.
+      void run(async () => {
+        const t = await testService.create(classId, { title: name, dates: [...dates].sort(), questionCount, kinds, minutes, opensAt: new Date().toISOString(), closesAt: new Date().toISOString(), room: true })
+        void qc.invalidateQueries({ queryKey: ['tests', classId] })
+        navigate(`/app/classes/${classId}/tests/${t.id}/phong`)
+      })
+      return
+    }
     if (!window.confirm(`Tạo bài "${name}": ${questionCount} câu, ${minutes} phút, mở ${dateTimeLabel(opensAt)} → đóng ${dateTimeLabel(closesAt)}? Mỗi em làm 1 lần.`)) return
     void run(async () => {
       await testService.create(classId, { title: name, dates: [...dates].sort(), questionCount, kinds, minutes, opensAt: new Date(opensAt).toISOString(), closesAt: new Date(closesAt).toISOString() })
@@ -137,15 +148,18 @@ function NewTestCard({ classId }: { classId: string }) {
           <div className="flex flex-wrap gap-2">
             <Btn kind={mode === 'inClass' ? 'primary' : 'ghost'} size="sm" onClick={() => pickMode('inClass')} aria-pressed={mode === 'inClass'}>🏫 Trong giờ học (mở ngay)</Btn>
             <Btn kind={mode === 'atHome' ? 'primary' : 'ghost'} size="sm" onClick={() => pickMode('atHome')} aria-pressed={mode === 'atHome'}>🏠 Làm ở nhà (đến 21:00 mai)</Btn>
+            <Btn kind={mode === 'room' ? 'primary' : 'ghost'} size="sm" onClick={() => setMode('room')} aria-pressed={mode === 'room'}>📺 Chiếu mã tại lớp</Btn>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          {mode === 'room' ? (
+            <Alert kind="info">Cô chiếu mã lên bảng, em quét để vào phòng chờ rồi cô bấm bắt đầu cho cả lớp. Mã đổi sau mỗi 30 giây nên chụp gửi cho bạn ở nhà cũng không vào được. Ai vào muộn thì còn ít giờ hơn.</Alert>
+          ) : <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Mở lúc" type="datetime-local" value={opens} onChange={(e) => { setOpens(e.target.value); setMode('custom') }} />
             <Field label="Đóng lúc" type="datetime-local" value={closes} onChange={(e) => { setCloses(e.target.value); setMode('custom') }} hint="Em vào muộn thì hết giờ khi bài đóng" />
-          </div>
+          </div>}
         </fieldset>
         {error && <Alert>{error}</Alert>}
         {done && <Alert kind="success">{done}</Alert>}
-        <Btn type="submit" size="lg" disabled={busy || !kinds.length || withWords.length === 0}>⏱️ Tạo bài kiểm tra</Btn>
+        <Btn type="submit" size="lg" disabled={busy || !kinds.length || withWords.length === 0}>{mode === 'room' ? '📺 Tạo và chiếu mã' : '⏱️ Tạo bài kiểm tra'}</Btn>
       </form>
     </Card>
   )
@@ -175,10 +189,11 @@ function TestRow({ t, students, classId }: { t: TeacherTest; students: number; c
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-black" style={{ color: C.ink, overflowWrap: 'anywhere' }}>{t.title}</h3>
+            {t.room && <Chip tone="wait">📺 Tại lớp</Chip>}
             <Chip tone={WINDOW_TONE[t.state]}>{WINDOW_LABEL[t.state] + (t.closedEarlyAt ? ' (cô đóng sớm)' : '')}</Chip>
           </div>
           <p className="text-sm font-semibold" style={{ color: C.muted }}>{datesText(t.dates)} · {t.questionCount} câu · {t.minutes} phút · {kindsText(t.kinds)}</p>
-          <p className="text-sm font-semibold tabular-nums" style={{ color: C.muted }}>🕒 {windowText(t)}</p>
+          <p className="text-sm font-semibold tabular-nums" style={{ color: C.muted }}>🕒 {hoursText(t)}</p>
         </div>
         <div className="text-right">
           <div className="text-2xl font-black tabular-nums" style={{ color: C.brand }}>{t.finished}/{students}</div>
@@ -186,6 +201,7 @@ function TestRow({ t, students, classId }: { t: TeacherTest; students: number; c
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
+        {t.room && t.state === 'open' && <Link to={`/app/classes/${classId}/tests/${t.id}/phong`}><Btn size="sm">📺 {t.roomStartedAt ? 'Mở bảng' : 'Chiếu mã'}</Btn></Link>}
         <Btn kind={open ? 'primary' : 'soft'} size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? '▲ Ẩn kết quả' : '📊 Xem kết quả'}</Btn>
         <Btn kind="ghost" size="sm" onClick={rename} disabled={busy}>Đổi tên</Btn>
         {t.state !== 'closed' && <Btn kind="ghost" size="sm" onClick={close} disabled={busy}>⏹ Đóng bài sớm</Btn>}
@@ -198,7 +214,7 @@ function TestRow({ t, students, classId }: { t: TeacherTest; students: number; c
 }
 
 function Results({ testId, classId, live }: { testId: string; classId: string; live: boolean }) {
-  const q = useQuery({ queryKey: ['test-results', testId], queryFn: () => testService.results(testId), refetchInterval: live ? 10_000 : false })
+  const q = useQuery({ queryKey: ['test-results', testId], queryFn: () => testService.results(testId), refetchInterval: live ? 5_000 : false })
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   if (q.isLoading) return <Spinner label="Đang lấy kết quả..." />
@@ -221,9 +237,10 @@ function Results({ testId, classId, live }: { testId: string; classId: string; l
       </ul>
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="soft" size="sm" onClick={() => void exportExcel()} disabled={exporting}>⬇️ {exporting ? 'Đang tạo file...' : 'Tải Excel'}</Btn>
-        {live && <span className="text-sm font-bold" style={{ color: C.muted }}>Tự cập nhật mỗi 10 giây khi bài đang mở.</span>}
+        {live && <span className="text-sm font-bold" style={{ color: C.muted }}>Tự cập nhật mỗi 5 giây khi bài đang mở.</span>}
       </div>
       {exportError && <Alert>{exportError}</Alert>}
+      <AskAgainBox r={r} />
       <div className="overflow-x-auto rounded-2xl" style={{ background: C.white, border: `2px solid ${C.line}` }}>
         <table className="w-full min-w-[620px] text-sm" data-testid="test-results-table">
           <thead>
@@ -233,7 +250,7 @@ function Results({ testId, classId, live }: { testId: string; classId: string; l
             </tr>
           </thead>
           <tbody>
-            {r.rows.map((row) => <ResultRow key={row.student.id} row={row} classId={classId} />)}
+            {r.rows.map((row) => <ResultRow key={row.student.id} row={row} classId={classId} now={live ? r.serverNow : null} />)}
           </tbody>
         </table>
       </div>
@@ -241,10 +258,60 @@ function Results({ testId, classId, live }: { testId: string; classId: string; l
   )
 }
 
-function ResultRow({ row, classId }: { row: { student: { id: string; name: string; inClass: boolean }; attempt: TeacherAttempt | null }; classId: string }) {
+/**
+ * "🔎 Nên hỏi lại": guesses from how a child did the test (server/src/utils/askAgainRules.ts),
+ * with words to ask aloud. Never a verdict: the teacher asks, then writes down what they heard.
+ */
+function AskAgainBox({ r }: { r: TestResults }) {
+  const qc = useQueryClient()
+  const { run, busy, error } = useSubmit()
+  const rows = r.rows.filter((x) => x.askAgain?.ask)
+  if (!rows.length) return null
+  const save = (studentId: string, result: CheckResult) => void run(async () => {
+    await testService.check(r.test.id, studentId, result)
+    await qc.invalidateQueries({ queryKey: ['test-results', r.test.id] })
+  })
+  return (
+    <section className="space-y-3 rounded-2xl p-4" style={{ background: C.sunSoft }} aria-labelledby={`ask-${r.test.id}`} data-testid="ask-again">
+      <div>
+        <h4 id={`ask-${r.test.id}`} className="text-lg font-black" style={{ color: C.ink }}>🔎 Nên hỏi lại ({rows.length} em)</h4>
+        <p className="text-sm font-semibold" style={{ color: C.ink }}>App chỉ đoán từ cách em làm bài, có thể đoán nhầm. Cô hỏi miệng vài từ rồi hãy kết luận. Điểm không tự đổi, học sinh và phụ huynh không thấy phần này.</p>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      <ul className="space-y-2">
+        {rows.map((x) => {
+          const checked = x.attempt?.check?.result
+          return (
+            <li key={x.student.id} className="space-y-2 rounded-2xl p-3" style={{ background: C.white }} data-testid="ask-row">
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="text-base" style={{ color: C.ink }}>{x.student.name}</b>
+                {checked && <Chip tone={checked === 'knows' ? 'good' : 'bad'}>{checked === 'knows' ? 'Đã hỏi: thuộc' : 'Đã hỏi: chưa thuộc'}</Chip>}
+              </div>
+              <ul className="list-disc space-y-0.5 pl-5 text-sm font-semibold" style={{ color: C.ink }}>
+                {x.askAgain!.signals.map((s) => <li key={s.id + s.text}>{s.text}</li>)}
+              </ul>
+              {x.askAgain!.words.length > 0 && (
+                <p className="text-sm font-bold" style={{ color: C.ink }}>Hỏi thử: {x.askAgain!.words.map((w) => `${w.word} (${w.meaning})`).join(' · ')}</p>
+              )}
+              <div className="flex flex-wrap gap-2" role="group" aria-label={`Kết quả hỏi lại ${x.student.name}`}>
+                <Btn size="sm" kind={checked === 'knows' ? 'primary' : 'ghost'} aria-pressed={checked === 'knows'} disabled={busy} onClick={() => save(x.student.id, 'knows')}>Em thuộc</Btn>
+                <Btn size="sm" kind={checked === 'doesNot' ? 'primary' : 'ghost'} aria-pressed={checked === 'doesNot'} disabled={busy} onClick={() => save(x.student.id, 'doesNot')}>Em chưa thuộc</Btn>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** `now` = the server's clock while the test is open (what each child is doing right now), null once closed. */
+function ResultRow({ row, classId, now }: { row: Row; classId: string; now: number | null }) {
   const [open, setOpen] = useState(false)
   const a = row.attempt
   const status = a?.status ?? 'notStarted'
+  const live = now != null && row.live && row.live.state !== 'done' && row.live.state !== 'notStarted' ? liveChip(row.live, now) : null
+  const aways = row.askAgain?.awayTimes ?? 0
   return (
     <>
       <tr className="border-t" style={{ borderColor: C.line }}>
@@ -252,7 +319,9 @@ function ResultRow({ row, classId }: { row: { student: { id: string; name: strin
           <Link to={`/app/classes/${classId}/students/${row.student.id}`} className="font-extrabold underline-offset-2 hover:underline" style={{ color: C.ink }}>{row.student.name}</Link>
           {!row.student.inClass && <span className="ml-1 text-xs font-bold" style={{ color: C.muted }}>(đã rời lớp)</span>}
         </td>
-        <td className="px-3 py-2"><Chip tone={STATUS_TONE[status]}>{statusLabel(status)}</Chip></td>
+        <td className="px-3 py-2">{live ? <Chip tone={live.tone}>{live.text}</Chip> : <Chip tone={STATUS_TONE[status]}>{statusLabel(status)}</Chip>}
+          {aways > 0 && <span className="mt-1 block text-xs font-bold" style={{ color: C.muted }}>rời màn hình {aways} lần</span>}
+        </td>
         <td className="px-3 py-2 text-right text-lg font-black tabular-nums" style={{ color: C.ink }}>{scoreText(a?.score)}</td>
         <td className="px-3 py-2 text-right font-bold tabular-nums" style={{ color: C.ink }}>{a ? `${a.correct}/${a.total}` : '—'}</td>
         <td className="px-3 py-2 tabular-nums" style={{ color: C.muted }}>{a ? `${durationText(a.seconds)} · bắt đầu ${dateTimeLabel(a.startedAt)}` : '—'}</td>

@@ -16,7 +16,7 @@ import { addDays, dayInZone } from '../utils/srsRules.js'
 import { MASCOTS } from '../utils/mascots.js'
 import { MASCOT_SETS, setProgress, wornFrame } from '../utils/collectionRules.js'
 import { avatarMascot } from '../utils/pointsRules.js'
-import { Test, TestAttempt } from '../models/Test.js'
+import { TEST_RAN, Test, TestAttempt } from '../models/Test.js'
 import { testScore } from '../utils/testRules.js'
 import { STUDY_LOG_MAX, childName, parentTestStateOf, type ReportTestItem, homeworkCounts, isGradedKind, parentStateOf, type FullReport, type ReportHomeworkItem } from '../utils/reportRules.js'
 import { groupSessions, inCenterZone, periodDays } from '../utils/recordRules.js'
@@ -46,7 +46,7 @@ export async function buildFullReports(
     Box.find({ studentId: { $in: ids }, openedAt: { $ne: null }, mascotId: { $ne: null } }, 'studentId mascotId openedAt').lean(),
   ])
   // Timed tests open at some point in the period (same as the teacher's record).
-  const tests = await Test.find({ classId: cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(`${from}T00:00:00+07:00`) } }, 'title closesAt questionCount').sort({ opensAt: 1 }).limit(200).lean()
+  const tests = await Test.find({ ...TEST_RAN, classId: cls._id, opensAt: { $lte: now }, closesAt: { $gte: new Date(`${from}T00:00:00+07:00`) } }, 'title closesAt questionCount').sort({ opensAt: 1 }).limit(200).lean()
   const testAttempts = await TestAttempt.find({ testId: { $in: tests.map((t) => t._id) }, studentId: { $in: ids } }, 'testId studentId finishedAt deadline handedIn correct total score').lean()
   const attemptBy = new Map(testAttempts.map((a) => [`${String(a.testId)}:${String(a.studentId)}`, a]))
   const progress = await classProgress(cls, assignments, studentIds)

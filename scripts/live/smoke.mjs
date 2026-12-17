@@ -215,6 +215,22 @@ try {
     isNo(notHers.status) && isNo(ownScore.status) && looked.status === 200 && mine?.score === 9.5, `${notHers.status}/${ownScore.status}/${looked.status}`)
   const starsAfter = (await call('GET', '/me/points', an.token)).data?.total
   check('11j no ⭐ from promises or self-made work', starsBefore === starsAfter, `${starsBefore} → ${starsAfter}`)
+  // A test in class by the projected code (17/12). Never started, then deleted: nothing stays.
+  const room = await call('POST', `/classes/${A.id}/tests`, tA, {
+    title: 'Chiếu mã (thử)', dates: [today], questionCount: 3, kinds: ['typing'], minutes: 5, opensAt: new Date().toISOString(), closesAt: new Date().toISOString(), room: true,
+  })
+  const roomId = room.data?.id
+  const wall = await call('GET', `/tests/${roomId}/room`, tA)
+  const spies = [await call('GET', `/tests/${roomId}/room`, tB), await call('GET', `/tests/${roomId}/room`, an.token)]
+  check('11k the code on the board: 6 digits, only for the class teacher', room.status === 201 && /^\d{6}$/.test(wall.data?.code ?? '') && spies.every((r) => isNo(r.status)), `${room.status}/${wall.status}/${spies.map((r) => r.status).join('/')}`)
+  const notIn = await call('POST', `/tests/${roomId}/attempts`, an.token, {})
+  const scanned = await call('POST', '/room-codes', null, { code: wall.data?.code })
+  const inRoom = await call('POST', '/room-entries', an.token, { ticket: scanned.data?.ticket })
+  const outsider = await call('POST', '/room-entries', chi.token, { ticket: scanned.data?.ticket })
+  const early = await call('POST', `/tests/${roomId}/attempts`, an.token, {})
+  check('11l scan → names of the class → in the room; nobody starts before the teacher', notIn.body?.code === 'ROOM_NOT_JOINED' && scanned.data?.students?.length === 2
+    && inRoom.status === 200 && isNo(outsider.status) && early.body?.code === 'ROOM_WAITING', `${notIn.status}/${scanned.status}/${inRoom.status}/${outsider.status}/${early.status}`)
+  check('11m the trial room is deleted', isOk((await call('DELETE', `/tests/${roomId}`, tA)).status))
   await call('DELETE', `/classes/${A.id}/students/${binh.id}`, tA)
   check('12 removed from the class: keeps every ⭐ (homework bonus too)', (await call('GET', '/me/points', binh.token)).data.total === binhPts)
   check('13 …and cannot open the class any more', isNo((await call('GET', `/classes/${A.id}`, binh.token)).status))

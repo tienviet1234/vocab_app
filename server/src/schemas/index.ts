@@ -258,7 +258,19 @@ const testFields = {
   opensAt: isoDateTime,
   closesAt: isoDateTime,
 }
-export const testCreateBody = z.object(testFields)
+export const testCreateBody = z.object({ ...testFields, room: z.boolean().optional() })
+/** A random id the app makes for a device (never anything about the device or the child). */
+const deviceId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional()
+export const testStartBody = z.object({ deviceId })
+export const testPresenceBody = z.object({
+  state: z.enum(['away', 'back', 'here']), index: z.number().int().min(0).max(TEST_LIMITS.questionsMax),
+  ms: z.number().min(0).max(24 * 60 * 60 * 1000).optional(), deviceId,
+})
+export const testCheckBody = z.object({ result: z.enum(['knows', 'doesNot']) })
+export const roomCodeBody = z.object({ code: z.string().regex(/^\d{6}$/, 'Mã gồm 6 số.') })
+export const roomTicketBody = z.object({ ticket: z.string().min(20).max(1000) })
+export const roomLoginBody = roomTicketBody.extend({ studentId: objectId, picture: z.string().max(40) })
+export const roomLetInBody = z.object({ studentId: objectId })
 export const testUpdateBody = z.object({ ...testFields, close: z.literal(true) }).partial()
 export const testAnswerParams = z.object({ id: objectId, index: z.coerce.number().int().min(0).max(TEST_LIMITS.questionsMax - 1) })
-export const testAnswerBody = z.object({ given: z.string().max(400), msSpent: z.number().min(0).max(3 * 60 * 60 * 1000) })
+export const testAnswerBody = z.object({ given: z.string().max(400), msSpent: z.number().min(0).max(3 * 60 * 60 * 1000), deviceId })

@@ -32,6 +32,8 @@ import { SelfWorkPage } from '@/features/self/SelfWorkPage'
 import { SharedReportPage } from '@/features/reports/SharedReportPage'
 import { StudentRecordPage } from '@/features/record/StudentRecordPage'
 import { TestPage } from '@/features/tests/TestPage'
+import { RoomEntryPage } from '@/features/tests/RoomEntryPage'
+import { RoomBoardPage } from '@/features/tests/RoomBoardPage'
 import { TermsPage } from '@/features/legal/TermsPage'
 
 const queryClient = new QueryClient({
@@ -68,6 +70,11 @@ function StudentOnly({ children }: { children: ReactNode }) {
   return role === 'student' ? <>{children}</> : <Navigate to="/app" replace />
 }
 
+function TeacherOnly({ children }: { children: ReactNode }) {
+  const role = useAuthStore((s) => s.user?.role)
+  return role === 'teacher' ? <>{children}</> : <Navigate to="/app" replace />
+}
+
 function Root() {
   const { booting, boot, clear } = useAuthStore()
   useEffect(() => {
@@ -83,6 +90,8 @@ function Root() {
       <Route path="/join" element={<JoinPage />} />
       {/* What a login card's QR opens (token after "#", never sent to a server). */}
       <Route path="/the" element={<CardLoginPage />} />
+      {/* The code projected for a test in class (digits after "#"). */}
+      <Route path="/thi" element={<RoomEntryPage />} />
       {/* A parent's private link (no account): outside the login, nothing else of the app. */}
       <Route path="/phieu/:token" element={<SharedReportPage />} />
       <Route path="/dieu-khoan" element={<TermsPage />} />
@@ -95,6 +104,7 @@ function Root() {
         <Route path="classes/:id/homework/:assignmentId" element={<StudentOnly><HandInPage /></StudentOnly>} />
         <Route path="classes/:id/self-work" element={<StudentOnly><SelfWorkPage /></StudentOnly>} />
         <Route path="classes/:id/tests/:testId" element={<StudentOnly><TestPage /></StudentOnly>} />
+        <Route path="classes/:id/tests/:testId/phong" element={<TeacherOnly><RoomBoardPage /></TeacherOnly>} />
         {/* Both roles: students see their class's board, the teacher also projects it (?tv=1). */}
         <Route path="classes/:id/leaderboard" element={<LeaderboardPage />} />
         <Route path="classes/:id/yard" element={<YardPage />} />

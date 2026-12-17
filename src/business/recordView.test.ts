@@ -27,7 +27,7 @@ const record: StudentRecord = {
   }],
   tests: [{
     id: 't1', classId: 'c1', title: 'Tuần 2', dates: ['2026-12-10'], questionCount: 2, kinds: ['typing'], minutes: 5,
-    opensAt: '2026-12-14T12:00:00.000Z', closesAt: '2026-12-14T13:00:00.000Z', closedEarlyAt: null, state: 'closed',
+    opensAt: '2026-12-14T12:00:00.000Z', closesAt: '2026-12-14T13:00:00.000Z', closedEarlyAt: null, room: false, roomStartedAt: null, state: 'closed',
     attempt: {
       id: 'x1', studentId: 's1', status: 'finished', startedAt: '2026-12-14T12:01:00.000Z', deadline: '2026-12-14T12:06:00.000Z', finishedAt: '2026-12-14T12:03:00.000Z',
       handedIn: true, total: 2, correct: 1, answered: 1, score: 5, seconds: 120,

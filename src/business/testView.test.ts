@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   countdownText, datesText, defaultWindow, durationText, fromLocalInput, isHurry, kindsText, nextUnanswered, resultSummary, scoreText,
   testFileName, testResultSheets, toLocalInput, msLeftOf, studentTestCard, sortStudentTests, handInWarning,
+  hoursText, liveChip, roomCounts, startRoomText,
 } from './testView'
 import type { TeacherAttempt, TestResults } from '@/lib/testService'
 
@@ -61,7 +62,7 @@ const attempt = (over: Partial<TeacherAttempt>): TeacherAttempt => ({
   ...over,
 })
 const RESULTS: TestResults = {
-  test: { id: 't', classId: 'c', title: 'Kiểm tra tuần 1', dates: ['2026-12-14'], questionCount: 3, kinds: ['wordToMeaning', 'typing'], minutes: 10, opensAt: '2026-12-14T11:55:00.000Z', closesAt: '2026-12-14T13:00:00.000Z', closedEarlyAt: null, state: 'closed' },
+  test: { id: 't', classId: 'c', title: 'Kiểm tra tuần 1', dates: ['2026-12-14'], questionCount: 3, kinds: ['wordToMeaning', 'typing'], minutes: 10, opensAt: '2026-12-14T11:55:00.000Z', closesAt: '2026-12-14T13:00:00.000Z', closedEarlyAt: null, room: false, roomStartedAt: null, state: 'closed' },
   className: 'Lớp 3A',
   serverNow: 0,
   rows: [
@@ -122,5 +123,32 @@ describe('student side', () => {
   it('hand-in warning names the unanswered count', () => {
     expect(handInWarning(2)).toContain('còn 2 câu')
     expect(handInWarning(0)).toContain('trả lời hết')
+  })
+})
+
+describe('a test in class with the projected code', () => {
+  const base = { score: null, opensAt: '2026-12-17T02:00:00Z', state: 'open', status: 'notStarted', room: true, joined: false, roomStartedAt: null } as const
+  it('the student\'s card: scan → wait → do it', () => {
+    expect(studentTestCard(base)).toMatchObject({ kind: 'scan', label: 'Quét mã cô chiếu trên bảng để vào' })
+    expect(studentTestCard({ ...base, joined: true })).toMatchObject({ kind: 'start', label: 'Em đã vào phòng, đợi cô bắt đầu' })
+    expect(studentTestCard({ ...base, joined: true, roomStartedAt: '2026-12-17T02:05:00Z' })).toMatchObject({ kind: 'start', label: 'Chưa làm' })
+    expect(studentTestCard({ ...base, state: 'closed' }).kind).toBe('missed')
+  })
+  it('its hours are the teacher\'s start, not the hours of the room', () => {
+    const t = { opensAt: '2026-12-17T02:00:00Z', closesAt: '2026-12-17T06:00:00Z', room: true, roomStartedAt: null, state: 'open' } as const
+    expect(hoursText(t)).toBe('Đang chờ cô bấm bắt đầu')
+    expect(hoursText({ ...t, state: 'closed' })).toBe('Cô chưa bấm bắt đầu')
+    expect(hoursText({ ...t, roomStartedAt: '2026-12-17T02:05:00Z' })).toContain('→')
+  })
+  it('what a child is doing now, with how long', () => {
+    expect(liveChip({ state: 'away', since: 1000 }, 26_000)).toEqual({ tone: 'bad', text: 'Rời màn hình 25 giây' })
+    expect(liveChip({ state: 'working', since: null }, 0)).toEqual({ tone: 'wait', text: 'Đang làm' })
+  })
+  it('the board counts and the question before starting', () => {
+    const s = (id: string, joined: 'code' | null, state: 'absent' | 'waiting' | 'done') => ({ id, name: id, joined, live: { state, since: null }, answered: 0, total: 5 })
+    const c = roomCounts([s('a', 'code', 'done'), s('b', 'code', 'waiting'), s('c', null, 'absent')])
+    expect([c.all, c.joined.length, c.missing.length, c.done]).toEqual([3, 2, 1, 1])
+    expect(startRoomText(2, 1)).toContain('Còn 1 em chưa vào')
+    expect(startRoomText(3, 0)).toBe('Đủ cả 3 em. Bắt đầu nhé?')
   })
 })
